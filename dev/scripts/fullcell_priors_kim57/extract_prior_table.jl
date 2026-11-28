@@ -89,10 +89,12 @@ mutable struct Row
     corrected::String    # InferCell's value, where it departs from the published one
     corrected_source::String
     note::String
+    # Filled by `trace_values!`:
+    value_source::String # where the published value is set
 end
 
 Row(i, name, mod, rxn, key, compound, default) =
-    Row(i, name, mod, rxn, key, compound, default, "", "", "", "", "", "", "", "")
+    Row(i, name, mod, rxn, key, compound, default, "", "", "", "", "", "", "", "", "")
 
 # The species (or folded literal) each Km token divides in its reaction's rate string.
 function km_compounds(params)
@@ -317,14 +319,185 @@ function corrected!(rows)
     return rows
 end
 
+# --- where each published value is set ------------------------------------------------
+
+# A small evaluator for the numeric expressions the reference scripts assign, such as
+# `217/3`, `1.9/10**3` or a name assigned earlier in the same file. Anything else is
+# `nothing`: such a value is not traced by evaluation.
+function evaluate(expr::AbstractString, env::Dict{String, Float64})
+    toks = [m.match for m in eachmatch(r"\*\*|[0-9]+\.?[0-9]*(?:[eE][-+]?[0-9]+)?|\.[0-9]+|[A-Za-z_][A-Za-z0-9_]*|[-+*/()]|\S", expr)]
+    pos = Ref(1)
+    peek() = pos[] <= length(toks) ? toks[pos[]] : ""
+    next!() = (t = peek(); pos[] += 1; t)
+    function atom()
+        t = next!()
+        t == "(" && (v = sum_(); next!() == ")" || throw(ArgumentError(expr)); return v)
+        t == "-" && return -power()
+        x = tryparse(Float64, t)
+        x !== nothing && return x
+        haskey(env, t) && return env[t]
+        throw(ArgumentError(expr))
+    end
+    power() = (b = atom(); peek() == "**" ? (next!(); b^power()) : b)
+    function prod_()
+        v = power()
+        while peek() in ("*", "/")
+            op = next!()
+            w = power()
+            v = op == "*" ? v * w : v / w
+        end
+        return v
+    end
+    function sum_()
+        v = prod_()
+        while peek() in ("+", "-")
+            op = next!()
+            w = prod_()
+            v = op == "+" ? v + w : v - w
+        end
+        return v
+    end
+    try
+        v = sum_()
+        pos[] == length(toks) + 1 ? v : nothing
+    catch e
+        e isa ArgumentError || e isa BoundsError ? nothing : rethrow()
+    end
+end
+
+strip_comment(l) = first(split(l, '#'))
+
+# Every `addParameter(<reaction>, <key>, <value>)` call with a literal key, in the order
+# Rxns.defineRxns runs the files: defMetRxns.py, then lipid_patch.py, then PPP_patch.py.
+# A later call overrides an earlier one. `rxnIndx` resolves to the reaction most
+# recently added by a literal `addReaction`.
+const PROGRAM_FILES = ("defMetRxns.py", "lipid_patch.py", "PPP_patch.py")
+
+struct Call
+    file::String
+    line::Int
+    value::Union{Float64, Nothing}
+end
+
+function program_calls(mc)
+    calls = Dict{Tuple{String, String}, Vector{Call}}()
+    lines = Tuple{String, Int, String, Dict{String, Float64}}[]   # for the by-value search
+    for f in PROGRAM_FILES
+        env = Dict{String, Float64}()
+        cur = nothing
+        for (n, raw) in enumerate(readlines(joinpath(mc, "CME_ODE", "program", f)))
+            l = strip(strip_comment(raw))
+            isempty(l) && continue
+            m = match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$", l)
+            if m !== nothing
+                v = evaluate(m.captures[2], env)
+                v === nothing ? delete!(env, m.captures[1]) : (env[m.captures[1]] = v)
+            end
+            m = match(r"addReaction\(\s*(?:['\"]([A-Za-z0-9_]+)['\"])?", l)
+            m === nothing || (cur = m.captures[1])
+            push!(lines, (f, n, l, copy(env)))
+            m = match(r"addParameter\(\s*(?:['\"]([A-Za-z0-9_]+)['\"]|([A-Za-z_][A-Za-z0-9_]*))\s*,\s*(?:rxnFormKey\s*=\s*)?['\"]([A-Za-z0-9_]+)['\"]\s*,(.*)\)\s*$", l)
+            m === nothing && continue
+            rxn = m.captures[1] !== nothing ? m.captures[1] : (m.captures[2] == "rxnIndx" ? cur : nothing)
+            rxn === nothing && continue
+            rest = m.captures[4]
+            vm = match(r"value\s*=\s*([^,]+?)\s*(?:,|$)", rest)
+            expr = vm !== nothing ? vm.captures[1] : strip(first(split(rest, ',')))
+            push!(get!(calls, (rxn, m.captures[3]), Call[]), Call(f, n, evaluate(expr, env)))
+        end
+    end
+    return calls, lines
+end
+
+# Every Quantity-table value of the four SBtab files, by id.
+function quantity_values(mc)
+    md = joinpath(mc, "CME_ODE", "model_data")
+    out = Tuple{String, String, String}[]   # file, id, value
+    for f in (values(SBTAB_FILES)..., "transport_NoH2O_Zane-TB-DB.tsv")
+        hdr, rows = sbtab_tables(joinpath(md, f))["Quantity"]
+        for r in rows
+            push!(out, (f, cell(hdr, r, "Quantity"), cell(hdr, r, "Value")))
+        end
+    end
+    return out
+end
+
+const MC_PROGRAM = "Minimal_Cell CME_ODE/program/"
+
+function trace_values!(rows, syn3a, mc)
+    calls, lines = program_calls(mc)
+    qnt = quantity_values(mc)
+    _, cme = read_csv(joinpath(syn3a, "data", "model", "params", "cme_constants.csv"))
+    _, cls = read_csv(joinpath(syn3a, "data", "model", "params", "classification.csv"))
+    note_of = Dict(c[5] => c[6] for c in cls if c[4] == "yes")
+    mismatched = String[]
+    for r in rows
+        if r.module_ == "CME"
+            src = cme[r.index - N_ODE][3]
+            r.value_source = MC_PROGRAM * src * " (syn3a-ensemble data/model/params/cme_constants.csv)"
+            n = get(note_of, r.name, "")
+            isempty(n) || (r.note = isempty(r.note) ? n : r.note * "; " * n)
+            continue
+        end
+        base = startswith(r.reaction, "R_") ? r.reaction[3:end] : r.reaction
+        rid = "R_" * base
+        # 1. The last call that sets this key, if its value is the published one.
+        cs = vcat(get(calls, (r.reaction, r.key), Call[]), r.reaction == base ? Call[] : get(calls, (base, r.key), Call[]))
+        if !isempty(cs)
+            c = last(cs)
+            if c.value !== nothing && same(string(c.value), r.default)
+                r.value_source = MC_PROGRAM * "$(c.file):$(c.line)"
+                continue
+            end
+            c.value === nothing || push!(mismatched, "$(r.name): $(c.file):$(c.line) gives $(c.value), published $(r.default)")
+        end
+        # 2. A kcat read from the governing Parameter table's Mode.
+        if !isempty(r.sbtab_row) && !startswith(r.key, "Km") && same(r.sbtab_mode, r.default)
+            r.value_source = "SBtab $(r.sbtab_file) Parameter $(r.sbtab_row) (Mode)"
+            continue
+        end
+        # 3. A Km read from a Quantity table's kmc_ entry; 4. any Quantity entry that names
+        # the reaction and holds the value (the transport constants).
+        kmid = "kmc_$(rid)_$(r.compound)_$(rid)"
+        hit = findfirst(q -> q[2] == kmid && same(q[3], r.default), qnt)
+        if hit === nothing
+            hit = findfirst(q -> occursin(Regex("(^|_)$(rid)(_|\$)"), q[2]) && same(q[3], r.default), qnt)
+        end
+        if hit !== nothing
+            f, id, _ = qnt[hit]
+            r.value_source = "SBtab $f Quantity $id"
+            continue
+        end
+        # 5. A line of the reference scripts that names the reaction and holds the value.
+        named = Regex("['\"](R_)?$(base)['\"]")
+        hit = findfirst(lines) do (f, n, l, env)
+            occursin(named, l) || return false
+            any(eachmatch(r"[0-9]+\.?[0-9]*(?:[eE][-+]?[0-9]+)?|[A-Za-z_][A-Za-z0-9_]*(?:\s*/\s*[0-9.]+(?:\s*\*\*\s*[0-9]+)?)?", l)) do m
+                v = evaluate(m.match, env)
+                v !== nothing && same(string(v), r.default)
+            end
+        end
+        if hit !== nothing
+            f, n, _, _ = lines[hit]
+            r.value_source = MC_PROGRAM * "$f:$n (a line naming the reaction, matched by value)"
+            continue
+        end
+        r.value_source = "syn3a-ensemble data/model/params/ode_constants.csv K__$(r.index) (the exported reference build; not traced further)"
+    end
+    return mismatched
+end
+
 # --- output ---------------------------------------------------------------------------
 
+const GSD_USED = "2"
+const WIDTH_SOURCE = "Tom 2026-11-27, frozen in prereg/kim-180 §2 (log m ~ N(0, (ln 2)^2) on every constant); Decision log 2026-11-29 (KIM-57)"
+
 const COLUMNS = ["ID", "Index", "Module", "Reaction", "Key", "Compound", "Default",
-                 "Informedness", "SBtabFile", "SBtabRow", "SBtabMode",
+                 "Centre", "GeometricStdUsed", "WidthSource", "ValueSource", "Informedness", "SBtabFile", "SBtabRow", "SBtabMode",
                  "SBtabUnconstrainedGeometricStd", "CorrectedValue", "CorrectedSource", "Note"]
 
 cells(r::Row) = [r.name, string(r.index), r.module_, r.reaction, r.key, r.compound, r.default,
-                 r.informedness, r.sbtab_file, r.sbtab_row, r.sbtab_mode, r.sbtab_gsd,
+                 r.default, GSD_USED, WIDTH_SOURCE, r.value_source, r.informedness, r.sbtab_file, r.sbtab_row, r.sbtab_mode, r.sbtab_gsd,
                  r.corrected, r.corrected_source, r.note]
 
 function write_table(out, rows)
@@ -351,6 +524,7 @@ function main()
     rows = inventory(syn3a)
     import_sbtab!(rows, mc)
     corrected!(rows)
+    mismatched = trace_values!(rows, syn3a, mc)
     write_table(out, rows)
     nkm = count(r -> startswith(r.key, "KmSub") || startswith(r.key, "KmProd"), rows)
     nfixed = count(r -> startswith(r.compound, "fixed:"), rows)
@@ -362,6 +536,13 @@ function main()
     end
     println("  with a balanced Parameter row: ", count(r -> !isempty(r.sbtab_row), rows),
             "; corrected by InferCell: ", count(r -> !isempty(r.corrected), rows))
+    kinds = ["Minimal_Cell CME_ODE/program/" => "program line", "SBtab " => "SBtab table",
+             "syn3a-ensemble data/model/params/ode_constants.csv" => "export only"]
+    for (pre, label) in kinds
+        println("  value source, ", rpad(label, 13), count(r -> startswith(r.value_source, pre), rows))
+    end
+    println("  of the program lines, matched by value only: ", count(r -> occursin("matched by value", r.value_source), rows))
+    isempty(mismatched) || println("  a last call that does not give the published value (", length(mismatched), "):\n    ", join(mismatched, "\n    "))
     println("wrote ", out)
     println("sha256: ", bytes2hex(sha256(read(out))))
 end

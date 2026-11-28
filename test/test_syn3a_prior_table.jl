@@ -72,4 +72,21 @@ end
         @test flagged == Set(["TPI.kcatR", "PGK.kcatR", "PGK.kcatF", "PYK.kcatF", "PGM.kcatF",
                               "PGM.kcatR", "FBA.kcatF", "FBA.kcatR", "PGI.kcatR", "PFK.kcatF"])
     end
+
+    @testset "Every row has a centre, a width and a source for each" begin
+        # Decision log 2026-11-29: the centre is the published value, and the width is a
+        # geometric SD of 2 on every constant, as prereg/kim-180 §2 froze it.
+        @test all(r["Centre"] == r["Default"] for r in rows)
+        @test all(r["GeometricStdUsed"] == "2" for r in rows)
+        @test all(occursin("prereg/kim-180", r["WidthSource"]) for r in rows)
+        @test count(r -> isempty(strip(r["ValueSource"])), rows) == 0
+        @test count(r -> isempty(strip(r["WidthSource"])), rows) == 0
+        # The table is SBtab-shaped, so the framework's own loader reads it, taking the
+        # declared informedness column as it stands.
+        t = read_source_table(SYN3A_PRIOR_TABLE; value_column = "Centre")
+        @test length(t.values) == 838
+        @test all(t.values[r["ID"]] == parse(Float64, r["Default"]) for r in rows)
+        @test Set(values(t.informedness)) ⊆ Set([:balanced, :prior_default, :asserted])
+    end
 end
+
