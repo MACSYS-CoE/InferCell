@@ -88,5 +88,22 @@ end
         @test all(t.values[r["ID"]] == parse(Float64, r["Default"]) for r in rows)
         @test Set(values(t.informedness)) ⊆ Set([:balanced, :prior_default, :asserted])
     end
+
+    @testset "The shares of balanced, prior_default and asserted rows" begin
+        # The counts the README and KIM-57 state. A change here is a change to the table
+        # that the README must follow.
+        n = Dict(c => count(r -> r["Informedness"] == c, rows)
+                 for c in ("balanced", "prior_default", "asserted"))
+        @test n["balanced"] + n["prior_default"] + n["asserted"] == length(rows) == 838
+        @test n["balanced"] == 392
+        @test n["prior_default"] == 89
+        @test n["asserted"] == 357
+        # Every CME constant is asserted, and an informed row always has its SBtab row.
+        @test all(r["Informedness"] == "asserted" for r in rows if r["Module"] == "CME")
+        @test all(!isempty(r["SBtabRow"]) && r["SBtabMode"] != ""
+                  for r in rows if r["Informedness"] != "asserted")
+        @test all(parse(Float64, r["SBtabMode"]) == parse(Float64, r["Default"])
+                  for r in rows if r["Informedness"] != "asserted")
+    end
 end
 

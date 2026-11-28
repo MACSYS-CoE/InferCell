@@ -377,6 +377,7 @@ struct Call
     file::String
     line::Int
     value::Union{Float64, Nothing}
+    raw::String          # the line as written, comment included
 end
 
 function program_calls(mc)
@@ -403,7 +404,7 @@ function program_calls(mc)
             rest = m.captures[4]
             vm = match(r"value\s*=\s*([^,]+?)\s*(?:,|$)", rest)
             expr = vm !== nothing ? vm.captures[1] : strip(first(split(rest, ',')))
-            push!(get!(calls, (rxn, m.captures[3]), Call[]), Call(f, n, evaluate(expr, env)))
+            push!(get!(calls, (rxn, m.captures[3]), Call[]), Call(f, n, evaluate(expr, env), raw))
         end
     end
     return calls, lines
@@ -422,6 +423,35 @@ function quantity_values(mc)
     return out
 end
 
+# defMetRxns.py overwrites the nucleotide file's kcatF for PYK2–9 and PGK2–4 with
+# `pykRate` or `pgkRate` times a scaling factor (`editRxnsDict`, "scaling values from
+# Pollack et al. OMICS 2002"). The file's Mode holds the same scaled number, at a width
+# that belongs to an unconstrained mean near 2,000, so these values are the program's,
+# not balancing's. Returns reaction => (line, value) for the reactions in `tmpRxns`.
+function edited_kcats(mc)
+    path = joinpath(mc, "CME_ODE", "program", "defMetRxns.py")
+    src = readlines(path)
+    env = Dict{String, Float64}()
+    out = Dict{String, Tuple{Int, Float64}}()
+    edited = python_list(read(path, String), "tmpRxns")
+    indict = false
+    for (n, raw) in enumerate(src)
+        l = strip(strip_comment(raw))
+        m = match(r"^(pykRate|pgkRate)\s*=\s*(.+)$", l)
+        m === nothing || (env[m.captures[1]] = something(evaluate(m.captures[2], env)))
+        occursin("editRxnsDict = {", l) && (indict = true)
+        if indict
+            for m in eachmatch(r"'R_([A-Za-z0-9_]+)'\s*:\s*([A-Za-z]+Rate\s*\*\s*[0-9.]+)", l)
+                m.captures[1] in [replace(e, "R_" => "") for e in edited] &&
+                    (out[m.captures[1]] = (n, something(evaluate(m.captures[2], env))))
+            end
+            occursin('}', l) && (indict = false)
+        end
+    end
+    length(out) == length(edited) || error("editRxnsDict: found $(length(out)) of $(length(edited)) edited kcats")
+    return out
+end
+
 const MC_PROGRAM = "Minimal_Cell CME_ODE/program/"
 
 function trace_values!(rows, syn3a, mc)
@@ -430,8 +460,17 @@ function trace_values!(rows, syn3a, mc)
     _, cme = read_csv(joinpath(syn3a, "data", "model", "params", "cme_constants.csv"))
     _, cls = read_csv(joinpath(syn3a, "data", "model", "params", "classification.csv"))
     note_of = Dict(c[5] => c[6] for c in cls if c[4] == "yes")
+    edits = edited_kcats(mc)
     mismatched = String[]
     for r in rows
+        if r.module_ == "ODE" && r.key == "kcatF" && haskey(edits, r.reaction)
+            n, v = edits[r.reaction]
+            same(string(v), r.default) || error("$(r.name): editRxnsDict gives $v, published $(r.default)")
+            r.value_source = MC_PROGRAM * "defMetRxns.py:$n (editRxnsDict, scaled from pykRate or pgkRate)"
+            r.informedness = "asserted"
+            r.note *= "; set by defMetRxns.py's editRxnsDict, after the file is read"
+            continue
+        end
         if r.module_ == "CME"
             src = cme[r.index - N_ODE][3]
             r.value_source = MC_PROGRAM * src * " (syn3a-ensemble data/model/params/cme_constants.csv)"
@@ -447,6 +486,15 @@ function trace_values!(rows, syn3a, mc)
             c = last(cs)
             if c.value !== nothing && same(string(c.value), r.default)
                 r.value_source = MC_PROGRAM * "$(c.file):$(c.line)"
+                # A reaction built by hand reads no SBtab file. Its value counts as the
+                # balanced Mode only where the line says it was taken from the parameter
+                # file (NADHK's do); a literal that merely equals a Mode, such as a Km of
+                # 0.1, the balancing prior's median, stays asserted.
+                if occursin("built by hand", r.note) && r.informedness != "asserted" &&
+                   !occursin("Parameter File", c.raw)
+                    r.informedness = "asserted"
+                    r.note *= "; a hand-coded literal that equals the balanced Mode, not taken from it"
+                end
                 continue
             end
             c.value === nothing || push!(mismatched, "$(r.name): $(c.file):$(c.line) gives $(c.value), published $(r.default)")
