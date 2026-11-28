@@ -16,16 +16,30 @@
 #   kim92cmp <out>
 #       Item 1's check: the `cut` arm on KIM-92's dataset beside KIM-116's cut stage-1
 #       NUTS draws and KIM-178's joint MAP and Laplace on the same dataset (kim92cmp.md).
+#   rates <out>
+#       Item 2's unit checks and the rates diagnostic at θ_ref, with no fit, on KIM-92's
+#       dataset and all ten KIM-178 replicates (rates.md). It fails if a unit check fails.
+#   read <out>
+#       The fits' table, and the reading rule applied as README.md freezes it (read.md).
 #
-# Arms: `cut` is KIM-116's factor cut, stage 1: the transcript factor alone, over all
-# 21 coordinates, solving route (ii) at each θ.
+# Arms (README.md):
+#   cut           KIM-116's factor cut, stage 1: the transcript factor alone, over all 21
+#                 coordinates, solving route (ii) at each θ;
+#   frozen_mf     the factor at rates rebuilt from route (ii)'s states at θ_ref, held fixed,
+#                 over the 18 coordinates the transcripts reach (the promoters, krnadeg);
+#   ens_meanpool  as frozen_mf, with the panel replaced by the 800-cell ensemble's mean pools;
+#   ens_meanrate  as frozen_mf, with each rate scaled by R = mean_c k(θ_ref, cell c) /
+#                 k(θ_ref, mean field): the mean over the cells of each cell's rate.
+# The frozen arms read save 60m's state for the switch at 60m − 1 s, as the data plug-in does
+# (`panel_plugin_states`), and keep t = 0's fixed initial condition.
 #
 # SMOKE=1: 3 MAP iterations, written under the smoke out-dir. A plumbing pass, never a
 # result.
 
 include(joinpath(@__DIR__, "..", "pilot_common.jl"))
 using InferCell: _mixed_solve, _state_at, _route_geometry, _mixed_writes, _tx_factor, _primal,
-                 successful_retcode
+                 successful_retcode, mean_field_parameters
+using Random
 using ForwardDiff
 using Printf
 using LinearAlgebra
@@ -39,7 +53,12 @@ const KIM116_CUT = "/fred/oz022/tkimpson/infercell-kim116-archive-2026-11-26/run
 const KIM92_SEED = 17_200_001
 const FIT_DATASETS = ("kim92", "17200005", "17200011")
 const ALL_DATASETS = vcat("kim92", string.(17_200_002:17_200_011))
-const ARMS = ("cut",)
+const ARMS = ("cut", "frozen_mf", "ens_meanpool", "ens_meanrate")
+const ENSEMBLE_ARMS = ("ens_meanrate", "ens_meanpool")   # the primary reading first (README.md)
+const PHI_NAMES = [Symbol(:log_, n) for n in COREA_TARGETS if !(n in (:kcatF_R_ENO, :kcatF_R_FBA))]
+const RATE_POOLS = (:M_atp_c, :M_gtp_c)   # the panel pools the rate law reads (CTP, UTP are chemostats)
+const TOL_STATES, TOL_LOGLIK, TOL_FACTOR = 1e-14, 1e-12, 1e-12
+const JITTER_SEED, JITTER_SD = 225, 0.5
 const MAP_ITERS = SMOKE ? 3 : 200        # KIM-178's (prereg/kim-178 §2)
 const FD_STEP = 1e-3                     # × the coordinate's prior SD, as KIM-178's
 const BOX_MARGIN = 0.01                  # prior SDs from the support box, as KIM-178's
@@ -83,11 +102,97 @@ end
 
 # ---------------------------------------------------------------- the arms
 
+# The states a frozen arm rebuilds its rates from, one per switch in `s.switches`' order:
+# t = 0's fixed initial condition, then route (ii)'s state at save 60m for the switch at
+# 60m − 1 s. With `panel` (pools × saves, in particles, the panel's order), the panel rows
+# of each save's state are replaced by it, over the state's particles-per-mM factor, as
+# `panel_plugin_states` does with the observed panel.
+function frozen_states(s, sol; panel = nothing)
+    rt = s.route
+    panel === nothing || size(panel) == (length(s.rows), length(s.saves)) ||
+        throw(DimensionMismatch("panel is $(size(panel)), not pools × saves"))
+    u0 = Vector{Float64}(_state_at(sol, 0.0))
+    cols = map(enumerate(s.saves)) do (m, t)
+        u = Vector{Float64}(_state_at(sol, t))
+        if panel !== nothing
+            f = _route_geometry(rt, rt.n_idx == 0 ? 0.0 : u[rt.n_idx]).factor
+            for (q, row) in enumerate(s.rows)
+                u[row] = panel[q, m] / f
+            end
+        end
+        u
+    end
+    return vcat([u0], cols)
+end
+
+# The mean field's own panel at the saves, in particles (what `frozen_states` reads back).
+function mf_panel(s, sol)
+    rt = s.route
+    reduce(hcat, map(s.saves) do t
+        u = _state_at(sol, t)
+        f = _route_geometry(rt, rt.n_idx == 0 ? 0.0 : u[rt.n_idx]).factor
+        [u[row] * f for row in s.rows]
+    end)
+end
+
+rates_at(s, θ, states) =
+    transcription_rates_from_states(s, mean_field_parameters(s.route, _mixed_writes(s, θ)), states)
+theta(s, x) = exp.(x[1:length(s.names)])
+
+# The mean over the ensemble's cells of each cell's rates at θ: each cell's panel in place
+# of the mean field's.
+function cell_mean_rates(s, θ, sol, cells)
+    p = mean_field_parameters(s.route, _mixed_writes(s, θ))
+    K = zeros(length(s.loci), length(s.switches))
+    for c in axes(cells, 1)
+        K .+= transcription_rates_from_states(s, p, frozen_states(s, sol; panel = cells[c, :, :]))
+    end
+    return K ./ size(cells, 1)
+end
+
+# The mean-rate arm's log-likelihood: plugin_loglik's, with the rates scaled by R.
+function meanrate_loglik(s, states, R, x)
+    n = length(s.names)
+    lo, hi = mixed_box(s)
+    all(i -> lo[i] <= _primal(x[i]) <= hi[i], eachindex(lo)) || return oftype(exp(x[n + 1]), -Inf)
+    θ = exp.(x[1:n])
+    σ = exp(x[n + 1])
+    p = mean_field_parameters(s.route, _mixed_writes(s, θ))
+    return _tx_factor(s, transcription_rates_from_states(s, p, states) .* R, θ, σ)
+end
+
+ensemble_cells(s, p) = (size(p.cells)[2:3] == (length(s.rows), length(s.saves)) ||
+                        error("the ensemble is $(size(p.cells)), not cells × panel × saves"); p.cells)
+mean_pools(cells) = dropdims(mean(cells; dims = 1); dims = 1)
+
+# What every frozen arm shares: the transcript-only setup, route (ii) at θ_ref, its states.
+function frozen_base(inp)
+    txo = pilot_setup(inp.ds; streams = (:tx,))
+    r = _mixed_solve(txo, theta(txo, inp.x_ref))
+    r === nothing && error("route (ii) cannot run at θ_ref")
+    return (; txo, sol = r.sol, p = r.p, states = frozen_states(txo, r.sol))
+end
+
 # The arm's stage: its density over its free coordinates, with the rest at θ_ref.
 function arm_stage(arm, inp)
-    txo = pilot_setup(inp.ds; streams = (:tx,))
-    arm == "cut" && return modular_stage(txo, eachindex(mixed_parameter_names(txo)), inp.x_ref)
-    error("unknown arm $arm; one of $(ARMS)")
+    arm in ARMS || error("unknown arm $arm; one of $(ARMS)")
+    if arm == "cut"
+        txo = pilot_setup(inp.ds; streams = (:tx,))
+        return modular_stage(txo, eachindex(mixed_parameter_names(txo)), inp.x_ref)
+    end
+    b = frozen_base(inp)
+    s = b.txo
+    loglik = if arm == "frozen_mf"
+        (q, y) -> plugin_loglik(q, b.states, y)
+    elseif arm == "ens_meanpool"
+        st = frozen_states(s, b.sol; panel = mean_pools(ensemble_cells(s, inp.p)))
+        (q, y) -> plugin_loglik(q, st, y)
+    else
+        θr = theta(s, inp.x_ref)
+        R = cell_mean_rates(s, θr, b.sol, ensemble_cells(s, inp.p)) ./ rates_at(s, θr, b.states)
+        (q, y) -> meanrate_loglik(q, b.states, R, y)
+    end
+    return modular_stage(s, PHI_NAMES, inp.x_ref; loglik)
 end
 
 # The MAP, by reference_theta's call (src/mixed_likelihood.jl) on the stage's model, from
@@ -261,10 +366,171 @@ function run_kim92cmp(out)
     print(read(joinpath(out, "kim92cmp.md"), String))
 end
 
+# ---------------------------------------------------------------- item 2: rates at θ_ref
+
+relmax(a, b) = maximum(abs.(a .- b) ./ max.(abs.(b), floatmin()))
+summ(v) = (mean = mean(v), median = median(v), maxabs = maximum(abs, v))
+
+# KIM-178's promoters' mean log error on a dataset, from its archived fit (the joint MAP).
+function kim178_e(name)
+    j = name == "kim92" ? deserialize(joinpath(KIM178, "kim92", "kim92.jls")).result :
+                          deserialize(joinpath(KIM178, "seed_$name", "fit.jls")).result
+    return (e = mean(j.x[j.prom] .- j.truth[j.prom]), m = j.m)
+end
+
+# One dataset's unit checks and rates diagnostic at θ_ref.
+function rates_one(name)
+    inp = inputs(name)
+    b = frozen_base(inp)
+    s = b.txo
+    cells = ensemble_cells(s, inp.p)
+    θr = theta(s, inp.x_ref)
+    sd = mixed_prior_sd(s)
+    phi = [findfirst(==(n), mixed_parameter_names(s)) for n in PHI_NAMES]
+    # 1. The builder, fed the mean field's own panel, returns frozen_mf's states and density.
+    st1 = frozen_states(s, b.sol; panel = mf_panel(s, b.sol))
+    c1_states = maximum(relmax(a, c) for (a, c) in zip(st1, b.states))
+    c1_ll = relmax(plugin_loglik(s, st1, inp.x_ref), plugin_loglik(s, b.states, inp.x_ref))
+    # 2. The mean-rate arm's factorisation, at θ_ref and at a jittered θ (φ only).
+    Kmf = rates_at(s, θr, b.states)
+    Kcell = cell_mean_rates(s, θr, b.sol, cells)
+    R = Kcell ./ Kmf
+    xj = copy(inp.x_ref)
+    xj[phi] .+= JITTER_SD .* sd[phi] .* randn(Xoshiro(JITTER_SEED), length(phi))
+    θj = theta(s, xj)
+    c2_ref = relmax(Kmf .* R, Kcell)
+    c2_jit = relmax(rates_at(s, θj, b.states) .* R, cell_mean_rates(s, θj, b.sol, cells))
+    # 3. At R = 1 the mean-rate density is frozen_mf's: the arms differ only through the rates.
+    c3 = relmax(meanrate_loglik(s, b.states, ones(size(R)), xj), plugin_loglik(s, b.states, xj))
+    # 4. frozen_mf's rates against route (ii)'s own (the 1 s between switch and save). Reported.
+    Kroute = route_transcription_rates(s, b.sol, b.p)
+    d_route = vec(log.(Kmf[:, 2:end] ./ Kroute[:, 2:end]))
+    # The diagnostic: Δ log k of each ensemble reading against frozen_mf, past t = 0.
+    Kpool = rates_at(s, θr, frozen_states(s, b.sol; panel = mean_pools(cells)))
+    dpool = log.(Kpool[:, 2:end] ./ Kmf[:, 2:end])
+    drate = log.(R[:, 2:end])
+    P = length(s.rows)
+    δ = reshape(inp.p.delta, P, :)
+    qi = Dict(o => findfirst(==(o), M0_PANEL) for o in RATE_POOLS)
+    imax = argmax(abs.(δ))
+    k178 = kim178_e(name)
+    checks = (; c1_states, c1_ll, c2_ref, c2_jit, c3,
+              pass = c1_states <= TOL_STATES && c1_ll <= TOL_LOGLIK && c2_ref <= TOL_FACTOR &&
+                     c2_jit <= TOL_FACTOR && c3 == 0 && all(isfinite, R))
+    return (; name, checks, d_route = summ(d_route),
+            dpool = summ(vec(dpool)), drate = summ(vec(drate)),
+            dpool_gene = vec(mean(dpool; dims = 2)), drate_gene = vec(mean(drate; dims = 2)),
+            delta_atp = mean(δ[qi[:M_atp_c], :]), delta_gtp = mean(δ[qi[:M_gtp_c], :]),
+            delta_rate_maxabs = maximum(abs, δ[[qi[o] for o in RATE_POOLS], :]),
+            delta_maxabs = abs(δ[imax]), delta_maxpool = M0_PANEL[imax[1]],
+            e178 = k178.e, m178 = k178.m, ncells = size(cells, 1), loci = s.loci)
+end
+
+function run_rates(out)
+    names = SMOKE ? ["kim92", "17200005"] : ALL_DATASETS
+    rows = map(names) do n
+        t = @elapsed r = rates_one(n)
+        say(@sprintf("rates: %s in %.0f s; unit checks %s", n, t, r.checks.pass ? "pass" : "FAIL"))
+        r
+    end
+    save(out, "rates", rows; stage = "rates")
+    io = IOBuffer()
+    pr(xs...) = println(io, xs...)
+    pr("# KIM-225: the rates at θ_ref, and item 2's unit checks\n")
+    pr(@sprintf("Commit `%s`, job %s%s. No fit. Δ log k is past t = 0, over genes × switches.\n", COMMIT, JOB,
+                SMOKE ? ", **SMOKE (not a result)**" : ""))
+    pr("## Unit checks\n")
+    pr(@sprintf("Pass lines: (1) states ≤ %.0e and density ≤ %.0e relative; (2) the factorisation ≤ %.0e; (3) exactly 0.\n",
+                TOL_STATES, TOL_LOGLIK, TOL_FACTOR))
+    pr("| dataset | (1) states | (1) density | (2) at θ_ref | (2) jittered | (3) R = 1 | pass |")
+    pr("|---|---|---|---|---|---|---|")
+    for r in rows
+        c = r.checks
+        pr(@sprintf("| %s | %.2g | %.2g | %.2g | %.2g | %.2g | %s |", r.name, c.c1_states, c.c1_ll,
+                    c.c2_ref, c.c2_jit, c.c3, c.pass ? "yes" : "**NO**"))
+    end
+    pr("\n## Δ log k at θ_ref, and δ on the pools the rate law reads\n")
+    pr("The prediction for a frozen arm is a shift in e of about −(mean Δ log k) (README.md).\n")
+    pr("| dataset | KIM-178 e | KIM-178 mean z | meanrate Δ mean | max abs | meanpool Δ mean | max abs | frozen_mf vs route (ii) max abs | δ ATP | δ GTP | max abs δ (pool) |")
+    pr("|---|---|---|---|---|---|---|---|---|---|---|")
+    for r in rows
+        pr(@sprintf("| %s | %+.4f | %+.3f | %+.4f | %.4f | %+.4f | %.4f | %.4f | %+.4f | %+.4f | %.3f (%s) |",
+                    r.name, r.e178, r.m178, r.drate.mean, r.drate.maxabs, r.dpool.mean, r.dpool.maxabs,
+                    r.d_route.maxabs, r.delta_atp, r.delta_gtp, r.delta_maxabs, r.delta_maxpool))
+    end
+    reps = filter(r -> r.name != "kim92", rows)
+    if length(reps) >= 3
+        pr(@sprintf("\nAcross the %d replicates (descriptive): r(KIM-178 e, −meanrate Δ) = %.2f; r(KIM-178 e, −meanpool Δ) = %.2f.",
+                    length(reps), cor([r.e178 for r in reps], [-r.drate.mean for r in reps]),
+                    cor([r.e178 for r in reps], [-r.dpool.mean for r in reps])))
+    end
+    pr("\n## Per gene, mean Δ log k over the switches\n")
+    pr("| dataset | reading | " * join(string.(rows[1].loci), " | ") * " |")
+    pr("|---|---|" * repeat("---|", length(rows[1].loci)))
+    for r in rows, (lab, v) in (("meanrate", r.drate_gene), ("meanpool", r.dpool_gene))
+        pr("| ", r.name, " | ", lab, " | ", join([@sprintf("%+.4f", x) for x in v], " | "), " |")
+    end
+    write(joinpath(out, "rates.md"), String(take!(io)))
+    print(read(joinpath(out, "rates.md"), String))
+    all(r -> r.checks.pass, rows) || error("a unit check failed; see rates.md")
+end
+
+# ---------------------------------------------------------------- item 3: the reading
+
+function run_read(out)
+    fits = Dict((n, a) => load(joinpath(out, n, a), "fit") for n in FIT_DATASETS, a in ARMS
+                if has(joinpath(out, n, a), "fit"))
+    io = IOBuffer()
+    pr(xs...) = println(io, xs...)
+    pr("# KIM-225: the fits, and the reading rule\n")
+    pr(@sprintf("Commit `%s`, job %s%s. The rule is README.md's, frozen at ef18bb4.\n", COMMIT, JOB,
+                SMOKE ? ", **SMOKE (not a result)**" : ""))
+    pr("| dataset | arm | fit | mean z | SE | below truth | e (log) | mean Laplace SD | job |")
+    pr("|---|---|---|---|---|---|---|---|---|")
+    for n in FIT_DATASETS, a in ARMS
+        haskey(fits, (n, a)) || (pr("| ", n, " | ", a, " | missing | | | | | | |"); continue)
+        j = fits[(n, a)]
+        job = deserialize(joinpath(out, n, a, "fit.jls")).job
+        pr(@sprintf("| %s | %s | %s | %+.3f | %.3f | %d of 17 | %+.4f | %.4f | %s |", n, a,
+                    j.ok ? "ok" : "FAILED", j.m, j.se_corr, j.nneg, j.e, j.mean_sd, job))
+    end
+    reps = ("17200005", "17200011")
+    pr("\n## The rule (README.md)\n")
+    ready = all(haskey(fits, (n, a)) for n in reps, a in ARMS) &&
+            all(fits[(n, a)].ok for n in reps, a in ARMS)
+    if !ready
+        pr("Not every fit on 005 and 011 is present and succeeded, so the rule is not read.")
+    else
+        pre = Dict(n => abs(fits[(n, "frozen_mf")].m - fits[(n, "cut")].m) <= fits[(n, "frozen_mf")].se_corr
+                   for n in reps)
+        for n in reps
+            pr(@sprintf("- Precondition on %s: |m(frozen_mf) − m(cut)| = %.3f against SE %.3f: %s.", n,
+                        abs(fits[(n, "frozen_mf")].m - fits[(n, "cut")].m), fits[(n, "frozen_mf")].se_corr,
+                        pre[n] ? "holds" : "**fails**, so the rule is not read on it"))
+        end
+        for a in ENSEMBLE_ARMS
+            emf = [fits[(n, "frozen_mf")].e for n in reps]
+            eens = [fits[(n, a)].e for n in reps]
+            follows = all(abs.(eens) .<= 0.5 .* abs.(emf))
+            notf = all(abs.(eens .- emf) .< 0.25 .* abs.(emf))
+            verdict = !all(values(pre)) ? "not read (precondition)" :
+                      follows ? "the offset follows the rates" :
+                      notf ? "the offset does not follow the rates" : "partly"
+            pr(@sprintf("- **%s%s:** e_mf = %s, e_ens = %s; |e_ens|/|e_mf| = %s; |e_ens − e_mf|/|e_mf| = %s. Verdict: **%s**.",
+                        a, a == ENSEMBLE_ARMS[1] ? " (primary)" : "",
+                        join([@sprintf("%+.4f", v) for v in emf], ", "), join([@sprintf("%+.4f", v) for v in eens], ", "),
+                        join([@sprintf("%.2f", v) for v in abs.(eens) ./ abs.(emf)], ", "),
+                        join([@sprintf("%.2f", v) for v in abs.(eens .- emf) ./ abs.(emf)], ", "), verdict))
+        end
+    end
+    write(joinpath(out, "read.md"), String(take!(io)))
+    print(read(joinpath(out, "read.md"), String))
+end
+
 # ---------------------------------------------------------------- main
 
 function main(args)
-    length(args) >= 2 || error("usage: tx_only.jl <fit|kim92cmp> <out> [<args>]")
+    length(args) >= 2 || error("usage: tx_only.jl <fit|kim92cmp|rates|read> <out> [<args>]")
     stage, out = args[1], abspath(args[2])
     mkpath(out)
     if stage == "fit"
@@ -272,6 +538,10 @@ function main(args)
         run_fit(out, args[3], args[4])
     elseif stage == "kim92cmp"
         run_kim92cmp(out)
+    elseif stage == "rates"
+        run_rates(out)
+    elseif stage == "read"
+        run_read(out)
     else
         error("unknown stage $stage")
     end
