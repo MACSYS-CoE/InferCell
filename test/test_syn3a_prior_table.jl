@@ -8,6 +8,8 @@ using InferCell
 
 const SYN3A_PRIOR_TABLE = joinpath(pkgdir(InferCell), "src", "organisms", "syn3a", "data",
                                    "prior_table.tsv")
+const COREA_GLYCOLYSIS_TSV = joinpath(pkgdir(InferCell), "src", "organisms", "coreA", "data",
+                                      "central_glycolysis.tsv")
 const KIM56_PARAM_NAMES = joinpath(pkgdir(InferCell), "dev", "scripts",
                                    "fullcell_params_kim56", "results", "param_names.csv")
 
@@ -33,5 +35,41 @@ end
         @test count(r -> r["Module"] == "ODE", rows) == 805
         @test count(r -> r["Module"] == "CME", rows) == 33
         @test allunique(r["ID"] for r in rows)
+    end
+
+    @testset "Glycolysis matches the reduced model's extract" begin
+        # coreA's central_glycolysis.tsv was cut from the same balanced Parameter table.
+        # Its 52 kinetic rows must be the full-cell rows with the same upstream triple,
+        # with the Mode and the width copied as the same strings.
+        _, corea = read_syn3a_prior_table(COREA_GLYCOLYSIS_TSV)
+        kinetic = filter(r -> !startswith(r["ID"], "conc_"), corea)
+        @test length(kinetic) == 52
+        departs = String[]
+        for c in kinetic
+            hits = filter(r -> r["SBtabRow"] == c["UpstreamRow"], rows)
+            @test length(hits) == 1
+            r = only(hits)
+            @test r["SBtabFile"] == "Central_AA_Zane_Balanced_direction_fixed_nounqATP.tsv"
+            @test r["SBtabMode"] == c["Mode"]
+            @test r["SBtabUnconstrainedGeometricStd"] == c["UnconstrainedGeometricStd"]
+            # The published value is the table's default; InferCell's value is recorded
+            # beside it exactly where the two differ.
+            if parse(Float64, r["Default"]) == parse(Float64, c["Mode"])
+                @test r["CorrectedValue"] == ""
+            else
+                @test r["CorrectedValue"] == c["Mode"]
+                push!(departs, r["ID"])
+            end
+        end
+        # 8 Kms differ in the Quantity layer (coreA README) and PPP_patch.py hand-sets
+        # 13 more constants, so the published model departs from the balanced Mode on 21.
+        @test length(departs) == 21
+        @test count(id -> occursin(".Km", id), departs) == 15
+        # coreA README: the 10 kcats whose only width belongs to the unconstrained mean.
+        flagged = Set(r["ID"] for r in rows
+                      if occursin("unconstrained mean", r["Note"]) &&
+                         any(c -> c["UpstreamRow"] == r["SBtabRow"], kinetic))
+        @test flagged == Set(["TPI.kcatR", "PGK.kcatR", "PGK.kcatF", "PYK.kcatF", "PGM.kcatF",
+                              "PGM.kcatR", "FBA.kcatF", "FBA.kcatR", "PGI.kcatR", "PFK.kcatF"])
     end
 end
