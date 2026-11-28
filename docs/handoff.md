@@ -75,6 +75,36 @@ bitwise check passes. The section below has it in detail. KIM-57, the prior tabl
 **Below this section**, the section dated 2026-11-25 and every section older than it predate the
 decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, read them as history.
 
+## Earlier: KIM-57, the full cell's prior table (2026-11-29)
+
+- **Tom's calls** (Decision log 2026-11-29):
+  - The priors centre on the published values, so the median draw is the published cell.
+  - The width stays a geometric SD of 2 on all 838 constants. `prereg/kim-180` §2 is not
+    amended.
+  - The SBtab widths and classes are recorded as information only. Most are the balancing
+    default (GSD 10 to 5e32), which no forward run can sample.
+- **The table.** `src/organisms/syn3a/data/prior_table.tsv` has 838 rows in `param_names()`
+  order.
+  - It is written by `dev/scripts/fullcell_priors_kim57/extract_prior_table.jl`, which is
+    Base only and refuses syn3a-ensemble off 2075809 and Minimal_Cell off db048ac.
+  - Its SHA-256 is `ce0b5f86…`, the same on both runs.
+  - The README beside it carries the rule and every count.
+  - `test/test_syn3a_prior_table.jl` pins the counts, the glycolysis match and the sources.
+- **The counts.** 392 balanced, 89 prior_default and 357 asserted.
+  - A row is informed only where the published value is the governing file's balanced
+    Mode. The governing file follows `defMetRxns.py`: central first, so PGK and PYK read
+    the central file.
+  - Every row has a value source: 328 trace to a Minimal_Cell program line and 510 to an
+    SBtab entry.
+- **Findings worth carrying:**
+  - The published model departs from the reduced model's glycolysis on 21 constants, not
+    8: `PPP_patch.py` hand-sets 13 more.
+  - `defMetRxns.py`'s `editRxnsDict` sets 11 nucleotide kcats from a scaling of `pykRate`
+    and `pgkRate`.
+  - The base-count swap is not one of the 838 constants.
+- **Next.** KIM-58 draws `log m ~ N(0, (ln 2)^2)` on all 838 multipliers, as frozen. The table
+  does not change the draw. It is what F2B's "under the declared priors" points at.
+
 ## Earlier: KIM-56, the parameter-override hook (2026-11-28)
 
 - The hook already existed in syn3a-ensemble (lane 10a, c141e78). Nothing in syn3a-ensemble was edited.
