@@ -1,0 +1,17 @@
+set production ndraws 1000 ncells 100 s 0.6931471805599453 widths half default double
+streams Xoshiro(z 58100 + w, procid 58200 + w), w = 1, 2, … in the order of widths
+seeds 58000000 + 1000000·w + 100·d + j
+date 2026-11-29T18:33:28.389  host dave9  slurm_job 21917813
+infercell_git 16b369636e158086dfa4b3bb34304d292a7ab432
+julia 1.11.9
+input sha256 eff755a9b13849eff19c658f2d9f7ae391df568c19339e60b4fae9d246386cd2  src/organisms/syn3a/data/prior_table.tsv
+input sha256 55c64ecff2a785c0086f3321967fb7680261f1386e207c8bf8c05c58cd54ed1d  dev/scripts/fullcell_params_kim56/results/param_names.csv
+output sha256 b153ff69e01073ec61c42f1914f076859e8a45294039c93fb4f4c4abbe67c926  half/u.csv
+output sha256 74986070ece57dccba958943583ed140ee47479969004352edf8cd373fc72bce  half/cells.csv
+output sha256 95d8647e9a32c79bb10faf9694b41f91e50952d8dfebd230cae85092f4ef6f20  default/u.csv
+output sha256 edf9e51d43b497ce6d7b10320674f2a506939f4d8cbf937c78ff4a055078ed0e  default/cells.csv
+output sha256 ac08266ff2c65b438ebb5d4bc11ce57d0e4fdaeb7c77617792d6fe3832117b4d  double/u.csv
+output sha256 1caac93252d36202bfedf0a7b557d9184504a4d4ee3eef72ff385629b3365ab6  double/cells.csv
+width half constants 838 s_w 0.131182 n 838000 mean 0.000057 (4 SE 0.000573) sd 0.131165 (sd/s_w - 1 = -0.00013, 4 SE 0.00309) ok
+width default constants 838 s_w 0.262364 n 838000 mean -0.000079 (4 SE 0.001146) sd 0.261903 (sd/s_w - 1 = -0.00176, 4 SE 0.00309) ok
+width double constants 838 s_w 0.524729 n 838000 mean -0.000909 (4 SE 0.002293) sd 0.524402 (sd/s_w - 1 = -0.00062, 4 SE 0.00309) ok
