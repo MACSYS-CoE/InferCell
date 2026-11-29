@@ -43,6 +43,8 @@ KIM-187 is decided.
     plug-in) is a fallback only.
 - Next: **KIM-187**, Tom's call on the inference route and the forward engine. Every blocker is
   Done. KIM-194 (wall-clock) waits behind KIM-187.
+- Since this section was written, KIM-187 has been decided (Linear and its Decision log only),
+  so the ready set below is a snapshot of 2026-11-28; Linear is current.
 
 **M12.** KIM-56, the parameter-override hook, is done (#213, 09a8906): 838 named constants, and the
 bitwise check passes. The section below has it in detail. KIM-57, the prior table, came next
@@ -84,7 +86,8 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
   - The width stays a geometric SD of 2 on all 838 constants. `prereg/kim-180` §2 is not
     amended.
   - The SBtab widths and classes are recorded as information only. 224 of the 698
-    recorded widths are 10 or more, up to about 5e32. For 204 rows the width belongs to a
+    recorded widths are 10 or more, up to about 2e102 (the 89 prior_default rows reach
+    about 5e32). For 204 rows the width belongs to a
     Mode the published model does not run. The README has the reasons.
 - **The table.** `src/organisms/syn3a/data/prior_table.tsv` has 838 rows in `param_names()`
   order.
@@ -104,8 +107,9 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
   - The published model departs from the reduced model's glycolysis on 21 constants, not
     8. Only 5 come from the `Quantity` layer. `PPP_patch.py` sets the other 16 after the
     file is read, overwriting 3 of the 8 (FBA.KmSub1, FBA.KmProd2, PGM.KmProd1). So the
-    documents that say the reduced model departs from "what runs" on 8 Kms are stale for
-    those 3. The "227×" for FBA's g3p Km is about 11× against the 0.05 that runs.
+    documents that say the reduced model departs from "what runs" on 8 Kms are stale:
+    the count is 21, and 3 of the 8 values do not run. The "227×" for FBA's g3p Km is
+    about 11× against the 0.05 that runs. KIM-230 corrects them.
   - `defMetRxns.py`'s `editRxnsDict` sets 11 nucleotide kcats from a scaling of `pykRate`
     and `pgkRate`.
   - The base-count swap is not one of the 838 constants.
