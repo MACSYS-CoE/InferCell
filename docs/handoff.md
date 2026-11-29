@@ -1,6 +1,32 @@
 # Handoff
 
-## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
+## Latest: KIM-59, viability under the priors (2026-11-30)
+
+**State.** KIM-59 is on branch `tomkimpson/kim-59-viability-under-the-priors-which-draws`, in worktree `.claude/worktrees/kim-59`. The result note is `dev/scripts/fullcell_viability/result.md`, from Slurm job 21977015 at 6951562.
+- KIM-55, the parent of KIM-56, KIM-57 and KIM-58, was closed on 2026-11-30, citing PRs #213, #215 and #217.
+
+**The amendment** (Decision log 2026-11-30).
+- KIM-59's item 2, ranking constants by viability, moved to the new issue KIM-231. KIM-231 is blocked by KIM-59 and KIM-186, so no constant is related to any outcome before KIM-186 applies its frozen rule.
+- "Completes a cycle" now uses `prereg/kim-180`'s definitions:
+  - a cell completes if it is healthy under §1 and reaches t_SA2;
+  - a draw is viable if it keeps a healthy cell, which makes it ranked under §3.
+
+**The result.** It is a recount of KIM-58's archive. Each of the 3,006 files read was checked against `SHA256SUMS`, and all 3,000 draws agree with KIM-58's per-draw summaries.
+
+| | published values | gSD 1.140 | gSD 1.3 | gSD 1.690 |
+|---|---|---|---|---|
+| cells that complete | 84% | 72.5% (71.0–74.0) | 48.4% (46.1–50.7) | 16.7% (14.8–18.5) |
+| viable draws | — | 98.9% | 83.6% | 41.7% |
+
+Viability is mostly fixed per draw. At the default width, 277 draws complete fewer than 10% of their cells and 211 complete at least 90%.
+
+**Next.**
+- KIM-59's PR goes through `/check-PR`.
+- KIM-186 has its own worktree at `.claude/worktrees/kim-186`, with KIM-186's branch.
+- KIM-231 waits on both.
+- F2B's caption rewording (KIM-58's story check) is still Tom's call.
+
+## Earlier: KIM-58, the full cell's prior predictive, run (2026-11-29)
 
 **State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
 - The result note is `dev/scripts/fullcell_prior_predictive/result.md`.
