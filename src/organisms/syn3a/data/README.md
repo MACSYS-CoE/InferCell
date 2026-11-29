@@ -95,12 +95,6 @@ value counts as balanced only where the line says it came from the parameter fil
 NADHK's 4 constants qualify. A hand-coded 0.1 that merely equals a Mode of 0.1, the
 balancing prior's median, stays asserted.
 
-**Patches that write the Mode back.** A reaction on a module list reads its file first.
-A later patch line that sets the same number leaves the Mode running, so the row keeps
-its class, whatever the line cites. 8 rows are traced this way: 7 in `PPP_patch.py`
-(TALA ×2, TKT1 ×3, TKT2 ×2), and ACPPAT.KmSub2 in `lipid_patch.py`, where a value cited
-to BRENDA (0.0179) equals the lipid file's Mode.
-
 **Values the program computes.** `defMetRxns.py` overwrites the kcatF of PYK2–9 and
 PGK2–4 with `pykRate` or `pgkRate` times a scaling factor (`editRxnsDict`, lines
 598–611), after the nucleotide file is read. So these 11 values are the program's, not
