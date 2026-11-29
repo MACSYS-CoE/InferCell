@@ -99,3 +99,118 @@ end
         @test sum(v .* (1 .- v) .* τ) / (1 - sum(abs2, v)) != sum(v .* τ)
     end
 end
+
+# KIM-186: the given-data first-order indices of prereg/kim-180 §4 (Amendment 1).
+@testset "KIM-186: binned first-order indices, bootstrap, permutation, block" begin
+    @testset "matches null_sobol.py's S_bin on a closed-form input" begin
+        # u and T are closed-form, so numpy (S_bin in
+        # dev/scripts/fullcell_doubling_kim180/null_sobol.py, stable sort) and Julia see
+        # the same numbers. N = 100 and 20 bins, as S_bin needs equal bins.
+        N, P = 100, 3
+        U = [sin(i * j * 0.7 + j) + 0.01 * i * cos(j) for i in 1:N, j in 1:P]
+        T = [2U[i, 1] + U[i, 2]^2 + 0.5sin(3i) for i in 1:N]
+        r = first_order_indices(U, T, zeros(N))
+        @test r.S ≈ [0.8649384839848439, 0.17102394684430738, -0.15212021037571213] rtol = 1e-12
+        @test r.V ≈ var(T; corrected = false)
+    end
+
+    @testset "unbiased for a linear T with noise removed through v" begin
+        rng = Xoshiro(186)
+        N, P, R = 836, 4, 200
+        c = [0.6, 0.4, 0.2, 0.0]
+        truth = c .^ 2 ./ sum(abs2, c)
+        est = map(1:R) do _
+            U = randn(rng, N, P)
+            v = 0.1 .+ 0.4 .* rand(rng, N)               # heteroscedastic, known
+            T = U * c .+ sqrt.(v) .* randn(rng, N)
+            first_order_indices(U, T, v).S
+        end
+        E = reduce(hcat, est)
+        for i in 1:P
+            # 20 bins lose a little of a linear effect's variance, so allow 3%.
+            @test abs(mean(E[i, :]) - 0.97truth[i]) <= 4std(E[i, :]) / sqrt(R) + 0.03truth[i]
+        end
+    end
+
+    @testset "a replicate's multiplicities equal the expanded rows" begin
+        rng = Xoshiro(1861)
+        N, P = 60, 5
+        U, T, v = randn(rng, N, P), randn(rng, N), 0.1rand(rng, N)
+        m = zeros(Int, N)
+        idx = rand(rng, 1:N, N)
+        for j in idx
+            m[j] += 1
+        end
+        s = zeros(P)
+        V = InferCell._binned_S!(s, InferCell._column_orders(U), T, v, m, 20)
+        rows = reduce(vcat, (fill(j, m[j]) for j in 1:N))
+        ref = first_order_indices(U[rows, :], T[rows], v[rows])
+        @test s ≈ ref.S rtol = 1e-12
+        @test V ≈ ref.V rtol = 1e-12
+        b = first_order_bootstrap(U, T, v; reps = 3, rng = Xoshiro(7))
+        b2 = first_order_bootstrap(U, T, v; reps = 3, rng = Xoshiro(7))
+        @test size(b.S) == (3, P) && b.S == b2.S && size(b.mults) == (N, 3)
+        @test all(sum(b.mults; dims = 1) .== N)
+        s3 = zeros(P)
+        InferCell._binned_S!(s3, InferCell._column_orders(U), T, v, b.mults[:, 3], 20)
+        @test s3 == b.S[3, :]
+        @test first_order_bootstrap(U, T, v; mults = b.mults).S == b.S
+        @test_throws ArgumentError first_order_bootstrap(U, T, v)
+    end
+
+    @testset "permutation threshold: seeded, and above the null's typical S" begin
+        rng = Xoshiro(1862)
+        N, P = 836, 50
+        U, T = randn(rng, N, P), randn(rng, N)
+        p1 = permutation_threshold(U, T, zeros(N); reps = 50, rng = Xoshiro(9))
+        p2 = permutation_threshold(U, T, zeros(N); reps = 50, rng = Xoshiro(9))
+        @test p1.c == p2.c && length(p1.maxima) == 50
+        @test p1.c > quantile(first_order_indices(U, T, zeros(N)).S, 0.5)
+    end
+
+    @testset "linear indices: unbiased on a null and on a linear T" begin
+        rng = Xoshiro(1863)
+        N, R = 400, 300
+        c = [0.5, 0.0]
+        est = map(1:R) do _
+            U = randn(rng, N, 2)
+            T = U * c .+ randn(rng, N)
+            linear_indices(U, T, zeros(N)).L
+        end
+        E = reduce(hcat, est)
+        truth = c .^ 2 ./ (sum(abs2, c) + 1)
+        for i in 1:2
+            @test abs(mean(E[i, :]) - truth[i]) <= 4std(E[i, :]) / sqrt(R) + 2 / N
+        end
+        U, T = randn(rng, N, 2), randn(rng, N)
+        @test linear_indices(U, T, zeros(N)).L ==
+              linear_indices(U, T, zeros(N); mult = ones(Int, N)).L
+    end
+
+    @testset "select_block: plain, capped, ties and their second stage" begin
+        P = 6
+        S = [0.5, 0.2, 0.15, 0.10, 0.03, 0.01]
+        quiet = zeros(10, P)                              # SE 0: no tie possible
+        r = select_block(S, 0.05; boot = quiet)
+        @test r.eligible == [1, 2, 3, 4] && r.k == 3 && r.block == [1, 2, 3]
+        @test !r.capped && r.sum ≈ 0.85 && r.shortfall == 0 && r.tie.tested && !r.tie.tied
+        r = select_block(S, 0.05; cap = 2, boot = quiet)
+        @test r.capped && r.block == [1, 2] && r.shortfall ≈ 0.10
+        r = select_block(S, 0.12; boot = quiet)           # 3 eligible, 0.80 reached at 3
+        @test !r.capped && r.block == [1, 2, 3] && !r.tie.tested   # no (k+1)-th eligible
+        r = select_block(S, 0.18; boot = quiet)           # 0.80 never reached: all eligible
+        @test r.capped && r.block == [1, 2] && r.sum ≈ 0.70 && r.shortfall ≈ 0.10
+        @test isempty(select_block(S, 0.9; boot = quiet).block)
+        # Constants 3 and 4 differ by 0.05; a noisy bootstrap makes them tie.
+        noisy = zeros(10, P)
+        noisy[:, 3] .= 0.2 .* (-1) .^ (1:10)
+        @test_throws ArgumentError select_block(S, 0.05; boot = noisy)
+        favours4 = (; point = [0.5, 0.2, 0.10, 0.18, 0.0, 0.0], boot = zeros(10, P))
+        r = select_block(S, 0.05; boot = noisy, stage2 = favours4)
+        @test r.tie.tied && r.tie.resolved && r.block == [1, 2, 4] && r.k == 3
+        unclear = (; point = favours4.point, boot = noisy)
+        r = select_block(S, 0.05; boot = noisy, stage2 = unclear)
+        @test r.tie.tied && !r.tie.resolved && r.block == [1, 2, 3, 4]
+        @test group_sums([1.0, 2.0, 3.0], ["a", "b", "a"]) == Dict("a" => 4.0, "b" => 2.0)
+    end
+end
