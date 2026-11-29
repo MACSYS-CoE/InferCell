@@ -17,8 +17,9 @@ const PARAM_NAMES_CSV = joinpath(HERE, "..", "fullcell_params_kim56", "results",
 const MINUTES = 181          # recorded minutes 0 … 180 (prereg §1)
 const N_PROCIDS = 1000       # initial states: procid 1 (cme/species.csv) and 2–1000 (cme/initial_counts.csv)
 
-# A width is (name, factor on s = ln 2, which constants it perturbs). The production and
-# smoke widths are prereg §2's: gSD √2, 2 and 4 on every constant. The pilot set is the
+# A width is (name, factor on s = ln 2, which constants it perturbs). The smoke widths are
+# prereg §2's: gSD √2, 2 and 4 on every constant. Production's are gSD 1.140, 1.3 and 1.690
+# (PROD_WIDTHS, below). The pilot set is the
 # ladder and the module split of the Decision log entry of 2026-11-29 ("gSD 2 kills most
 # cells…"): gSD 1.05 … 1.5 on every constant, and gSD 2 on the ODE or the CME constants
 # only (the others stay at multiplier 1).
@@ -33,7 +34,7 @@ const PILOT_WIDTHS = vcat([("g$g", log(parse(Float64, g)) / log(2), :all) for g 
 
 # Two sets with disjoint streams and seed blocks. The smoke never enters a result.
 #   cell seed = seed_base + seed_width·w + 100·d + j,  w = width index, d = 0-based draw, j = 1 … ncells
-# Production spans 59,000,101 … 61,099,9xx; the smoke 58,910,001 … 58,930,9xx. All are
+# Production spans 59,000,001 … 61,100,000; the smoke 58,910,001 … 58,930,9xx. All are
 # disjoint from seed 1 (every default run), from syn3a-ensemble's reserved blocks (below
 # 1,000; 10⁶ … 1,036,095; 2,000,000 + 16·draw + j, prereg/demo.md) and from each other.
 # The pilot spans 58,810,001 … 58,871,9xx, below the smoke's block.
