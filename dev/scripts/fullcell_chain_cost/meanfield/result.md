@@ -320,9 +320,10 @@ min.
 - **"Fails"** means the primal took another trajectory, seen as a log-density far from
   the reference's. That was judged from the results, not by a rule set in advance:
   - At θ = 0, where the reference's log-density is about −5e-13, every pair marked as
-    holding is within 1.4e-7 of it; the failures are off by 2.0e6.
+    holding is within 5.8e-6 of it (1.4e-7 with primal step control); the failures are
+    off by 2.0e6.
   - At the other points, the failures on GE are off by order one of the log-density's
-    value. On MET they are off by 1.9e-6 to 1.3e-3 of it, while every point at the
+    value, and the holding points by at most 3e-4 of it. On MET they are off by 1.9e-6 to 1.3e-3 of it, while every point at the
     pairs marked as holding stays at or below 2e-7.
 - **The failing points** (with primal step control: the value-only norm and the
   adjoint):
