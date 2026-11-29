@@ -57,7 +57,7 @@ slurm_job() = get(ENV, "SLURM_ARRAY_JOB_ID", get(ENV, "SLURM_JOB_ID", "none"))
 # (prereg.md §2–§4)
 const NDESIGN = SMOKE ? 30 : 250          # design points
 const NCELLS_DESIGN = SMOKE ? 8 : 800     # cells per design point
-const DESIGN_SEED_OFFSET = 92_000_000_000 # design point j's cells: Xoshiro(offset + j)
+const DESIGN_SEED_OFFSET = 92_000_000_000 # design point j's cells: offset + 1000 j + i
 const DESIGN_SEED = 92_000_000_000        # the Latin hypercube's generator
 const DESIGN_ZMAX = 3.0                   # strata over the central Φ(±3) of each prior
 const NBOOT = SMOKE ? 20 : 200            # bootstrap resamples per ensemble
@@ -245,7 +245,11 @@ function design_z()
     return Z
 end
 
-design_seeds(j) = Int.(rand(Xoshiro(DESIGN_SEED_OFFSET + j), UInt32, NCELLS_DESIGN))
+# Design point j's cell seeds, DESIGN_SEED_OFFSET + 1000 j + i for cell i: above every
+# UInt32, so disjoint by construction from every dataset's cell seeds and AV6's
+# reference seeds (both UInt32), and unique (i ≤ 800 < 1000). The first form, 800
+# UInt32 draws per point, repeated within the design (the preflight at 87de10b).
+design_seeds(j) = [DESIGN_SEED_OFFSET + 1000 * j + i for i in 1:NCELLS_DESIGN]
 
 # m0_v6's dataset and setup, at δ = S = 0, whose prior and route every point shares.
 v6_setup() = mixed_setup(b7prep(:v6).ds)
