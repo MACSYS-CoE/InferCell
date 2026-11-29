@@ -16,7 +16,7 @@
 set -euo pipefail
 outdir=$(realpath -m "$1")
 what=${2:-baseline}
-case $what in baseline|reference|where|colour|vnorm|colour_vnorm|adjoint|tol|procs) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
+case $what in baseline|reference|where|colour|vnorm|colour_vnorm|adjoint|adjoint_a6|tol|procs) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
 cd "$(dirname "$(realpath "$0")")/../../../.."
 source dev/scripts/launcher_guard.sh
 smoke=${SMOKE:-0}
@@ -47,6 +47,7 @@ reference) job reference_GE 10 >/dev/null; job reference_MET 10 >/dev/null ;;
 procs) np=$([ "$smoke" = 1 ] && echo 10 || echo 40)
        for L in ${LEVERS:-none}; do for p in GE MET BOTH; do
          job procs_${L}_$p $((np + 1)) "" $((np * 5 + 16))G >/dev/null; done; done ;;
+adjoint_a6) for p in GE MET BOTH; do job time_adjoint_a6_$p 1 >/dev/null; done ;;
 tol) for L in ${LEVERS:-none}; do for p in GE MET; do for k in ${TOL_KS:-1 2 3 4 5 6 7 8}; do
          job tol_${L}_${p}_$k 1 >/dev/null; done; done; done ;;
 *) cid=$(job check_$what 3)

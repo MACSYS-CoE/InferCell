@@ -40,7 +40,8 @@
 #              the working tolerances at θ* in the same job as its pair
 # The levers: colour (item 2, a coloured flux Jacobian), vnorm (item 3, the error norm
 # on the values alone), colour_vnorm (both), adjoint (item 4, adjoint.jl: check_adjoint
-# and time_adjoint_<P>).
+# and time_adjoint_<P>), adjoint_a6 (item 8: the adjoint at abstol 1e-6, reltol 1e-8;
+# time_adjoint_a6_<P> only).
 # SMOKE=1: the window cut to 300 s and 2 repeats; a plumbing pass, never a result.
 
 include(joinpath(@__DIR__, "..", "..", "fullcell_route_cost", "route_cost_meanfield.jl"))
@@ -572,9 +573,13 @@ function stage_time(out, lever, place)
     env = environment()
     say("time_$(lever)_$place on $(env.host), job $(env.job)")
     m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
-    if lever == "adjoint"
+    if startswith(lever, "adjoint")
         o, d0 = lever_opts(m, "colour")
         desc = "the segment adjoint (adjoint.jl) with $d0; steps per pass are forward / backward"
+        if lever == "adjoint_a6"      # item 8: tolerance pair 7, the loosest that held (jobs 21927167, 21927175)
+            o = Opts(1e-6, RELTOL, o.jac, o.norm)
+            desc *= "; abstol 1e-6, reltol $RELTOL (forward and backward reltol), KIM-195's gradient at abstol $ABSTOL"
+        end
         rows = paired_time(m, r, place, o; grad = (blk, data, θ; kw...) -> gradient_adjoint(m, blk, data, θ, o; kw...))
     else
         o, desc = lever_opts(m, lever)
