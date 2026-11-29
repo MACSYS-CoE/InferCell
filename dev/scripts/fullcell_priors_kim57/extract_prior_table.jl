@@ -536,7 +536,7 @@ function trace_values!(rows, syn3a, mc)
             r.value_source = MC_PROGRAM * "$f:$n (a line naming the reaction, matched by value)"
             continue
         end
-        r.value_source = "syn3a-ensemble data/model/params/ode_constants.csv K__$(r.index) (the exported reference build; not traced further)"
+        error("$(r.name): the published value $(r.default) traces to no program line or SBtab entry")
     end
     return mismatched
 end
@@ -590,8 +590,7 @@ function main()
     end
     println("  with a balanced Parameter row: ", count(r -> !isempty(r.sbtab_row), rows),
             "; corrected by InferCell: ", count(r -> !isempty(r.corrected), rows))
-    kinds = ["Minimal_Cell CME_ODE/program/" => "program line", "SBtab " => "SBtab table",
-             "syn3a-ensemble data/model/params/ode_constants.csv" => "export only"]
+    kinds = ["Minimal_Cell CME_ODE/program/" => "program line", "SBtab " => "SBtab table"]
     for (pre, label) in kinds
         println("  value source, ", rpad(label, 13), count(r -> startswith(r.value_source, pre), rows))
     end

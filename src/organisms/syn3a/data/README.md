@@ -159,8 +159,8 @@ wins:
    found this way, 120 constants, and the source says "matched by value".
 
 The result: 328 rows trace to a program line (33 of them CME, through syn3a-ensemble's
-`cme_constants.csv`), and 510 trace to an SBtab table. None is left to the export alone,
-and no last call contradicts a published value.
+`cme_constants.csv`), and 510 trace to an SBtab table. The script stops on a value it
+cannot trace, and no last call contradicts a published value.
 
 ## Glycolysis, against the reduced model
 
