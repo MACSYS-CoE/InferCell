@@ -27,8 +27,16 @@ Each constant i is multiplied by m_i, with log m_i ~ N(0, (ln 2)²), independent
 
 ```
 julia dev/scripts/fullcell_priors_kim57/extract_prior_table.jl \
-      /fred/oz022/tkimpson/syn3a-ensemble /fred/oz022/tkimpson/Minimal_Cell
+      <syn3a-ensemble checkout> <Minimal_Cell checkout>
 ```
+
+It reads two checkouts:
+
+- **Minimal_Cell** is public:
+  `git clone https://github.com/Luthey-Schulten-Lab/Minimal_Cell && git -C Minimal_Cell checkout db048ac`.
+- **syn3a-ensemble** is the maintainer's port of the full model, and it is a **private**
+  repository. Without access to it the table cannot be regenerated, only checked by the
+  tests below. On the project's cluster both checkouts are at `/fred/oz022/tkimpson/`.
 
 It needs Base Julia and the SHA stdlib only. It runs on the login node in a few seconds,
 and it refuses both of these:
