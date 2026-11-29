@@ -8,7 +8,7 @@ the first, smoke precompile 21900020, was submitted 3 min after it.
 Every job of record ran at **54e5678**. The archive is
 `/fred/oz022/tkimpson/infercell-kim225-archive-2026-11-29`. It holds `run/`, the run of
 record, and `superseded_71bb384/`, whose fits never started (see "Run"). It also holds
-`sacct.tsv` and a `SHA256SUMS` over 95 files, which `sha256sum -c` passes.
+`sacct.tsv`, `sacct_smokes.tsv` and a `SHA256SUMS` over 96 files, which `sha256sum -c` passes.
 
 ## The verdict as frozen: not read
 
