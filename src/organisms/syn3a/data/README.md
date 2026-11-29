@@ -49,7 +49,7 @@ A second run over the same checkouts writes the same bytes. The committed file's
 is:
 
 ```
-d51e11d79d7492ffaba3d16e9bc347c473f387b76dcf3d978e6ddc71f2d35b70
+eff755a9b13849eff19c658f2d9f7ae391df568c19339e60b4fae9d246386cd2
 ```
 
 The test suite cannot check the round trip, because CI has neither checkout.
