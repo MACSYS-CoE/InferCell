@@ -34,6 +34,7 @@
 #              BOTH) at B = 10, 20 and 40
 #   procs_<L>_<P>  item 5 (procs.jl): a gradient's passes one per worker process, under
 #              lever L (none: this loop at its defaults), on block P
+#   where      item 7: the primal at θ = 0, and which species sets each step
 #   tol_<L>_<P>_<k>  item 6: tolerance pair TOLS[k] under lever L (none: this loop at its
 #              defaults) on block P, at the reference's five points against it, and
 #              the working tolerances at θ* in the same job as its pair
@@ -642,6 +643,69 @@ function stage_tol(out, lever, place, k)
     end
 end
 
+# ---------------------------------------------------------------------------------------
+# Item 7: where the steps go
+
+"""DiffEqBase's default norm, recording on every call over a full state (the error
+estimate: the scaled residuals) which entry is largest, and the minute it fell in."""
+struct RecordingNorm
+    n::Int
+    hits::Vector{Tuple{Int, Int}}     # (species, minute)
+end
+(r::RecordingNorm)(u::Number, t) = DEFAULT_NORM(u, t)
+function (r::RecordingNorm)(u::AbstractArray, t)
+    if length(u) == r.n
+        _, i = findmax(abs, u)
+        push!(r.hits, (i, Int(fld(t, 60)) + 1))
+    end
+    return DEFAULT_NORM(u, t)
+end
+
+"""The primal at θ = 0 over the window, at the working tolerances: for every error
+estimate, the species with the largest scaled residual (the one setting the step), by
+species and by minute; and which of them are ODE species (the metabolic pools)."""
+function stage_where(out)
+    env = environment()
+    say("where on $(env.host), job $(env.job)")
+    m = get_model()
+    rec = RecordingNorm(m.n, Tuple{Int, Int}[])
+    blk = Block(m)
+    _, _, st = simulate2(m, blk, Float64[], Opts(; norm = rec))
+    _, _, st0 = simulate2(m, blk, Float64[], Opts())
+    say("primal at θ = 0: steps $(nsteps(st)) with the recording norm, $(nsteps(st0)) without; $(length(rec.hits)) error estimates")
+    isode = falses(m.n); isode[m.ode.cme] .= true
+    cnt = Dict{Int, Int}()
+    for (i, _) in rec.hits; cnt[i] = get(cnt, i, 0) + 1; end
+    top = sort(collect(cnt); by = x -> -x[2])
+    nmin = maximum(last, rec.hits)
+    ode_share = count(x -> isode[x[1]], rec.hits) / length(rec.hits)
+    say(@sprintf("ODE species set %.1f%% of the error estimates", 100ode_share))
+    foreach(x -> say(@sprintf("  %-28s %6d (%.1f%%)%s", m.names[x[1]], x[2], 100x[2] / length(rec.hits), isode[x[1]] ? "  ODE" : "")), top[1:min(25, end)])
+    permin = [count(x -> x[2] == k, rec.hits) for k in 1:nmin]
+    topk = first.(top[1:min(5, end)])
+    bymin = [[count(x -> x[2] == k && x[1] == i, rec.hits) for i in topk] for k in 1:nmin]
+    serialize(joinpath(out, "where.jls"), (env = env, hits = rec.hits, names = m.names, isode = isode, steps = nsteps(st),
+                                           steps_default = nsteps(st0)))
+    open(joinpath(out, "where.md"), "w") do io
+        header2(io, "where", env)
+        println(io, "The primal at θ = 0, abstol $ABSTOL, reltol $RELTOL. On every error estimate (a call of the norm on the full " *
+                    "scaled residual), the species with the largest entry: the one setting the step. Steps $(nsteps(st)) with the " *
+                    "recording norm, $(nsteps(st0)) with the default (the recording norm returns the default's value). " *
+                    "$(length(rec.hits)) estimates; ODE species set $(round(100ode_share; digits = 1))% of them.")
+        println(io)
+        println(io, "| species | estimates | share | ODE species |"); println(io, "|---|---|---|---|")
+        foreach(x -> println(io, @sprintf("| %s | %d | %.1f%% | %s |", m.names[x[1]], x[2], 100x[2] / length(rec.hits), isode[x[1]] ? "yes" : "")),
+                top[1:min(40, end)])
+        println(io)
+        println(io, "By minute: estimates, and those set by the top five species (" * join(m.names[topk], ", ") * ").")
+        println(io)
+        println(io, "| minute | estimates | " * join(m.names[topk], " | ") * " |"); println(io, "|---|---|" * repeat("---|", length(topk)))
+        for k in 1:nmin
+            println(io, "| $k | $(permin[k]) | " * join(bymin[k], " | ") * " |")
+        end
+    end
+end
+
 include(joinpath(@__DIR__, "adjoint.jl"))
 include(joinpath(@__DIR__, "procs.jl"))
 
@@ -658,6 +722,7 @@ function levers_stage(stage, out)
     stage == "reference_GE" ? stage_reference(out, :GE) :
     stage == "reference_MET" ? stage_reference(out, :MET) :
     stage == "check_adjoint" ? stage_check_adjoint(out) :
+    stage == "where" ? stage_where(out) :
     startswith(stage, "procs_") ? (i = findlast('_', stage); stage_procs(out, stage[7:i-1], Symbol(stage[i+1:end]))) :
     startswith(stage, "check_") ? stage_check(out, stage[7:end]) :
     startswith(stage, "tol_") ? (q = split(stage, '_'); stage_tol(out, join(q[2:end-2], '_'), Symbol(q[end-1]), parse(Int, q[end]))) :

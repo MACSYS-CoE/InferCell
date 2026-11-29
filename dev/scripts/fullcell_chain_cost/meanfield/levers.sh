@@ -2,7 +2,7 @@
 # KIM-227: submit the mean-field levers (levers.jl), from a detached worktree at a
 # pushed commit.
 #   dev/scripts/fullcell_chain_cost/meanfield/levers.sh <outdir> [what]
-# what = baseline (default) | reference | a lever (colour, vnorm, colour_vnorm, adjoint): the
+# what = baseline (default) | reference | where | a lever (colour, vnorm, colour_vnorm, adjoint): the
 #        stages, after a precompile job. reference is two jobs, GE and MET, each with its
 #        ten tight passes on ten threads. A lever L is check_L (3 threads, one a block),
 #        and time_L_GE, _MET and _BOTH after it. tol is one job per lever, block (GE,
@@ -16,7 +16,7 @@
 set -euo pipefail
 outdir=$(realpath -m "$1")
 what=${2:-baseline}
-case $what in baseline|reference|colour|vnorm|colour_vnorm|adjoint|tol|procs) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
+case $what in baseline|reference|where|colour|vnorm|colour_vnorm|adjoint|tol|procs) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
 cd "$(dirname "$(realpath "$0")")/../../../.."
 source dev/scripts/launcher_guard.sh
 smoke=${SMOKE:-0}
@@ -42,6 +42,7 @@ job() {   # $1 stage, $2 cpus, $3 extra dependency (afterok), $4 memory (default
 }
 case $what in
 baseline) job baseline 1 >/dev/null ;;
+where) job where 1 >/dev/null ;;
 reference) job reference_GE 10 >/dev/null; job reference_MET 10 >/dev/null ;;
 procs) np=$([ "$smoke" = 1 ] && echo 10 || echo 40)
        for L in ${LEVERS:-none}; do for p in GE MET BOTH; do
