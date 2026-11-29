@@ -1,6 +1,32 @@
 # Handoff
 
-## Latest: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
+## Latest: KIM-225, the transcript-only fits on 005 and 011 (2026-11-29)
+
+**What it is.** It is stop condition 3 of KIM-187's R1 (Decision log 2026-11-29). It asks
+whether the promoter offset KIM-178 found on some truths comes from the transcript factor's
+mean-field rates. The result note is `dev/scripts/corea_replicates_transcript_only/result.md`.
+The reading rule was frozen in that directory's README.md (ef18bb4) before any job ran. The
+archive is `infercell-kim225-archive-2026-11-29`, and the run of record ran at 54e5678 and
+took 16.3 CPU-h.
+
+**The verdict as frozen is "not read".** The rule's precondition, that `frozen_mf` matches
+the cut within 1 SE, fails on both replicates: by 0.42 and 0.75, against an SE of 0.25.
+Freezing the pools at θ_ref pins FBA at the joint MAP, which sits 0.46 and 0.57 above the
+truth there. Tom closed it as frozen on 2026-11-29.
+
+**Descriptive, and post hoc.**
+- The cells' mean-rate arm removes 83–94% of the frozen offset.
+- The mean-pool arm worsens it by about 50%.
+- Across the ten replicates, the mean-rate Δ log k at θ_ref tracks KIM-178's offset at
+  r = 0.94.
+- So the bias runs through cell-to-cell spread in GTP under the concave rate law, not
+  through the mean pools.
+- A candidate correction (rates scaled by the ensemble's R) is untested with free pools.
+
+**What R1 does with this is Tom's call.** The note's "What this means for R1" section sets
+it out.
+
+## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
 
 **Scope.** Tom decided on 2026-11-26 that there is one paper, on the full syn3A model. This
 reopens the decision of 2026-11-25 (Decision log, "One paper, on the full syn3A model; the
