@@ -682,6 +682,7 @@ function run_merge(out)
 
     reps = [Symbol(:r, r) for r in REPS]
     R = length(reps)
+    Lr = min(L, NCHAIN * NDRAW)          # both methods' draws thinned to the same L
     ranks = Dict(k => zeros(Int, R, P) for k in (:esl, :av6))
     d = Dict(k => fill(NaN, R, P) for k in (:esl, :av6))
     sdr = Dict(k => fill(NaN, R, P) for k in (:esl, :av6))
@@ -696,7 +697,7 @@ function run_merge(out)
         for (k, X) in ((:esl, esl_draws(out, f)), (:av6, av6_draws(f)))
             k === :esl && ((rh[j, :], es[j, :]) = diagnostics(X))
             flat = pooled(X)
-            idx = round.(Int, range(1, size(flat, 1); length = min(L, size(flat, 1))))
+            idx = round.(Int, range(1, size(flat, 1); length = Lr))
             ranks[k][j, :] = [count(<(tx[q]), flat[idx, q]) for q in 1:P]
             if V !== nothing
                 sdv = vec(std(V; dims = 1))
@@ -728,7 +729,6 @@ function run_merge(out)
 
     # SBC: the pass line (prereg §4.1, AV6 rule 3).
     α = 0.05 / P
-    Lr = min(L, NCHAIN * NDRAW)
     z, lo, hi, γ = ecdf_bands(R, Lr; α)
     say("## SBC (the pass line; AV6 rule 3)\n")
     say("Rank-ECDF of $R replicates, L = $Lr, simultaneous bands at 1 − 0.05/$P ",
