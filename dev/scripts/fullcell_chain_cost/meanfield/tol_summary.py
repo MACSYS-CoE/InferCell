@@ -5,12 +5,12 @@
 import re, statistics, sys, glob
 import os
 D=os.environ.get("KIM227_OUT", "/fred/oz022/tkimpson/infercell-kim227-2026-11-29")
-TOLS=[(1e-10,1e-8),(1e-9,1e-7),(1e-8,1e-6),(1e-7,1e-6),(1e-6,1e-6),(1e-5,1e-5),(1e-6,1e-8),(1e-3,1e-8)]
+TOLS=[(1e-10,1e-8),(1e-9,1e-7),(1e-8,1e-6),(1e-7,1e-6),(1e-6,1e-6),(1e-5,1e-5),(1e-6,1e-8),(1e-3,1e-8),(1e-12,1e-10)]
 print("| lever | block | k | abstol/reltol | median s (5 pts) | pair s (working tol) | ratio | steps star | max abs dlogp | max rel dg (non-zero pts) | dg rel at star | dg abs at zero |")
 print("|" + "---|" * 12)
 for L,run in (("none","run1"),("vnorm","run1"),("adjoint","run2")):
   for P in ("GE","MET"):
-    for k in range(1,9):
+    for k in range(1,10):
       f=f"{D}/{run}/tol_{L}_{P}_{k}.md"
       try: s=open(f).read()
       except: print(f"| {L} | {P} | {k} | missing |"); continue

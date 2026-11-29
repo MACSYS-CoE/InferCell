@@ -6,7 +6,7 @@
 #        stages, after a precompile job. reference is two jobs, GE and MET, each with its
 #        ten tight passes on ten threads. A lever L is check_L (3 threads, one a block),
 #        and time_L_GE, _MET and _BOTH after it. tol is one job per lever, block (GE,
-#        MET) and tolerance pair k = 1..8 (TOLS in levers.jl; TOL_KS to choose); the levers are LEVERS in
+#        MET) and tolerance pair k = 1..8 (TOLS in levers.jl; TOL_KS to choose, TOL_MEM for memory); the levers are LEVERS in
 #        the environment (default "none", this loop at its defaults). procs is one job
 #        per lever and block (GE, MET, BOTH), each a master and 40 worker processes
 #        (procs.jl; 10 under SMOKE): np+1 cpus, one thread each, 5 GB a worker.
@@ -49,7 +49,7 @@ procs) np=$([ "$smoke" = 1 ] && echo 10 || echo 40)
          job procs_${L}_$p $((np + 1)) "" $((np * 5 + 16))G >/dev/null; done; done ;;
 adjoint_a6) for p in GE MET BOTH; do job time_adjoint_a6_$p 1 >/dev/null; done ;;
 tol) for L in ${LEVERS:-none}; do for p in GE MET; do for k in ${TOL_KS:-1 2 3 4 5 6 7 8}; do
-         job tol_${L}_${p}_$k 1 >/dev/null; done; done; done ;;
+         job tol_${L}_${p}_$k 1 "" ${TOL_MEM:-16G} >/dev/null; done; done; done ;;
 *) cid=$(job check_$what 3)
    for p in GE MET BOTH; do job time_${what}_$p 1 "$cid" >/dev/null; done ;;
 esac

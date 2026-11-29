@@ -600,7 +600,8 @@ end
 # 7 and 8 loosen abstol alone: the dATP pool, held at fractions of a count, sets 59% of
 # the primal's error estimates (job 21916508, stage where), so abstol may be what costs.
 const TOLS = ((1e-10, 1e-8), (1e-9, 1e-7), (1e-8, 1e-6), (1e-7, 1e-6), (1e-6, 1e-6), (1e-5, 1e-5),
-              (1e-6, 1e-8), (1e-3, 1e-8))
+              (1e-6, 1e-8), (1e-3, 1e-8),
+              (1e-12, 1e-10))   # 9: tighter than working, to tell the adjoint's tolerance error from a floor
 # The tight reference: jobs 21905338–9 (full window); under SMOKE, smoke1's (300 s).
 const REF_RUN = joinpath("/fred/oz022/tkimpson/infercell-kim227-2026-11-29", SMOKE ? "smoke1" : "run1")
 
