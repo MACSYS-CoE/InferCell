@@ -481,14 +481,27 @@ function run_preflight(out)
     toy = ToyEmulator(x -> p.delta .+ A * ((x[1:5] .- s0.prior_mu) ./ s0.prior_sd),
                       x -> exp(dot(a, (x[1:5] .- s0.prior_mu) ./ s0.prior_sd)) .* p.S)
     x = p.ref.x
-    g = ForwardDiff.gradient(y -> esl_logdensity(s0, toy, y), x)
     h = 1e-5
-    fd = [(esl_logdensity(s0, toy, x .+ h .* (1:6 .== q)) - esl_logdensity(s0, toy, x .- h .* (1:6 .== q))) / 2h
-          for q in 1:6]
+    fdiff(f) = [(f(x .+ h .* (1:6 .== q)) - f(x .- h .* (1:6 .== q))) / 2h for q in 1:6]
+    reld(a, b) = maximum(abs.(a .- b) ./ max.(abs.(b), 1e-12))
+    # (a) The bulk factor alone, with m_MF frozen at x, so no ODE solve enters and
+    #     central differences are accurate: the emulator's own derivative.
+    m_x = mean_field_log_bulk(s0, InferCell._mixed_solve(s0, exp.(x[1:5])).sol)
+    bulk(y) = (res = s0.logz .- m_x .- em_delta(toy, y); C = cholesky(Symmetric(em_S(toy, y) + exp(y[6])^2 * I));
+               -(dot(res, C \ res) + logdet(C)) / 2)
+    ra = reld(ForwardDiff.gradient(bulk, x), fdiff(bulk))
+    # (b) The whole density, toy and fixed: central differences there carry the ODE
+    #     solve's error (reltol 1e-8 on a density of order 500), so the fixed route's
+    #     own discrepancy is the yardstick.
+    rt = reld(ForwardDiff.gradient(y -> esl_logdensity(s0, toy, y), x), fdiff(y -> esl_logdensity(s0, toy, y)))
+    cem = ConstantEmulator(p.delta, p.S)
+    rc = reld(ForwardDiff.gradient(y -> esl_logdensity(s0, cem, y), x), fdiff(y -> esl_logdensity(s0, cem, y)))
     say("## 1. ForwardDiff through δ(θ) and S(θ)\n")
-    say("A toy emulator (δ linear in z, S scaled by exp of a linear form) at m0_v6's θ_ref. ",
-        @sprintf("Gradient against central differences (h = 1e-5): max relative difference %.3g.\n",
-                 maximum(abs.(g .- fd) ./ max.(abs.(fd), 1e-12))))
+    say("A toy emulator (δ linear in z, S scaled by exp of a linear form) at m0_v6's θ_ref; central ",
+        "differences at h = 1e-5. Max relative difference, AD against FD:\n")
+    say(@sprintf("- the bulk factor alone, m_MF frozen (the emulator's derivative): %.3g;", ra))
+    say(@sprintf("- the whole density, toy emulator: %.3g;", rt))
+    say(@sprintf("- the whole density, the fixed-δ route (FD's own noise through the ODE solve): %.3g.\n", rc))
     # 2. m_MF(θ) is the same under two datasets' setups.
     say("## 2. m_MF does not depend on the dataset\n")
     q = b7prep(first(base_fits()))
