@@ -22,7 +22,12 @@ const N_PROCIDS = 1000       # initial states: procid 1 (cme/species.csv) and 2�
 # ladder and the module split of the Decision log entry of 2026-11-29 ("gSD 2 kills most
 # cells…"): gSD 1.05 … 1.5 on every constant, and gSD 2 on the ODE or the CME constants
 # only (the others stay at multiplier 1).
-const STD_WIDTHS = [("half", 0.5, :all), ("default", 1.0, :all), ("double", 2.0, :all)]
+const STD_WIDTHS = [("half", 0.5, :all), ("default", 1.0, :all), ("double", 2.0, :all)]   # gSD 2: the smoke
+# Production: the default width is gSD 1.3, the rule's output on the pilot (Decision log
+# 2026-11-29, "KIM-58: the default width is gSD 1.3…"). Half and double are s/2 and 2s around
+# it: gSD 1.140 and 1.690.
+const PROD_GSD = 1.3
+const PROD_WIDTHS = [(w, f * log(PROD_GSD) / log(2), :all) for (w, f) in (("half", 0.5), ("default", 1.0), ("double", 2.0))]
 const PILOT_WIDTHS = vcat([("g$g", log(parse(Float64, g)) / log(2), :all) for g in ("1.05", "1.1", "1.2", "1.3", "1.5")],
                           [("ode2", 1.0, :ODE), ("cme2", 1.0, :CME)])
 
@@ -34,7 +39,7 @@ const PILOT_WIDTHS = vcat([("g$g", log(parse(Float64, g)) / log(2), :all) for g 
 # The pilot spans 58,810,001 … 58,871,9xx, below the smoke's block.
 const SETS = Dict(
     "production" => (ndraws=1000, ncells=100, z_stream=58_100, procid_stream=58_200,
-                     seed_base=58_000_000, seed_width=1_000_000, widths=STD_WIDTHS),
+                     seed_base=58_000_000, seed_width=1_000_000, widths=PROD_WIDTHS),
     "smoke"      => (ndraws=10, ncells=5, z_stream=58_910, procid_stream=58_920,
                      seed_base=58_900_000, seed_width=10_000, widths=STD_WIDTHS),
     "pilot"      => (ndraws=20, ncells=5, z_stream=58_810, procid_stream=58_820,

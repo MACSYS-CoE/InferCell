@@ -19,8 +19,13 @@ The design is the prereg's §2, plus the Decision log entry of 2026-11-29 ("KIM-
 
 **The prior.**
 - Constant i is multiplied by m_i = exp(u_i), with u_i = s_w·z_i and z_i ~ N(0, 1) independent.
-- s_w = ln 2 × {½, 1, 2}, for the widths `half`, `default` and `double` (gSD √2, 2 and 4).
-- The centre is the published value and gSD 2 is used on every constant (KIM-57's `prior_table.tsv`, SHA eff755a9). `design.jl` checks that, the table's SHA, and its IDs against `param_names.csv`, in order.
+- **Production:** s_w = ln 1.3 × {½, 1, 2}, for the widths `half`, `default` and `double` (gSD 1.140, 1.3 and 1.690).
+  - gSD 1.3 is the output of the width rule, which was frozen before the pilot ran (Decision log 2026-11-29: "gSD 2 kills most cells…", and "the default width is gSD 1.3…").
+  - It replaces prereg §2's gSD 2. At gSD 2 only 4 of the smoke's 50 cells were healthy.
+- **Smoke:** gSD √2, 2 and 4, as §2 first had it.
+- **Pilot:** gSD 1.05, 1.1, 1.2, 1.3 and 1.5, plus gSD 2 on the ODE constants only and on the CME constants only.
+- The centre is the published value (KIM-57's `prior_table.tsv`, SHA eff755a9). `design.jl` checks that, the table's SHA, and its IDs against `param_names.csv`, in order.
+  - The table's `GeometricStdUsed` column still reads 2. That is KIM-57's record of the earlier decision. Production uses the width above.
 
 **Draws and cells.**
 - `draws.jl` writes each width's draws once into the archive. It draws z from `Xoshiro(58_100 + w)` and the procids from `Xoshiro(58_200 + w)`, where w = 1, 2 or 3 for `half`, `default` and `double`.
