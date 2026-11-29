@@ -275,10 +275,12 @@ min.
 
 **What the table shows.**
 
-- **"Fails"** means the primal took another trajectory at one point. With primal step
-  control (the value-only norm and the adjoint), the log-density at box2 is −2.7e5
-  against the reference's −12.2 at 1e-6/1e-6 and 1e-5/1e-5. abstol 1e-3 breaks MET the
-  same way.
+- **"Fails"** means the primal took another trajectory, seen as a log-density far from
+  the reference's. With primal step control (the value-only norm and the adjoint):
+  - at 1e-6/1e-6, on GE at box2 (−2.7e5 against the reference's −12.2);
+  - at 1e-5/1e-5, at θ = 0 on both blocks (−2.0e6 against about 0), and on GE also at
+    box1 (−1.1e4 against −23.3);
+  - at abstol 1e-3, on MET at θ* (off by 1.4e5 of 1.07e8) and at box1.
 - **KIM-195's duals hold every point at every pair.** Their norm counts the partials,
   which keeps their steps tighter.
 - **Choosing a pair for item 8.** No rule was set in advance, and the one used was

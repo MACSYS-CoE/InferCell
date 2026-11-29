@@ -26,9 +26,11 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
   - The coloured Jacobian alone: 1.8–2.0×.
   - The value-only error norm: no gain.
   - Passes on separate processes: about 4× faster than KIM-195's threads, at B cores.
-- **The tolerances.** Loosening reltol to 1e-6 sends the primal onto another trajectory
-  at one point; abstol alone (1e-6) is safe. The dATP pool sets 59% of the solver's
-  steps, so no structural split was built.
+- **The tolerances.** On the adjoint's path (primal step control), 1e-6/1e-6 sends the
+  primal onto another trajectory at one GE point, 1e-5/1e-5 at θ = 0 and a second GE
+  point, and abstol 1e-3 does so on MET. Pairs 2–4 (to 1e-7/1e-6) and abstol 1e-6 with
+  reltol 1e-8 hold all five points. The dATP pool sets 59% of the primal's error
+  estimates, so no structural split was built.
 - **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
   KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
 
