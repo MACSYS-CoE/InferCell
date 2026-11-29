@@ -32,6 +32,8 @@
 #              against the primal's
 #   time_<L>_<P>  KIM-195's gradient and lever L's, interleaved, on block P (GE, MET,
 #              BOTH) at B = 10, 20 and 40
+#   procs_<L>_<P>  item 5 (procs.jl): a gradient's passes one per worker process, under
+#              lever L (none: this loop at its defaults), on block P
 #   tol_<L>_<P>_<k>  item 6: tolerance pair TOLS[k] under lever L (none: this loop at its
 #              defaults) on block P, at the reference's five points against it, and
 #              the working tolerances at θ* in the same job as its pair
@@ -636,6 +638,7 @@ function stage_tol(out, lever, place, k)
 end
 
 include(joinpath(@__DIR__, "adjoint.jl"))
+include(joinpath(@__DIR__, "procs.jl"))
 
 function levers_main()
     length(ARGS) == 2 || error("usage: levers.jl <stage> <out>")
@@ -650,6 +653,7 @@ function levers_stage(stage, out)
     stage == "reference_GE" ? stage_reference(out, :GE) :
     stage == "reference_MET" ? stage_reference(out, :MET) :
     stage == "check_adjoint" ? stage_check_adjoint(out) :
+    startswith(stage, "procs_") ? (i = findlast('_', stage); stage_procs(out, stage[7:i-1], Symbol(stage[i+1:end]))) :
     startswith(stage, "check_") ? stage_check(out, stage[7:end]) :
     startswith(stage, "tol_") ? (q = split(stage, '_'); stage_tol(out, join(q[2:end-2], '_'), Symbol(q[end-1]), parse(Int, q[end]))) :
     startswith(stage, "time_") ? (i = findlast('_', stage); stage_time(out, stage[6:i-1], Symbol(stage[i+1:end]))) :
