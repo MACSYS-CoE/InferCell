@@ -115,7 +115,7 @@ they stay balanced.
 |---|---|
 | The published value is not the balanced Mode (a Quantity-layer or program patch, or a hand-coded value) | 204 |
 | A Km of a folded external species, so no species is named | 59 |
-| No balanced Parameter row for the triple: the 21 amino-acid transporters' product Kms, GLCpts and the other transport constants, and the Const, Ksub, Kprod, KcatR, Kcat_R and Km1 keys | 48 |
+| No balanced Parameter row for the triple: 20 amino-acid transporters' KmProd1 and CYS4abc's kcatF (21); PUNP5's 6 constants; 16 transport Const1/Const2 (GLCpts0–4 and 6 others); COAabc's KcatR and Km1; and 3 Kcat_R (SMuptake, PCuptake, TAGt) | 48 |
 | A CME constant: no SBtab table covers the CME | 33 |
 | A kcatF of PYK2–9 or PGK2–4, which `defMetRxns.py`'s `editRxnsDict` sets to `pykRate` or `pgkRate` times a scaling factor (Pollack et al. 2002) after the file is read | 11 |
 | A hand-coded literal that equals the balanced Mode without being taken from it (ATPase.KmSub1, CA2abc.KmProd2) | 2 |
