@@ -524,9 +524,11 @@ function stage_check(out, lever)
     foreach(x -> say(@sprintf("J %s: max per-row rel %.3e", x.case, x.max_row_rel)), jrows)
     srows, spass = o.norm === nothing ? (Any[], true) : steps_against_primal(m, r, o)
     frows, fpass = fd_check(m, r, o)
-    pass = jpass && spass && fpass
+    # The steps' equality is item 3's result, reported, not a gate: a single flipped
+    # accept must not hold back the timing jobs. The Jacobian and FD checks gate.
+    pass = jpass && fpass
     serialize(joinpath(out, "check_$(lever).jls"), (env = env, lever = lever, desc = desc, nnz = nnzV,
-                                                   jac = jrows, steps = srows, fd = frows, pass = pass))
+                                                   jac = jrows, steps = srows, steps_equal = spass, fd = frows, pass = pass))
     open(joinpath(out, "check_$(lever).md"), "w") do io
         header2(io, "check_$lever", env)
         println(io, "Lever: $desc. Flux Jacobian: $(length(m.ode.reads)) fluxes × $(length(m.ode.cme)) ODE species, $nnzV structural non-zeros.")
@@ -537,7 +539,7 @@ function stage_check(out, lever)
             println(io)
         end
         if !isempty(srows)
-            println(io, "Steps (accepted, rejected) at θ*, B = $B_MAIN, abstol $ABSTOL, reltol $RELTOL:")
+            println(io, "Steps (accepted, rejected) at θ*, B = $B_MAIN, abstol $ABSTOL, reltol $RELTOL (reported, not a gate):")
             println(io)
             println(io, "| block | primal | dual passes | equal |"); println(io, "|---|---|---|---|")
             foreach(x -> println(io, "| $(x.place) | $(x.primal) | $(join(x.passes, ", ")) | $(x.equal) |"), srows)
