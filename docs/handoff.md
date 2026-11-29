@@ -18,11 +18,17 @@
 - The outcome is close to fixed per draw. So §3 would drop about 9 in 10 draws at the default width, and every draw at double.
 - Under the prior, some cells flagged as collapsed (hooks < 59) still reach t_SA2. Some had a 2–3 minute dip in hooks; others had low hooks for most of their minutes.
 
-**Next.** Tom chooses the amendment. The options are in KIM-58's divergence comment of 2026-11-29: a width ladder, a viability-inclusive response, per-class widths, or a revised collapse flag. Then:
-- re-freeze §2 (and §1, if the collapse flag changes) by a Decision log entry, marked as made after the smoke was read;
-- rerun the smoke at the new design;
-- state the cost (item 2), and get Tom's go-ahead;
-- launch production from a detached run worktree with `run.sh <outdir> production default half double`.
+**The pilot.** Tom chose the width ladder, the module split and the collapse-flag check, and delegated the threshold. The rule was frozen before the pilot (Decision log 2026-11-29, "gSD 2 kills most cells…"). §1's collapse flag stays: it is well calibrated on 500 published-value cells.
+- The pilot ran as jobs 21917267–77 at d2dffcb. The outdir is `/fred/oz022/tkimpson/infercell-kim58-pilot-2026-11-29/`, and the summaries are in `results/pilot/`.
+- **The rule gives a default width of gSD 1.3.** It passes exactly at the line: 16 of 20 draws keep a healthy cell, and 65 of 100 cells are healthy. Half and double are gSD 1.140 and 1.690 (Decision log, "the default width is gSD 1.3…"). The production widths are in `design.jl` at f3b20b9.
+
+**Next.** Tom's go-ahead on KIM-58 for about 3,300 CPU-h (3,000–3,700), which is item 2. Then, from a detached run worktree at the pushed HEAD:
+
+```
+TASK_MEM=2G TASK_TIME=06:00:00 run.sh <outdir> production default half double
+```
+
+Then comment the job ids on KIM-58 and leave it In Progress. A later session aggregates the run, writes the result note, opens the PR, runs /check-PR and does the story check. The story check looks at F2B's caption, Spec D9 and KIM-186's N.
 
 ## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
 
