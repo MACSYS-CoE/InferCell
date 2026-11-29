@@ -141,9 +141,24 @@ function forward_store(m, blk, θ, o::Opts; tend = T_END)
     return segs, saves, st, kode
 end
 
+"""The segment's seeded duals for mu_node!: c (the last partial), p and kode with their
+colours, and buffers. Built once a segment: none of them depends on the node."""
+function mu_duals(m, mn, ap, ::Val{NC}) where {NC}
+    Tg = typeof(ForwardDiff.Tag(AdjTag(), Float64))
+    N = NC + 1
+    sd(c) = Partials(ntuple(i -> i == c ? 1.0 : 0.0, Val(N)))
+    z = zero(Partials{N, Float64})
+    cd = Dual{Tg}(mn.c, sd(N))
+    pd = [Dual{Tg}(mn.p[a], ap.pcol[a] > 0 ? sd(ap.pcol[a]) : z) for a in eachindex(mn.p)]
+    kd = [Dual{Tg}(mn.kode[i], ap.kcol[i] > 0 ? sd(ap.kcol[i]) : z) for i in eachindex(mn.kode)]
+    o = m.ode
+    return (cd = cd, pd = pd, kd = kd, y = Vector{typeof(cd)}(undef, length(o.cme)),
+            V = Vector{typeof(cd)}(undef, size(o.S, 2)), w = zeros(size(o.S, 2)), N = N)
+end
+
 """μ at one quadrature node: ∂(λᵀf)/∂k for every CME reaction, ∂/∂p, ∂/∂kode on the
 block, ∂/∂c, weighted by wq and added in."""
-function mu_node!(acc, m, mn, x, λ, wq, ap, ::Val{NC}) where {NC}
+function mu_node!(acc, m, mn, x, λ, wq, ap, du)
     @inbounds for j in 1:m.nr
         q = 0.0
         for e in m.ptr[j]:(m.ptr[j + 1] - 1); q += m.coef[e] * λ[m.row[e]]; end
@@ -151,19 +166,13 @@ function mu_node!(acc, m, mn, x, λ, wq, ap, ::Val{NC}) where {NC}
         acc.k[j] += wq * q * a
     end
     o = m.ode; S = o.S
-    w = zeros(size(S, 2))
+    w = du.w; fill!(w, 0.0)
     @inbounds for j in 1:size(S, 2), q in nzrange(S, j)
         w[j] += nonzeros(S)[q] * λ[o.cme[rowvals(S)[q]]]
     end
-    Tg = typeof(ForwardDiff.Tag(AdjTag(), Float64))
-    N = NC + 1
-    sd(c) = Partials(ntuple(i -> i == c ? 1.0 : 0.0, Val(N)))
-    cd = Dual{Tg}(mn.c, sd(N))
-    y = [x[i] / cd for i in o.cme]
-    pd = [Dual{Tg}(mn.p[a], ap.pcol[a] > 0 ? sd(ap.pcol[a]) : zero(Partials{N, Float64})) for a in eachindex(mn.p)]
-    kd = [Dual{Tg}(mn.kode[i], ap.kcol[i] > 0 ? sd(ap.kcol[i]) : zero(Partials{N, Float64})) for i in eachindex(mn.kode)]
-    V = Vector{eltype(y)}(undef, size(S, 2))
-    o.flux!(V, y, pd, kd)
+    y = du.y; V = du.V; N = du.N
+    @inbounds for (r, i) in enumerate(o.cme); y[r] = x[i] / du.cd; end
+    o.flux!(V, y, du.pd, du.kd)
     @inbounds for (j, a) in ap.ppairs; acc.p[a] += wq * mn.c * w[j] * partials(V[j])[ap.pcol[a]]; end
     @inbounds for (j, i) in ap.kpairs; acc.kode[i] += wq * mn.c * w[j] * partials(V[j])[ap.kcol[i]]; end
     sc = 0.0
@@ -196,6 +205,7 @@ function backward_segment(m, seg, λ1, o::Opts, ob, ap, PT, perm, nc::Val)
     SciMLBase.successful_retcode(solb) || error("backward segment $(t0)–$(t1): $(solb.retcode)")
     acc = (k = zeros(m.nr), p = zeros(length(mn.p)), kode = zeros(length(mn.kode)), c = Ref(0.0))
     λb = similar(λ1)
+    du = mu_duals(m, mn, ap, nc)
     for q in 1:(length(solb.t) - 1)
         τa, τb = solb.t[q], solb.t[q + 1]
         hh = (τb - τa) / 2
@@ -203,7 +213,7 @@ function backward_segment(m, seg, λ1, o::Opts, ob, ap, PT, perm, nc::Val)
         for (ξ, wg) in zip(GL4.x, GL4.w)
             τ = (τa + τb) / 2 + hh * ξ
             solb(λb, τ); seg.sol(xb, t1 - τ)
-            mu_node!(acc, m, mn, xb, λb, hh * wg, ap, nc)
+            mu_node!(acc, m, mn, xb, λb, hh * wg, ap, du)
         end
     end
     return copy(solb.u[end]), acc, solb.stats
