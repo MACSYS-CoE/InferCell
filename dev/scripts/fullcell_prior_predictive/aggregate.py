@@ -122,13 +122,40 @@ def cost(outdir):
     return rows
 
 
+def check_commits(outdir):
+    """Every task's meta must name the run's commit (the first line of COMMIT) and the
+    syn3a-ensemble pin. A task resubmitted at another commit would otherwise mix silently.
+    Returns (tasks checked, list of mismatches)."""
+    with open(os.path.join(outdir, "COMMIT")) as f:
+        commit = f.readline().strip()
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullcell_params_kim56", "SYN3A_PIN")) as f:
+        pin = f.read().strip()
+    want = {"infercell_git": commit, "syn3a_ensemble_git": pin}
+    paths = sorted(glob.glob(os.path.join(outdir, "cells", "*", "meta_d*.txt")))
+    bad = []
+    for p in paths:
+        seen = set()
+        with open(p) as f:
+            for line in f:
+                key, _, val = line.partition(" ")
+                if key in want:
+                    seen.add(key)
+                    if val.strip() != want[key]:
+                        bad.append(f"{os.path.relpath(p, outdir)}: {key} {val.strip()}")
+        bad += [f"{os.path.relpath(p, outdir)}: no {k}" for k in want if k not in seen]
+    return len(paths), bad
+
+
 def main():
     outdir = os.path.realpath(sys.argv[1])
     meta = read_meta(outdir)
+    ntasks, bad_commits = check_commits(outdir)
     sumdir = os.path.join(outdir, "summary")
     os.makedirs(sumdir, exist_ok=True)
     md = [f"# KIM-58 prior predictive: {meta['set']} set, {meta['ndraws']} draws × {meta['ncells']} cells",
-          "", f"Outdir `{outdir}`. Draw-level only; nothing per constant (prereg §5).", ""]
+          "", f"Outdir `{outdir}`. Draw-level only; nothing per constant (prereg §5).", "",
+          f"Task metas checked against COMMIT and the syn3a-ensemble pin: {ntasks}, mismatches "
+          f"{len(bad_commits)}." + ("".join(f"\n- {b}" for b in bad_commits[:20])), ""]
     ladder = []
     for w in meta["widths"]:
         cdir = os.path.join(outdir, "cells", w)
@@ -238,6 +265,8 @@ def main():
                         h.update(chunk)
                 f.write(f"{h.hexdigest()}  {p}\n")
         print(f"SHA256SUMS: {len(paths)} files")
+    if bad_commits:
+        sys.exit(f"{len(bad_commits)} task metas disagree with COMMIT or the pin")
 
 
 if __name__ == "__main__":
