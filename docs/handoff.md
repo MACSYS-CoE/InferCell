@@ -1,6 +1,35 @@
 # Handoff
 
-## Latest: KIM-225, the transcript-only fits on 005 and 011 (2026-11-29)
+## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
+
+**State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
+- The result note is `dev/scripts/fullcell_prior_predictive/result.md`.
+- The archive is `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, with `SHA256SUMS` over 12,022 files.
+
+**How the design changed.** Three Decision log entries of 2026-11-29 amend `prereg/kim-180` §2:
+- each cell stops at its own t_SA2, and each draw takes random procids;
+- gSD 2 left only 4 of 50 smoke cells healthy, so the default width is chosen by a rule frozen before a pilot ladder ran. The rule itself was made after the smoke had been read, so it is post-hoc;
+- the pilot gave gSD 1.3, with half and double at gSD 1.140 and 1.690.
+
+§1's collapse flag is unchanged.
+
+**The run.** Jobs 21917812–18, at 16b3696, cost 2,904 CPU-h.
+- **Default width.** 836 of 1,000 draws are ranked. T's 5–95% range is 91–150 min, with a median of 112, and 48.6% of cells are healthy.
+- **The rule on production numbers, read post-hoc.** Measured as the pilot was, at 5 cells per draw (`width_check.py`):
+  - at gSD 1.3, the draws test fails clearly: 694 of 1,000 draws keep a healthy cell, against 80%;
+  - at gSD 1.3, the cell test fails narrowly: 48.6 ± 1.2% against 50%;
+  - gSD 1.140 passes both, so the crossing lies between 1.140 and 1.3.
+
+  The pilot was small: 65 ± 17 of 100 cells (2 SE), and its ladder was not monotone. The width was not re-decided (`result.md` §3). Tom should know this before KIM-186 reads §4.
+- **v_d.** 56 ranked draws at the default width have 3 or fewer healthy cells, so their v_d is inflated.
+- **Censoring and fallback.** 0.5% of ranked draws are censored, so there is no rank fallback.
+- **The other widths.** Ranked draws: 989 at half, 417 at double.
+
+**Next.**
+- PR #217 is merged after `/check-PR` (clean at round 3); the story check against F2B is on KIM-58. The caption's "declared priors" are now gSD 1.3, not gSD 2.
+- KIM-186 (the variance decomposition) is unblocked once the PR merges. It runs its synthetic check before reading any ranking.
+
+## Also 2026-11-29: KIM-225, the transcript-only fits on 005 and 011 (2026-11-29)
 
 **What it is.** It is stop condition 3 of KIM-187's R1 (Decision log 2026-11-29). It asks
 whether the promoter offset KIM-178 found on some truths comes from the transcript factor's
@@ -31,6 +60,8 @@ frozen on 2026-11-29.
 it out.
 
 ## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
+
+*Superseded for KIM-58.* Lines below that describe KIM-58's prior as gSD 2 (`log m ~ N(0, (ln 2)^2)`), or KIM-58 as blocked or not yet run, date from before 2026-11-29. KIM-58 ran at gSD 1.3 (see above).
 
 **Scope.** Tom decided on 2026-11-26 that there is one paper, on the full syn3A model. This
 reopens the decision of 2026-11-25 (Decision log, "One paper, on the full syn3A model; the

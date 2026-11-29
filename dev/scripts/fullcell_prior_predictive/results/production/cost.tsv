@@ -1,0 +1,8 @@
+name	job	allocations	cpu_h	max_rss_gb	states
+precompile	21917812	1	0.009	0.54	COMPLETED:1
+draws_production	21917813	1	0.003	0.00	COMPLETED:1
+draws_rerun_production	21917814	1	0.003	0.00	COMPLETED:1
+check_draws	21917815	1	0.005	0.00	COMPLETED:1
+task_production_default	21917816	1000	987.221	0.84	COMPLETED:1000
+task_production_half	21917817	1000	1229.510	0.85	COMPLETED:1000
+task_production_double	21917818	1000	687.273	0.85	COMPLETED:1000

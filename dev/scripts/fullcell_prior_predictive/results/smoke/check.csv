@@ -1,0 +1,7 @@
+procid,seed,digest_full,digest_kim56,t_SA2,t_SA2_kim180,t_short,t_short_want,minutes_stop,minutes_full,prefix,sa0_ok,stop_ok,nevents_stop,nevents_full,wall_stop_s,wall_full_s,ok
+1,1,c79dce983bab4e3a,c79dce983bab4e3a,102,102,-1,-1,102,180,true,true,true,153659482,408009519,53.103,123.836,true
+2,1,ce2e7f91d15a1939,ce2e7f91d15a1939,-1,-1,55,55,180,180,true,true,true,68855337,68855337,31.664,31.685,true
+3,1,f2f09c597e3bf64b,f2f09c597e3bf64b,96,96,-1,-1,96,180,true,true,true,133844290,341724320,48.462,115.752,true
+4,1,ed6aaff8779dc954,ed6aaff8779dc954,-1,-1,63,63,180,180,true,true,true,86496110,86496110,40.288,40.166,true
+5,1,b166c83febb06dc2,b166c83febb06dc2,92,92,-1,-1,92,180,true,true,true,123244193,311918951,43.679,103.793,true
+6,1,9adc39134a320405,9adc39134a320405,100,100,-1,-1,100,180,true,true,true,148049377,352929209,49.015,111.592,true
