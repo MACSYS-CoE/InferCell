@@ -32,6 +32,9 @@
 #              against the primal's
 #   time_<L>_<P>  KIM-195's gradient and lever L's, interleaved, on block P (GE, MET,
 #              BOTH) at B = 10, 20 and 40
+#   tol_<L>_<P>_<k>  item 6: tolerance pair TOLS[k] under lever L (none: this loop at its
+#              defaults) on block P, at the reference's five points against it, and
+#              the working tolerances at θ* in the same job as its pair
 # The levers: colour (item 2, a coloured flux Jacobian), vnorm (item 3, the error norm
 # on the values alone), colour_vnorm (both).
 # SMOKE=1: the window cut to 300 s and 2 repeats; a plumbing pass, never a result.
@@ -567,6 +570,60 @@ function stage_time(out, lever, place)
     end
 end
 
+# ---------------------------------------------------------------------------------------
+# Item 6: the tolerance–speed trade-off, no rule set in advance (Tom, 2026-11-29)
+
+const TOLS = ((1e-10, 1e-8), (1e-9, 1e-7), (1e-8, 1e-6), (1e-7, 1e-6), (1e-6, 1e-6), (1e-5, 1e-5))
+# The tight reference: jobs 21905338–9 (full window); under SMOKE, smoke1's (300 s).
+const REF_RUN = joinpath("/fred/oz022/tkimpson/infercell-kim227-2026-11-29", SMOKE ? "smoke1" : "run1")
+
+"""Tolerance pair TOLS[k] under lever `lever` ("none": this loop at its defaults) on block
+`place`, B = 20: the gradient at each of the reference's five points, on the reference's
+data, against the tight reference (log-density and gradient error), with seconds and
+steps; then the working tolerances at θ* in the same job, as the pair for its seconds."""
+function stage_tol(out, lever, place, k)
+    env = environment()
+    at, rt = TOLS[k]
+    say("tol $lever $place $k ($at/$rt) on $(env.host), job $(env.job)")
+    m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
+    ref = deserialize(joinpath(REF_RUN, "reference_$(place).jls"))
+    blk = make_block(m, r, place, B_MAIN)
+    o0 = lever == "none" ? Opts() : first(lever_opts(m, lever))
+    o = Opts(at, rt, o0.jac, o0.norm)
+    ow = Opts(ABSTOL, RELTOL, o0.jac, o0.norm)
+    dw = make_data(m, blk; tend = T_WARM)
+    gradient2(m, blk, dw, θstar(B_MAIN), o; tend = T_WARM)
+    rows = Any[]
+    for x in ref.rows
+        g = gradient2(m, blk, ref.data, x.θ, o)
+        sc = maximum(abs, x.grad)
+        y = (point = x.point, value = g.value, ref_value = x.value, dlogp = abs(g.value - x.value),
+             dgrad = maximum(abs.(g.grad .- x.grad)), ref_scale = sc, dgrad_rel = maximum(abs.(g.grad .- x.grad)) / sc,
+             wall = g.wall, steps = [nsteps(p.stats) for p in g.passes], grad = g.grad)
+        say(@sprintf("%s: %.3f s, steps %s; |Δlogp| %.3e; max|Δg| %.3e (rel to max|g_ref| %.3e: %.3e)",
+                     x.point, y.wall, y.steps, y.dlogp, y.dgrad, sc, y.dgrad_rel))
+        push!(rows, y)
+    end
+    gw = gradient2(m, blk, ref.data, θstar(B_MAIN), ow)
+    say(@sprintf("pair: working tolerances at θ*, %.3f s, steps %s", gw.wall, [nsteps(p.stats) for p in gw.passes]))
+    nm = "tol_$(lever)_$(place)_$(k)"
+    serialize(joinpath(out, "$nm.jls"), (env = env, lever = lever, place = place, tol = (at, rt), rows = rows,
+                                        pair = (wall = gw.wall, steps = [nsteps(p.stats) for p in gw.passes])))
+    open(joinpath(out, "$nm.md"), "w") do io
+        header2(io, nm, env)
+        println(io, "Lever $lever; abstol $at, reltol $rt; B = $B_MAIN; against the tight reference ($REF_RUN, " *
+                    "abstol $ABSTOL_TIGHT, reltol $RELTOL_TIGHT) on its data. Pair in this job: the working tolerances " *
+                    @sprintf("at θ*, %.3f s.", gw.wall))
+        println(io)
+        println(io, "| point | seconds | steps per pass | log-density | \\|Δ log-density\\| | max\\|Δg\\| | max\\|g_ref\\| | max\\|Δg\\|/max\\|g_ref\\| |")
+        println(io, "|---|---|---|---|---|---|---|---|")
+        for y in rows
+            println(io, @sprintf("| %s | %.3f | %s | %.10e | %.3e | %.3e | %.3e | %.3e |", y.point, y.wall, y.steps,
+                                 y.value, y.dlogp, y.dgrad, y.ref_scale, y.dgrad_rel))
+        end
+    end
+end
+
 function levers_main()
     length(ARGS) == 2 || error("usage: levers.jl <stage> <out>")
     stage, out = ARGS[1], abspath(ARGS[2])
@@ -580,6 +637,7 @@ function levers_stage(stage, out)
     stage == "reference_GE" ? stage_reference(out, :GE) :
     stage == "reference_MET" ? stage_reference(out, :MET) :
     startswith(stage, "check_") ? stage_check(out, stage[7:end]) :
+    startswith(stage, "tol_") ? (q = split(stage, '_'); stage_tol(out, join(q[2:end-2], '_'), Symbol(q[end-1]), parse(Int, q[end]))) :
     startswith(stage, "time_") ? (i = findlast('_', stage); stage_time(out, stage[6:i-1], Symbol(stage[i+1:end]))) :
     error("unknown stage $stage")
 end
