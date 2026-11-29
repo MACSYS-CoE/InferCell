@@ -1,5 +1,27 @@
 # Handoff
 
+## KIM-227: the mean-field gradient levers (2026-11-30)
+
+KIM-194 was split into three sub-issues on 2026-11-29 (Decision log). Its wall-clock target
+is 7 days a chain, with no core cap and no preset fidelity rule. This branch is KIM-227, the
+mean-field levers; KIM-228 (the transcript factor) and KIM-229 (the sampler) run in their
+own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.md`.
+
+- **Best combination.** The segment adjoint (`adjoint.jl`, hand-written) with the
+  coloured flux Jacobian, at abstol 1e-6 and reltol 1e-8.
+  - 21–28 s a gradient on one core, at any B, against 305–360 s for KIM-195's at B = 20
+    on a clean node: 12–16× at B = 20, 35–49× at B = 40 in the same job.
+  - Gradient error against a tight reference: 1.35e-6 (GE) and 5.4e-6 (MET) of max|g|.
+- **The other levers.**
+  - The coloured Jacobian alone: 1.8–2.0×.
+  - The value-only error norm: no gain.
+  - Passes on separate processes: about 4× faster than KIM-195's threads, at B cores.
+- **The tolerances.** Loosening reltol to 1e-6 sends the primal onto another trajectory
+  at one point; abstol alone (1e-6) is safe. The dATP pool sets 59% of the solver's
+  steps, so no structural split was built.
+- **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
+  KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
+
 ## Latest: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
 
 **Scope.** Tom decided on 2026-11-26 that there is one paper, on the full syn3A model. This
