@@ -1,6 +1,30 @@
 # Handoff
 
-## Latest: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
+## Latest: KIM-58, the full-cell prior predictive, stopped at the smoke (2026-11-29)
+
+**State.** KIM-58 is In Progress on branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, in the worktree `.claude/worktrees/kim-58`. The code is in `dev/scripts/fullcell_prior_predictive/`; `README.md` there gives the design and the failure rule. No PR is open and no production job has run.
+
+**Decisions made before any draw.** The Decision log entry of 2026-11-29 ("KIM-58: each cell stops at its own t_SA2, and each draw takes 100 procids at random") amends `prereg/kim-180` §2:
+- each cell stops at its own t_SA2;
+- each draw takes 100 random procids from 1–1000.
+
+**The smoke.** Jobs 21914334–21914340, at dac4d11. The outdir is `/fred/oz022/tkimpson/infercell-kim58-smoke-2026-11-29/`, and the summaries are in `results/smoke/`.
+- **The check passes.** At ones(838), procids 1–6 give KIM-56's digests, and KIM-180's t_SA2 and t_short. The stopped records are exact prefixes of the full runs. The draws are reproducible byte for byte.
+- **It is a divergence.** Healthy cells under the prior:
+  - half width (gSD √2): 19 of 50;
+  - default (gSD 2): 4 of 50;
+  - double (gSD 4): 0 of 50;
+  - against 84 of 100 at the published values.
+- The outcome is close to fixed per draw. So §3 would drop about 9 in 10 draws at the default width, and every draw at double.
+- Under the prior, some cells flagged as collapsed (hooks < 59) still reach t_SA2. Some had a 2–3 minute dip in hooks; others had low hooks for most of their minutes.
+
+**Next.** Tom chooses the amendment. The options are in KIM-58's divergence comment of 2026-11-29: a width ladder, a viability-inclusive response, per-class widths, or a revised collapse flag. Then:
+- re-freeze §2 (and §1, if the collapse flag changes) by a Decision log entry, marked as made after the smoke was read;
+- rerun the smoke at the new design;
+- state the cost (item 2), and get Tom's go-ahead;
+- launch production from a detached run worktree with `run.sh <outdir> production default half double`.
+
+## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
 
 **Scope.** Tom decided on 2026-11-26 that there is one paper, on the full syn3A model. This
 reopens the decision of 2026-11-25 (Decision log, "One paper, on the full syn3A model; the
