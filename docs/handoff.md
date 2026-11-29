@@ -2,7 +2,7 @@
 
 ## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
 
-**State.** KIM-58's production run is complete, and its PR (KIM-58) is open for `/check-PR`. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
+**State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
 - The result note is `dev/scripts/fullcell_prior_predictive/result.md`.
 - The archive is `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, with `SHA256SUMS` over 12,022 files.
 
@@ -14,7 +14,9 @@
 §1's collapse flag is unchanged.
 
 **The run.** Jobs 21917812–18, at 16b3696, cost 2,904 CPU-h.
-- **Default width.** 836 of 1,000 draws are ranked. T's 5–95% range is 91–150 min, with a median of 112. 48.6% of cells are healthy, against the pilot's 65%, so the rule's second test would fail on production numbers. The width was not re-decided.
+- **Default width.** 836 of 1,000 draws are ranked. T's 5–95% range is 91–150 min, with a median of 112, and 48.6% of cells are healthy.
+- **The rule on production numbers.** Measured like the pilot, at 5 cells per draw, gSD 1.3 fails both of the rule's tests: 694 of 1,000 draws keep a healthy cell, and 48.6% of cells are healthy. The pilot was small (65 ± 17 cells) and its ladder not monotone. The width was not re-decided, but the width the rule was aiming for lies below gSD 1.3 (`result.md` §3). Tom should know this before KIM-186 reads §4.
+- **v_d.** 56 ranked draws at the default width have 3 or fewer healthy cells, so their v_d is inflated.
 - **Censoring and fallback.** 0.5% of ranked draws are censored, so there is no rank fallback.
 - **The other widths.** Ranked draws: 989 at half, 417 at double.
 
@@ -23,6 +25,8 @@
 - KIM-186 (the variance decomposition) is unblocked once the PR merges. It runs its synthetic check before reading any ranking.
 
 ## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
+
+*Superseded for KIM-58.* Lines below that describe KIM-58's prior as gSD 2 (`log m ~ N(0, (ln 2)^2)`), or KIM-58 as blocked or not yet run, date from before 2026-11-29. KIM-58 ran at gSD 1.3 (see above).
 
 **Scope.** Tom decided on 2026-11-26 that there is one paper, on the full syn3A model. This
 reopens the decision of 2026-11-25 (Decision log, "One paper, on the full syn3A model; the
