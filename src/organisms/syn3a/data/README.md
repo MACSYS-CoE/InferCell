@@ -82,8 +82,8 @@ same names as `src/loader.jl`:
   row's width is below 10;
 - **`prior_default`**: the published value is the balanced Mode, but its width is 10 or
   more. Parameter balancing returned its own prior there;
-- **`asserted`**: anything else. The value is a hand patch, hand-coded, or has no
-  balanced row at all.
+- **`asserted`**: anything else. The value departs from the Mode, is set by the program
+  or hand-coded without being taken from the file, or has no balanced row at all.
 
 **The governing file.** It follows the reference build (`CME_ODE/program/defMetRxns.py`).
 Its module lists send each reaction to the central, nucleotide or lipid file. PGK and PYK
@@ -94,6 +94,20 @@ and Km tables central first, so the central file governs both.
 value counts as balanced only where the line says it came from the parameter file. Only
 NADHK's 4 constants qualify. A hand-coded 0.1 that merely equals a Mode of 0.1, the
 balancing prior's median, stays asserted.
+
+**Patches that set the Mode.** The class follows the value that runs. For 8 rows on a
+module list, that value comes from a later patch line, and it equals the governing
+file's balanced Mode, so the row keeps the Mode's class:
+
+- for 4 (TKT1.KmSub2, TKT1.KmProd2, TKT2.KmSub2, TKT2.KmProd1), the file's `Quantity`
+  entry differs, and `PPP_patch.py` replaces it with the Mode, to every figure the file
+  gives (3.7298, 0.134, 0.743, 0.0227);
+- for the other 4 (TALA.KmSub1, TALA.KmSub2, TKT1.KmProd1, and ACPPAT.KmSub2 in
+  `lipid_patch.py`, cited there to BRENDA), the patch repeats the `Quantity` value, which
+  already equals the Mode.
+
+The hand-built 0.1s above differ: they match only the balancing prior's median, a number
+too common to show that the value was taken from the file.
 
 **Values the program computes.** `defMetRxns.py` overwrites the kcatF of PYK2–9 and
 PGK2–4 with `pykRate` or `pgkRate` times a scaling factor (`editRxnsDict`, lines
