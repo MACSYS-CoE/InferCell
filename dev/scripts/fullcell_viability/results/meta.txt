@@ -1,0 +1,6 @@
+infercell_git 6951562453fa4ae63b173774e1a4d0e49f547813
+slurm_job 21977015
+host john9
+date 2026-11-30T09:55:22+11:00
+archive /fred/oz022/tkimpson/infercell-kim58-2026-11-29
+archive_sha256sums 921f482dc5daaf46f33b6e9c7118ebaa7404c5b8a4545e69b37ca4bc352ad8cb
