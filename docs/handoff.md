@@ -31,6 +31,9 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
   point, and abstol 1e-3 does so on MET. Pairs 2–4 (to 1e-7/1e-6) and abstol 1e-6 with
   reltol 1e-8 hold all five points. The dATP pool sets 59% of the primal's error
   estimates, so no structural split was built.
+- **Not reproducible.** The adjoint's backward step count, and its gradient (by up to
+  about 1e-6 of max|g|), vary between identical calls; the forward solve does not. Cause
+  not found (result.md §4). KIM-229 should know before running NUTS on it.
 - **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
   KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
 

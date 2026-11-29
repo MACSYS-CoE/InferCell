@@ -209,6 +209,25 @@ tighter than working, the adjoint's error over the whole window falls to 1.2e-8 
 3.0e-9 (jobs 21939355–6). The adjoint took 92 s (GE) and 96 s (MET) there, against 39
 and 35 s at the working tolerances in the same jobs.
 
+**The adjoint's gradient is not exactly reproducible** (found in review; cause not found;
+`results/diag/determinism.jl`).
+
+- **Within one job.** Tolerance job 21927161 ran the adjoint at the working tolerances
+  at θ* twice, with identical inputs: once as its θ* point and once as its paired timing.
+  The forward solves took 16,487 steps both times; the backward solves took 42,925 and
+  42,772.
+- **Across jobs.** The working pair at θ* in the nine GE tolerance jobs took
+  42,641–42,876 backward steps, and the forward steps never changed. The same
+  configuration's gradient differs between jobs by 1.8e-7 to 1.1e-6 of max|g|, about a
+  fifth of the errors quoted against the tight reference. Between the same jobs KIM-195's
+  duals differ by at most 1.1e-8 (GE) and 3e-14 (MET), and within one job they repeat bit
+  for bit (§1).
+- **What it changes.** The adjoint's two-digit errors are single draws, and differences
+  between them below about 1e-6 of max|g| are within this spread. No speed-up and no
+  pass or fail changes. NUTS expects a deterministic gradient, so KIM-229 should know it.
+  The variation enters in the backward FBDF solve; a diagnostic would compare two calls
+  in one fresh process, segment by segment.
+
 ## 5. Passes on separate processes (`procs.jl`; jobs 21916783–85, at a414875)
 
 **Setup.** 40 Distributed workers on one node, one thread each. A gradient's ceil(B/W)
@@ -510,6 +529,8 @@ Every launch was under the 1,000 CPU-h flag line.
   4.0e-8, still 13× the duals' at that pair. That pair costs 92–96 s a gradient, about
   9.6–10 days a chain at 9,000 gradients, above the 7-day target. Pairs between it and
   working were not run.
+- **The adjoint's gradient varies from call to call** by up to about 1e-6 of max|g|, and
+  the cause is not found (§4).
 - **The transcript factor's gradient (KIM-228) is not in these figures.**
 - **The width-4 and width-5 compile times are unexplained.** It takes about an hour to
   compile Rodas5P under DualSparseKLU with those widths. A chain at width 10 or 1 does
