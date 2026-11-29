@@ -292,7 +292,8 @@ end
 
 # InferCell's own value, where it departs from the published one: the reduced model's
 # glycolysis (src/organisms/coreA/data/central_glycolysis.tsv) takes the balanced Mode
-# on every kcat and Km, where the published simulator runs the Quantity layer.
+# on every kcat and Km, where the published simulator runs the Quantity layer or a
+# PPP_patch.py value (5 and 16 of the 21 departures).
 const COREA_GLYCOLYSIS = joinpath(REPO, "src", "organisms", "coreA", "data", "central_glycolysis.tsv")
 
 function corrected!(rows)
@@ -509,11 +510,12 @@ function trace_values!(rows, syn3a, mc)
         # 3. A Km read from a Quantity table's kmc_ entry; 4. any Quantity entry that names
         # the reaction and holds the value (the transport constants). Each module reads
         # its Kms from its own file's Quantity table (defMetRxns.py: CentQntDF, QntDF_nuc),
-        # so the governing file is searched first; a reaction built by hand has none.
+        # so only the governing file is searched; a reaction built by hand has none, and
+        # any file may then hold its entry.
         kmid = "kmc_$(rid)_$(r.compound)_$(rid)"
         gf = haskey(governing, r.reaction) ? SBTAB_FILES[governing[r.reaction]] : ""
         hit = findfirst(q -> q[1] == gf && q[2] == kmid && same(q[3], r.default), qnt)
-        hit === nothing && (hit = findfirst(q -> q[2] == kmid && same(q[3], r.default), qnt))
+        hit === nothing && isempty(gf) && (hit = findfirst(q -> q[2] == kmid && same(q[3], r.default), qnt))
         if hit === nothing
             hit = findfirst(q -> occursin(Regex("(^|_)$(rid)(_|\$)"), q[2]) && same(q[3], r.default), qnt)
         end
