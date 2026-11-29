@@ -1,34 +1,26 @@
 # Handoff
 
-## Latest: KIM-58, the full-cell prior predictive, stopped at the smoke (2026-11-29)
+## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
 
-**State.** KIM-58 is In Progress on branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, in the worktree `.claude/worktrees/kim-58`. The code is in `dev/scripts/fullcell_prior_predictive/`; `README.md` there gives the design and the failure rule. No PR is open and no production job has run.
+**State.** KIM-58's production run is complete, and its PR (KIM-58) is open for `/check-PR`. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
+- The result note is `dev/scripts/fullcell_prior_predictive/result.md`.
+- The archive is `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, with `SHA256SUMS` over 12,022 files.
 
-**Decisions made before any draw.** The Decision log entry of 2026-11-29 ("KIM-58: each cell stops at its own t_SA2, and each draw takes 100 procids at random") amends `prereg/kim-180` §2:
-- each cell stops at its own t_SA2;
-- each draw takes 100 random procids from 1–1000.
+**How the design changed.** Three Decision log entries of 2026-11-29 amend `prereg/kim-180` §2:
+- each cell stops at its own t_SA2, and each draw takes random procids;
+- gSD 2 left only 4 of 50 smoke cells healthy, so the default width is chosen by a rule frozen before a pilot ladder;
+- the pilot gave gSD 1.3, with half and double at gSD 1.140 and 1.690.
 
-**The smoke.** Jobs 21914334–21914340, at dac4d11. The outdir is `/fred/oz022/tkimpson/infercell-kim58-smoke-2026-11-29/`, and the summaries are in `results/smoke/`.
-- **The check passes.** At ones(838), procids 1–6 give KIM-56's digests, and KIM-180's t_SA2 and t_short. The stopped records are exact prefixes of the full runs. The draws are reproducible byte for byte.
-- **It is a divergence.** Healthy cells under the prior:
-  - half width (gSD √2): 19 of 50;
-  - default (gSD 2): 4 of 50;
-  - double (gSD 4): 0 of 50;
-  - against 84 of 100 at the published values.
-- The outcome is close to fixed per draw. So §3 would drop about 9 in 10 draws at the default width, and every draw at double.
-- Under the prior, some cells flagged as collapsed (hooks < 59) still reach t_SA2. Some had a 2–3 minute dip in hooks; others had low hooks for most of their minutes.
+§1's collapse flag is unchanged.
 
-**The pilot.** Tom chose the width ladder, the module split and the collapse-flag check, and delegated the threshold. The rule was frozen before the pilot (Decision log 2026-11-29, "gSD 2 kills most cells…"). §1's collapse flag stays: it is well calibrated on 500 published-value cells.
-- The pilot ran as jobs 21917267–77 at d2dffcb. The outdir is `/fred/oz022/tkimpson/infercell-kim58-pilot-2026-11-29/`, and the summaries are in `results/pilot/`.
-- **The rule gives a default width of gSD 1.3.** It passes exactly at the line: 16 of 20 draws keep a healthy cell, and 65 of 100 cells are healthy. Half and double are gSD 1.140 and 1.690 (Decision log, "the default width is gSD 1.3…"). The production widths are in `design.jl` at f3b20b9.
+**The run.** Jobs 21917812–18, at 16b3696, cost 2,904 CPU-h.
+- **Default width.** 836 of 1,000 draws are ranked. T's 5–95% range is 91–150 min, with a median of 112. 48.6% of cells are healthy, against the pilot's 65%, so the rule's second test would fail on production numbers. The width was not re-decided.
+- **Censoring and fallback.** 0.5% of ranked draws are censored, so there is no rank fallback.
+- **The other widths.** Ranked draws: 989 at half, 417 at double.
 
-**Next.** Tom's go-ahead on KIM-58 for about 3,300 CPU-h (3,000–3,700), which is item 2. Then, from a detached run worktree at the pushed HEAD:
-
-```
-TASK_MEM=2G TASK_TIME=06:00:00 run.sh <outdir> production default half double
-```
-
-Then comment the job ids on KIM-58 and leave it In Progress. A later session aggregates the run, writes the result note, opens the PR, runs /check-PR and does the story check. The story check looks at F2B's caption, Spec D9 and KIM-186's N.
+**Next.**
+- `/check-PR` on the KIM-58 PR, then merge, then the story check against F2B. The caption's "declared priors" are now gSD 1.3, not gSD 2.
+- KIM-186 (the variance decomposition) is unblocked once the PR merges. It runs its synthetic check before reading any ranking.
 
 ## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
 
