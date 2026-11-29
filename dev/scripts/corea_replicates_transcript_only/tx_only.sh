@@ -23,8 +23,10 @@ script=dev/scripts/corea_replicates_transcript_only/tx_only.jl
 ex="--export=ALL,SMOKE=$smoke"
 # KIM-178's fitted MAP took 4,558–5,322 s and its −H 1,866 s on 005 and 011 (fit.md,
 # array 21770002); the transcript-only solve costs the same as the joint (KIM-116 item 2).
-# The frozen arms solve nothing: KIM-116's plug-in gradient was 11.3 s (item 2).
-if [ "$smoke" = 1 ]; then t_cut=04:00:00; t_frz=04:00:00; else t_cut=1-00:00:00; t_frz=12:00:00; fi
+# The frozen arms solve nothing: KIM-116's plug-in gradient was 11.3 s (item 2). The smokes'
+# 3 MAP iterations took 19–37 min on a frozen arm (array 21900107), so the full limits are
+# wide: a job is charged for the time it runs, and a MAP cut off at the wall is lost.
+if [ "$smoke" = 1 ]; then t_cut=04:00:00; t_frz=04:00:00; else t_cut=3-00:00:00; t_frz=2-00:00:00; fi
 case "$what" in smoke|smoke2) [ "$smoke" = 1 ] || { echo "'smoke' needs SMOKE=1" >&2; exit 1; } ;;
                 *) [ "$smoke" = 1 ] && { echo "SMOKE=1 is for 'smoke' only" >&2; exit 1; } ;; esac
 

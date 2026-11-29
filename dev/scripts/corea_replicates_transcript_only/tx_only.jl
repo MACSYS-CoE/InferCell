@@ -10,7 +10,8 @@
 # Stages:
 #   fit <out> <dataset> <arm>
 #       One arm on one dataset, in <out>/<dataset>/<arm>/: the MAP from KIM-178's θ_ref
-#       (map.jls), −H at it by central differences of the gradient (laplace.jls), then
+#       (map.jls), −H at it by central differences of the gradient (laplace.jls), the
+#       Newton check of that MAP with up to NEWTON_MAX polishing steps (polish.jls), then
 #       the promoters' z, log error and SE (fit.jls, fit.md). A step whose .jls exists
 #       is skipped, so a killed job resumes. <dataset> is `kim92` or a KIM-178 seed.
 #   kim92cmp <out>
@@ -62,7 +63,11 @@ const JITTER_SEED, JITTER_SD = 225, 0.5
 const MAP_ITERS = SMOKE ? 3 : 200        # KIM-178's (prereg/kim-178 §2)
 const FD_STEP = 1e-3                     # × the coordinate's prior SD, as KIM-178's
 const BOX_MARGIN = 0.01                  # prior SDs from the support box, as KIM-178's
+const NEWTON_TOL = 0.05                  # the MAP is converged when its Newton step is below this many Laplace SD
+const NEWTON_MAX = SMOKE ? 1 : 3                     # Newton steps after the optimiser, each with a fresh −H
 const NCHAIN116 = 4
+# This job as sacct names it: an array task as <array>_<task>, else SLURM_JOB_ID.
+const JOBID = RAN_ON.array_job == "none" ? JOB : "$(RAN_ON.array_job)_$(RAN_ON.array_task)"
 
 pilot_setup(ds; kw...) = mixed_setup(ds; models = d11_models(), targets = COREA_TARGETS, kw...)
 has(dir, name) = isfile(joinpath(dir, "$name.jls"))
@@ -225,19 +230,61 @@ function step_map(dir, st)
                  m.ok ? "ok" : "FAILED", m.retcode, t, m.lp, m.lp0))
 end
 
-function step_laplace(dir, st)
-    has(dir, "laplace") && return
-    z = load(dir, "map").z
+stage_grad(st) = y -> ForwardDiff.gradient(w -> stage_logdensity(st, w), y)
+
+# −H at z by KIM-178's central differences, with what the judgement needs from it.
+function laplace_at(st, z)
     sd = mixed_prior_sd(st.s)[st.free]
-    grad(y) = ForwardDiff.gradient(w -> stage_logdensity(st, w), y)
-    t = @elapsed (H, asym) = hessian_fd(grad, z, FD_STEP .* sd)
+    (H, asym) = hessian_fd(stage_grad(st), z, FD_STEP .* sd)
     ev = eigvals(Symmetric(-H))
     pd = ev[1] > 0
     lap_sd = pd ? sqrt.(diag(inv(Symmetric(-H)))) : fill(NaN, length(z))
-    save(dir, "laplace", (; H, asym, eigenvalues = ev, positive_definite = pd, lap_sd,
-                          fd_step = FD_STEP, seconds = t); stage = "laplace")
+    return (; H, asym, eigenvalues = ev, positive_definite = pd, lap_sd, fd_step = FD_STEP)
+end
+
+function step_laplace(dir, st)
+    has(dir, "laplace") && return
+    t = @elapsed l = laplace_at(st, load(dir, "map").z)
+    save(dir, "laplace", (; l..., seconds = t); stage = "laplace")
     say(@sprintf("laplace: %.0f s; eigenvalues of −H %.4g to %.4g; asymmetry %.2g",
-                 t, ev[1], ev[end], asym))
+                 t, l.eigenvalues[1], l.eigenvalues[end], l.asym))
+end
+
+# The optimiser's stopping tests can fire before the optimum where the transcripts barely
+# reach a coordinate, so the MAP is checked by its Newton step, (−H)⁻¹g, in Laplace SD. If
+# the step's largest coordinate passes NEWTON_TOL, up to NEWTON_MAX Newton steps follow,
+# each halved until the density rises and each with −H recomputed at the new point. The
+# judgement reads the point and the −H this ends on (polish.jls).
+function step_polish(dir, st)
+    has(dir, "polish") && return
+    t0 = time()
+    z = load(dir, "map").z
+    l = load(dir, "laplace")
+    lp = stage_logdensity(st, z)
+    sizes, lps = Float64[], [lp]
+    k = 0
+    while true
+        l.positive_definite || break
+        Δ = Symmetric(-l.H) \ stage_grad(st)(z)
+        push!(sizes, maximum(abs.(Δ) ./ l.lap_sd))
+        say(@sprintf("polish: Newton step %.4g Laplace SD after %d steps", sizes[end], k))
+        (sizes[end] <= NEWTON_TOL || k == NEWTON_MAX) && break
+        a = 1.0
+        while a >= 1 / 32 && !(stage_logdensity(st, z .+ a .* Δ) > lp)
+            a /= 2
+        end
+        a >= 1 / 32 || break
+        z = z .+ a .* Δ
+        lp = stage_logdensity(st, z)
+        push!(lps, lp)
+        l = laplace_at(st, z)
+        k += 1
+    end
+    converged = !isempty(sizes) && sizes[end] <= NEWTON_TOL
+    save(dir, "polish", (; l..., z, lp, steps = k, newton = sizes, lps, converged,
+                         seconds = time() - t0); stage = "polish")
+    say(@sprintf("polish: %s after %d Newton steps in %.0f s; log density %.4f",
+                 converged ? "converged" : "NOT converged", k, time() - t0, lp))
 end
 
 # KIM-178's judgement (its `judge`), over the arm's free coordinates. e is the
@@ -246,10 +293,11 @@ function judge(inp, st, m, l)
     names = mixed_parameter_names(st.s)[st.free]
     sd = mixed_prior_sd(st.s)[st.free]
     lb, ub = mixed_box(st.s)
-    x = m.z
+    x = l.z
     reasons = String[]
-    m.ok || push!(reasons, "the MAP did not converge ($(m.retcode))")
-    m.lp >= m.lp0 || push!(reasons, "the MAP's log density is below θ_ref's")
+    l.converged || push!(reasons, @sprintf("the MAP did not converge (Newton step %.3g Laplace SD after %d steps)",
+                                           isempty(l.newton) ? NaN : l.newton[end], l.steps))
+    l.lp >= m.lp0 || push!(reasons, "the MAP's log density is below θ_ref's")
     edge = min.(x .- lb[st.free], ub[st.free] .- x) ./ sd
     near = findall(<(BOX_MARGIN), edge)
     isempty(near) || push!(reasons, "within $BOX_MARGIN prior SD of the box: " * join(names[near], ", "))
@@ -275,13 +323,15 @@ function report(dir, name, arm, m, l, j)
     io = IOBuffer()
     pr(xs...) = println(io, xs...)
     pr("# KIM-225: arm `", arm, "` on dataset ", name, "\n")
-    pr(@sprintf("Commit `%s`, job %s%s. Reading rule: README.md.\n", COMMIT, JOB,
+    pr(@sprintf("Commit `%s`, job %s%s. Reading rule: README.md.\n", COMMIT, JOBID,
                 SMOKE ? ", **SMOKE (not a result)**" : ""))
     pr("**Fit: ", j.ok ? "succeeded" : "FAILED", ".**", j.ok ? "" : " " * join(j.reasons, "; ") * ".", "\n")
-    pr(@sprintf("- the MAP (%s) in %.0f s; log density %.4f at the MAP, %.4f at θ_ref",
+    pr(@sprintf("- the optimiser (%s) in %.0f s; log density %.4f there, %.4f at θ_ref",
                 m.retcode, m.seconds, m.lp, m.lp0))
-    pr(@sprintf("- −H: %.0f s, eigenvalues %.4g to %.4g, asymmetry %.2g; nearest the box %.2f prior SD",
-                l.seconds, l.eigenvalues[1], l.eigenvalues[end], l.asym, j.edge_min))
+    pr(@sprintf("- Newton check: %d steps in %.0f s, step sizes %s Laplace SD; log density %.4f at the MAP",
+                l.steps, l.seconds, join([@sprintf("%.3g", v) for v in l.newton], " → "), l.lp))
+    pr(@sprintf("- −H at the MAP: eigenvalues %.4g to %.4g, asymmetry %.2g; nearest the box %.2f prior SD",
+                l.eigenvalues[1], l.eigenvalues[end], l.asym, j.edge_min))
     pr(@sprintf("- promoters: mean z %.3f, %d of %d below the truth, correlation-aware SE %.3f; mean log error e %.4f; mean Laplace SD %.4f\n",
                 j.m, j.nneg, length(j.prom), j.se_corr, j.e, j.mean_sd))
     pr("| coordinate | truth | θ_ref | MAP | Laplace SD | z |")
@@ -303,7 +353,8 @@ function run_fit(out, name, arm)
     st = arm_stage(arm, inp)
     step_map(dir, st)
     step_laplace(dir, st)
-    m, l = load(dir, "map"), load(dir, "laplace")
+    step_polish(dir, st)
+    m, l = load(dir, "map"), load(dir, "polish")
     j = judge(inp, st, m, l)
     save(dir, "fit", (; name, arm, j...); stage = "fit")
     report(dir, name, arm, m, l, j)
@@ -341,7 +392,7 @@ function run_kim92cmp(out)
     io = IOBuffer()
     pr(xs...) = println(io, xs...)
     pr("# KIM-225 item 1: the cut arm on KIM-92's dataset, beside KIM-116 and KIM-178\n")
-    pr(@sprintf("Commit `%s`, job %s%s.\n", COMMIT, JOB, SMOKE ? ", **SMOKE (not a result)**" : ""))
+    pr(@sprintf("Commit `%s`, job %s%s.\n", COMMIT, JOBID, SMOKE ? ", **SMOKE (not a result)**" : ""))
     pr(@sprintf("- **This arm (MAP + Laplace, transcripts only):** promoters' mean z %.3f, %d of 17 below the truth; e %.4f.",
                 j.m, j.nneg, j.e))
     pr(@sprintf("- **KIM-116's cut stage 1 (NUTS, %d pooled draws):** mean z %.3f, %d of 17 below the truth; e %.4f.",
@@ -437,7 +488,7 @@ function run_rates(out)
     io = IOBuffer()
     pr(xs...) = println(io, xs...)
     pr("# KIM-225: the rates at θ_ref, and item 2's unit checks\n")
-    pr(@sprintf("Commit `%s`, job %s%s. No fit. Δ log k is past t = 0, over genes × switches.\n", COMMIT, JOB,
+    pr(@sprintf("Commit `%s`, job %s%s. No fit. Δ log k is past t = 0, over genes × switches.\n", COMMIT, JOBID,
                 SMOKE ? ", **SMOKE (not a result)**" : ""))
     pr("## Unit checks\n")
     pr(@sprintf("Pass lines: (1) states ≤ %.0e and density ≤ %.0e relative; (2) the factorisation ≤ %.0e; (3) exactly 0.\n",
@@ -477,20 +528,23 @@ end
 
 # ---------------------------------------------------------------- item 3: the reading
 
+# The Slurm id a record was made under: an array task as <array>_<task>, as sacct names it.
+job_of(raw) = raw.ran_on.array_job == "none" ? raw.job : "$(raw.ran_on.array_job)_$(raw.ran_on.array_task)"
+
 function run_read(out)
     fits = Dict((n, a) => load(joinpath(out, n, a), "fit") for n in FIT_DATASETS, a in ARMS
                 if has(joinpath(out, n, a), "fit"))
     io = IOBuffer()
     pr(xs...) = println(io, xs...)
     pr("# KIM-225: the fits, and the reading rule\n")
-    pr(@sprintf("Commit `%s`, job %s%s. The rule is README.md's, frozen at ef18bb4.\n", COMMIT, JOB,
+    pr(@sprintf("Commit `%s`, job %s%s. The rule is README.md's, frozen at ef18bb4.\n", COMMIT, JOBID,
                 SMOKE ? ", **SMOKE (not a result)**" : ""))
     pr("| dataset | arm | fit | mean z | SE | below truth | e (log) | mean Laplace SD | job |")
     pr("|---|---|---|---|---|---|---|---|---|")
     for n in FIT_DATASETS, a in ARMS
         haskey(fits, (n, a)) || (pr("| ", n, " | ", a, " | missing | | | | | | |"); continue)
         j = fits[(n, a)]
-        job = deserialize(joinpath(out, n, a, "fit.jls")).job
+        job = job_of(deserialize(joinpath(out, n, a, "map.jls")))
         pr(@sprintf("| %s | %s | %s | %+.3f | %.3f | %d of 17 | %+.4f | %.4f | %s |", n, a,
                     j.ok ? "ok" : "FAILED", j.m, j.se_corr, j.nneg, j.e, j.mean_sd, job))
     end
