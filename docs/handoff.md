@@ -109,7 +109,7 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
     file is read, overwriting 3 of the 8 (FBA.KmSub1, FBA.KmProd2, PGM.KmProd1). So the
     documents that say the reduced model departs from "what runs" on 8 Kms are stale:
     the count is 21, and 3 of the 8 values do not run. The "227×" for FBA's g3p Km is
-    about 11× against the 0.05 that runs. KIM-230 corrects them.
+    about 11× against the 0.05 that runs. KIM-230 tracks the correction.
   - `defMetRxns.py`'s `editRxnsDict` sets 11 nucleotide kcats from a scaling of `pykRate`
     and `pgkRate`.
   - The base-count swap is not one of the 838 constants.

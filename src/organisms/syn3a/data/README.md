@@ -81,7 +81,7 @@ same names as `src/loader.jl`:
 - **`balanced`**: the published value is the governing file's balanced Mode, and that
   row's width is below 10;
 - **`prior_default`**: the published value is the balanced Mode, but its width is 10 or
-  more. Parameter balancing returned its own prior there;
+  more;
 - **`asserted`**: anything else. The value departs from the Mode, is set by the program
   or hand-coded without being taken from the file, or has no balanced row at all.
 
@@ -107,7 +107,9 @@ file's balanced Mode, so the row keeps the Mode's class:
   already equals the Mode.
 
 The hand-built 0.1s above differ: they match only the balancing prior's median, a number
-too common to show that the value was taken from the file.
+too common to show that the value was taken from the file. The rule covers patch
+literals only: a value the program computes is asserted even where it equals the Mode
+(next paragraph).
 
 **Values the program computes.** `defMetRxns.py` overwrites the kcatF of PYK2–9 and
 PGK2–4 with `pykRate` or `pgkRate` times a scaling factor (`editRxnsDict`, lines
@@ -139,10 +141,10 @@ they stay balanced.
 - **Balanced widths are informative only in part.** The 392 balanced rows have a median
   UnconstrainedGeometricStd of 4.25, and 102 of them are below 2. Another 97 sit between
   9 and 10, just under the default.
-- **Default widths carry no knowledge.** The 89 prior_default rows have a median of 22.2,
-  and the largest is about 5e32. The 29 Km rows sit exactly at the balancing prior's
-  width of 10. The 60 kcat widths run from about 10 to 5e32, so the prior dominates them
-  too, and the widest would put draws far outside any range the model can run.
+- **Default widths are wide.** The 89 prior_default rows have a median of 22.2, and the
+  largest is about 5e32. The 29 Km rows sit exactly at the balancing prior's width of 10.
+  The 60 kcat widths run from about 11 to 5e32, and the widest would put draws far
+  outside any range the model can run.
 - **The width often belongs to another value.** For 204 rows the published value is not
   the balanced Mode at all. PGI.KmSub1, for example, is 0.28 published against 22.94
   balanced, so a narrow balanced width around the published value would contradict its

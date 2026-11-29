@@ -510,8 +510,9 @@ function trace_values!(rows, syn3a, mc)
         # 3. A Km read from a Quantity table's kmc_ entry; 4. any Quantity entry that names
         # the reaction and holds the value (the transport constants). Each module reads
         # its Kms from its own file's Quantity table (defMetRxns.py: CentQntDF, QntDF_nuc),
-        # so only the governing file is searched; a reaction built by hand has none, and
-        # any file may then hold its entry.
+        # so rule 3 searches only the governing file; a reaction built by hand has none,
+        # and any file may then hold its entry. Rule 4 searches every file; the test
+        # catches a value cited from a file other than the row's SBtabFile.
         kmid = "kmc_$(rid)_$(r.compound)_$(rid)"
         gf = haskey(governing, r.reaction) ? SBTAB_FILES[governing[r.reaction]] : ""
         hit = findfirst(q -> q[1] == gf && q[2] == kmid && same(q[3], r.default), qnt)
