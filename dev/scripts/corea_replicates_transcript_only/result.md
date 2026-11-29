@@ -56,7 +56,8 @@ about 0.5 prior SD and FBA 0.16, and yet the two arms agree to 1e-4.
 ## The fits
 
 All twelve fits succeeded, and every MAP passed the Newton check: the step is at most
-0.024 Laplace SD for the cut and at most 0.003 for the frozen arms. So no Newton step was
+0.024 Laplace SD for the cut and at most 0.003 for the frozen arms. The polish threshold is
+0.05 Laplace SD, so no Newton step was
 taken. e is the promoters' mean log error, MAP − truth. The SE is the correlation-aware SE
 of the mean z (KIM-178).
 
@@ -105,9 +106,15 @@ On 005 and 011 the cut gives −2.484 and −2.789, close to KIM-178's joint −
 - Fed the mean field's own panel, the ensemble builder returns `frozen_mf`'s states to
   1.4e-16 relative, and its density exactly.
 - The mean-rate factorisation, K_mf(θ) .* R, matches the direct 800-cell average to at most
-  4.3e-14. The pass line is 1e-12, and the check runs at θ_ref and at a θ jittered by 0.5
-  prior SD in the promoters and krnadeg.
+  4.3e-14. The pass line is 1e-12. At θ_ref the check holds by construction, since R is
+  defined there. Only the θ jittered by 0.5 prior SD in the promoters and krnadeg tests the
+  factorisation.
 - At R = 1, the mean-rate density equals `frozen_mf`'s exactly.
+- Check (1) round-trips through the indexing that `mf_panel` shares with `frozen_states`.
+  So it cannot catch a misaligned pool or save axis, and it is not compared with the
+  library's `panel_plugin_states`. Alignment is supported indirectly. On all eleven
+  datasets, δ GTP and the mean-pool Δ log k agree in sign, and the linear prediction below
+  holds to 0.014.
 
 So the frozen arms differ only through the rates. `frozen_mf`'s rates differ from route
 (ii)'s own rates by at most 0.0005 in log. That gap is the 1 s between a switch and the
@@ -132,7 +139,8 @@ MAP.
 | 011 | −0.0856 | −2.945 | −0.0973 | +0.0595 | −0.005 | +0.522 | 1.039 (GTP) |
 
 Across the ten replicates, KIM-178's offset e and the mean-rate Δ log k correlate at
-r = +0.94 (n = 10, descriptive). On 005 and 011, the max |δ| that KIM-178 found associated
+r = +0.94 (n = 10, descriptive; Fisher 95% interval 0.77–0.99; rank r 0.83; 0.91 without
+005 and 011). `rates.md` prints this as r(e, −Δ) = −0.94. On 005 and 011, the max |δ| that KIM-178 found associated
 with the offset is GTP, which the rate law reads.
 
 ## What the numbers show (post hoc, not the frozen verdict)
@@ -142,7 +150,7 @@ with the offset is GTP, which the rate law reads.
   Measured against the cut instead of `frozen_mf`, |e_ens| / |e_cut| is 0.07 and 0.21. That
   comparison mixes the frozen pools with the rates, and it is not the rule's.
 - **The mean-pool arm goes the other way.** It makes the offset about 50% worse:
-  −0.1172 and −0.1543. The ensemble's mean GTP is 48% and 69% above the mean field's on
+  −0.1172 and −0.1543. The ensemble's mean GTP is 47% and 69% above the mean field's on
   005 and 011 (exp δ).
   - So the rate rebuilt at the mean pools is higher than the mean field's.
   - The cells' mean rate is about 9% lower.
@@ -176,9 +184,11 @@ This is a reading for Tom, who decides what stop condition 3 implies.
   promoters absorb that as a shared shift. That the factor itself does so is an inference
   from the association below.
   - Across ten truths, the size of that gap at θ_ref tracks the offset (r = 0.94).
-  - Correcting the rates for it removes 83% to 94% of the offset in the frozen arms.
+  - In the frozen arms, correcting the rates for it moves e by 106% and 83% of the offset
+    on 005 and 011. On 005 that overshoots, and e's SE is about 0.008. This is the same
+    Δ log k as the correlation, so it is not separate evidence.
 - **The full cell keeps the factor under R1.** Its 455 genes are transcribed by the
-  published rate law, which is concave in the NTP pools (the reduced model's copy,
+  published rate law, which is concave in each NTP over the operating range (the reduced model's copy,
   `transcription_rate_constant`). So the same bias should be expected wherever those
   pools spread widely across cells. Whether they do in the full cell is not measured.
 - **A candidate correction, not tested here with free pools.** Scale the factor's rates by
@@ -198,7 +208,7 @@ This is a reading for Tom, who decides what stop condition 3 implies.
   averaged into R, not modelled.
 - **MAP and Laplace stand in for NUTS.** That was checked only on KIM-92's dataset (item 1
   here, and KIM-178 §1).
-- **Three of the ten replicates are fitted.** The ten-replicate association is a correlation
+- **Two of the ten replicates are fitted (005 and 011), plus KIM-92's dataset.** The ten-replicate association is a correlation
   at θ_ref, with no fit.
 
 ## Run
@@ -211,11 +221,22 @@ This is a reading for Tom, who decides what stop condition 3 implies.
 - **Smokes.** Each is plumbing only, never a result. The first was 21900020–23 at 9b5ad24.
   The second was 21900105–08 at 047f20b. The third was 21904227–30 at 71bb384. The 005 cut
   smoke, 21900021, hit its 4 h smoke limit in the Hessian.
+  - Their directories are `/fred/oz022/tkimpson/infercell-kim225-smoke-9b5ad24`,
+    `-smoke2-047f20b` and `-smoke3-71bb384`.
+  - Their `sacct` rows are in the archive's `sacct_smokes.tsv`, including job 21900020's
+    submit time (09:22:41, after ef18bb4's push).
   - The full-size smokes printed the rates table and frozen-arm smoke fits before the jobs
     of record ran. The rule had been frozen before any of them.
 - **The Newton check was added after the smokes, before any full fit.** KIM-92's cut smoke
-  (21900022) stopped the optimiser at "Success" after 3 iterations, gaining 0.42. The check
-  never took a Newton step in the run of record.
+  (21900022) returned "Success" with a gain of only 0.42, which looked like an early stop.
+  It was not.
+  - The bounded MAP runs Optim's Fminbox, and `MAP_ITERS` caps its outer iterations, not
+    the inner LBFGS. So the smokes were full fits.
+  - Their MAPs match the run of record's log density to four decimals.
+  - The check replaced the optimiser's retcode test rather than adding to it. A MAP that
+    threw would be judged on its Newton step alone. None threw: all twelve report
+    "Success".
+  - The check never took a Newton step in the run of record.
 - **The superseded submission.** The first full submission, at 71bb384, sat in
   BadConstraints: a rolling node drain began on 2026-11-29, and the jobs had 2–3 day limits.
   Tom approved cancelling it (21908760, 21908761, 21908763, 21908766), and none of those
@@ -223,6 +244,11 @@ This is a reading for Tom, who decides what stop condition 3 implies.
   of record's line for line past the header.
 - **Cost.** The run of record took 16.3 CPU-h (`sacct.tsv`). The cut fits were 2.6–3.4 h
   each, and the frozen fits 0.5–1.2 h each.
-- **To regenerate the tables:**
+- **To regenerate the tables.** Copy `run/` to a scratch directory first. Each stage
+  writes its `.md` into the directory it is given, and the archive's copies are covered by
+  `SHA256SUMS`.
 
-      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl read <archive>/run
+      cp -r <archive>/run /tmp/kim225 && cd <repo>
+      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl read /tmp/kim225      # the fits table, from the .jls
+      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl kim92cmp /tmp/kim225  # item 1
+      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl rates /tmp/kim225     # item 2, about 12 CPU-min
