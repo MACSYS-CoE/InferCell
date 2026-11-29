@@ -140,8 +140,9 @@ they stay balanced.
   UnconstrainedGeometricStd of 4.25, and 102 of them are below 2. Another 97 sit between
   9 and 10, just under the default.
 - **Default widths carry no knowledge.** The 89 prior_default rows have a median of 22.2,
-  and the largest is about 5e32. They are balancing's own prior returned unchanged, and
-  the widest of them would put draws far outside any range the model can run.
+  and the largest is about 5e32. The 29 Km rows sit exactly at the balancing prior's
+  width of 10. The 60 kcat widths run from about 10 to 5e32, so the prior dominates them
+  too, and the widest would put draws far outside any range the model can run.
 - **The width often belongs to another value.** For 204 rows the published value is not
   the balanced Mode at all. PGI.KmSub1, for example, is 0.28 published against 22.94
   balanced, so a narrow balanced width around the published value would contradict its
