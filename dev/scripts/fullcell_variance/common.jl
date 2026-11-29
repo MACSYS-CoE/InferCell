@@ -29,6 +29,19 @@ function read_vd(path)
             healthy = parse.(Int, getindex.(rk, col("healthy"))))
 end
 
+# Every draw of vd_<width>.csv, ranked or not: its collapse share (prereg §1, §6), the
+# unhealthy fraction of its returned cells, with the binomial variance c(1 − c)/n of
+# that fraction as its Monte Carlo variance, and whether it was censored.
+function read_draws_all(path)
+    h, rows = read_table(path)
+    col(n) = findfirst(==(n), h)
+    healthy = parse.(Int, getindex.(rows, col("healthy")))
+    returned = parse.(Int, getindex.(rows, col("returned")))
+    c = 1 .- healthy ./ returned
+    return (; draw = parse.(Int, getindex.(rows, col("draw"))), collapse = c,
+            v = c .* (1 .- c) ./ returned, ranked = getindex.(rows, col("ranked")) .== "True")
+end
+
 # KIM-58's u.csv: one row per draw, `draw` then the 838 log-multipliers.
 function read_u(path)
     h, rows = read_table(path)

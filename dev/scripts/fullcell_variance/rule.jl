@@ -11,10 +11,22 @@ const WIDTHS = ("default", "half", "double")
 
 function load(outdir, resdir, w, ids)
     vd = read_vd(joinpath(resdir, "vd_$w.csv"))
+    alld = read_draws_all(joinpath(resdir, "vd_$w.csv"))
     draws, uids, U = read_u(joinpath(outdir, "draws", w, "u.csv"))
     uids == ids || error("$w: u.csv's columns are not modules.tsv's constants in order")
     row = Dict(d => k for (k, d) in enumerate(draws))
-    return (; vd, U = U[[row[d] for d in vd.draw], :])
+    return (; vd, U = U[[row[d] for d in vd.draw], :], all = alld,
+            Uall = U[[row[d] for d in alld.draw], :])
+end
+
+# §6: the collapse share's own ranking, over every draw at the width (a dropped draw's
+# share is 1). Reported beside T's; it is not used.
+function collapse_ranking(x)
+    c, v = x.all.collapse, x.all.v
+    pt = first_order_indices(x.Uall, c, v; bins = BINS)
+    bs = first_order_bootstrap(x.Uall, c, v; bins = BINS, reps = BOOT, rng = Xoshiro(SEED))
+    pm = permutation_threshold(x.Uall, c, v; bins = BINS, reps = PERMS, rng = Xoshiro(SEED))
+    return (; N = length(c), S = pt.S, V = pt.V, se = vec(std(bs.S; dims = 1)), c = pm.c)
 end
 
 # The tie rule's second stage (Amendment 1 item 5): one stream, seed 20261128; each
@@ -50,6 +62,7 @@ function main()
         @printf("%s: N %d, V %.3f, c %.4f, eligible %d\n", w, res[w].N, res[w].V, res[w].c, count(>(res[w].c), res[w].S))
     end
     a, h, d = res["default"], res["half"], res["double"]
+    col = collapse_ranking(data["default"])
     st2 = (; point = (h.S .+ d.S) ./ 2, boot = stage2_boot(data["half"], data["double"]))
     blk = select_block(a.S, a.c; target = TARGET, cap = CAP, boot = a.Sboot, stage2 = st2)
 
@@ -86,6 +99,18 @@ function main()
         end
         r1, r2 = normal_interval(a.resid, a.resid_se)
         @printf(io, "\n- Residual, 1 − ΣL over all 838 (interactions, non-linear effects and what L misses): %.3f, SE %.3f, 90%% (%.3f, %.3f)\n", a.resid, a.resid_se, r1, r2)
+        println(io, "\n## §6: per width\n")
+        println(io, "| width | draws | ranked | ranked with T = 180 | mean collapse share, all draws |\n|---|---|---|---|---|")
+        for w in WIDTHS
+            x = data[w]
+            @printf(io, "| %s | %d | %d | %d | %.3f |\n", w, length(x.all.draw), length(x.vd.T), count(==(180.0), x.vd.T), mean(x.all.collapse))
+        end
+        println(io, "\nA censored draw has T = 180; KIM-58 counts 4, 0 and 46 censored at default, half and double. T at the 120-min cut and the cost of KIM-58's run are in KIM-58's `result.md`.\n")
+        @printf(io, "### The collapse share's own ranking (default width, all %d draws; not used)\n\nV = %.4f, threshold c = %.4f, eligible %d.\n\n| rank | constant | module | S | SE |\n|---|---|---|---|---|\n",
+                col.N, col.V, col.c, count(>(col.c), col.S))
+        for (k, i) in enumerate(sortperm(col.S; rev = true)[1:50])
+            @printf(io, "| %d | %s | %s | %.4f | %.4f |\n", k, ids[i], groups[i], col.S[i], col.se[i])
+        end
         println(io, "\n## §6: the top 50 at each width\n")
         for w in WIDTHS
             r = res[w]
