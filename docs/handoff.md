@@ -9,14 +9,19 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
 
 - **Best combination.** The segment adjoint (`adjoint.jl`, hand-written) with the
   coloured flux Jacobian, at abstol 1e-6 and reltol 1e-8.
-  - 21–28 s a gradient on one core, at any B, against 305–360 s for KIM-195's at B = 20
-    on a clean node: 12–16× at B = 20, 35–49× at B = 40 in the same job.
-  - Gradient error against a tight reference: 1.35e-6 (GE) and 5.4e-6 (MET) of max|g|.
-    That is as KIM-195's duals on GE, and about 50× theirs on MET; its effect on NUTS is
-    not measured. The fallback, if abstol 1e-6 fails on the chain's path, is the adjoint
-    at the working tolerances (28–36 s).
-    The MET gap is tolerance error: at 1e-12/1e-10 the adjoint's MET error is 4.0e-8
-    (job 21939354), at about 2.7× the time.
+  - 21–28 s a gradient on one core, roughly flat over B = 10–40, against 305–360 s for
+    KIM-195's at B = 20 on a clean node (12–16×). In the same job, where KIM-195's ran
+    slower on a shared node: 18–25× at B = 20 and 35–49× at B = 40.
+  - Gradient error at B = 20 against a tight reference: 1.35e-6 (GE) and 5.4e-6 (MET)
+    of max|g|, the worst of four points. KIM-195's duals give 1.4e-6 and 1.0e-7. Point by
+    point that is 0.6–3.1× theirs on GE and 6–1,000× on MET. Its effect on NUTS is not
+    measured. The fallback, if abstol 1e-6 fails on the chain's path, is the adjoint at
+    the working tolerances (28–36 s).
+  - The MET gap is tolerance error: at 1e-12/1e-10 the adjoint's MET error is 4.0e-8
+    (job 21939354), still 13× the duals', at 92–96 s a gradient (about 10 days a chain).
+  - Faster, looser pairs also hold: 1e-7/1e-6 takes 12–14 s at errors of 9.5e-4 (GE)
+    and 2.9e-3 (MET). 1e-6/1e-8 was taken by a rule chosen after the results: the
+    fastest pair no less accurate than working.
 - **The other levers.**
   - The coloured Jacobian alone: 1.8–2.0×.
   - The value-only error norm: no gain.
