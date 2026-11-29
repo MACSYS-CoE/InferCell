@@ -1,0 +1,8 @@
+name	job	allocations	cpu_h	max_rss_gb	states
+precompile	21914334	1	0.050	0.55	COMPLETED:1
+draws_smoke	21914335	1	0.003	0.00	COMPLETED:1
+draws_rerun_smoke	21914336	1	0.002	0.00	COMPLETED:1
+check	21914337	1	0.235	0.79	COMPLETED:1
+task_smoke_half	21914338	10	0.551	0.79	COMPLETED:10
+task_smoke_default	21914339	10	0.378	0.69	COMPLETED:10
+task_smoke_double	21914340	10	0.247	0.82	COMPLETED:10

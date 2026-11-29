@@ -1,0 +1,11 @@
+draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,healthy_le3,T120,censored120,completion120
+0,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+1,5,5,1,1,0.2000,0.8000,,109,False,True,109,False,0.2000
+2,5,5,5,5,1.0000,0.0000,,118,False,False,118,False,1.0000
+3,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+4,5,5,4,4,0.8000,0.2000,,154,False,False,180,True,0.0000
+5,5,5,2,2,0.4000,0.6000,,125,False,True,180,True,0.0000
+6,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+7,5,5,4,4,0.8000,0.2000,,116,False,False,116,False,0.4000
+8,5,5,3,3,0.6000,0.4000,,128,False,True,180,True,0.0000
+9,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
