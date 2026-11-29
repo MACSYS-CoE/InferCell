@@ -172,6 +172,14 @@ struct SegJacColour{F, NC}
 end
 colour_jac(col, nc) = f -> SegJacColour{typeof(f), nc}(f, col)
 
+"""The seeded fluxes' inputs y = x/c, species r carrying partial col[r]. The tag and the
+number type are type parameters here, so the closure in it is concrete (as a local
+`typeof` it captured them as DataType values: dynamic dispatch on every evaluation,
+job 21913805's profile)."""
+function colour_seed(::Type{Tg}, x::AbstractVector{T}, c, cme, col, ::Val{NC}) where {Tg, T, NC}
+    return [Dual{Tg}(x[i] / c, Partials(ntuple(k -> k == col[r] ? one(T) : zero(T), Val(NC)))) for (r, i) in enumerate(cme)]
+end
+
 function (jf::SegJacColour{F, NC})(J, x, _, t) where {F, NC}
     m = jf.f.m; mn = jf.f.mn
     nz = nonzeros(J)
@@ -197,11 +205,8 @@ function (jf::SegJacColour{F, NC})(J, x, _, t) where {F, NC}
         end
     end
     o = m.ode
-    T = eltype(x)
-    Tg = typeof(ForwardDiff.Tag(ColourTag(), T))
     col = jf.colour
-    y = [Dual{Tg}(x[i] / mn.c, Partials(ntuple(c -> c == col[r] ? one(T) : zero(T), Val(NC))))
-         for (r, i) in enumerate(o.cme)]
+    y = colour_seed(typeof(ForwardDiff.Tag(ColourTag(), eltype(x))), x, mn.c, o.cme, col, Val(NC))
     V = similar(y, promote_type(eltype(y), eltype(mn.p), eltype(mn.kode)), size(o.S, 2))
     o.flux!(V, y, mn.p, mn.kode)
     @inbounds for (slot, j, r, s) in m.ode_pos
