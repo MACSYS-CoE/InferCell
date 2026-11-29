@@ -18,8 +18,8 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
     measured. The fallback, if abstol 1e-6 fails on the chain's path, is the adjoint at
     the working tolerances (28–36 s).
   - The MET gap is tolerance error: at 1e-12/1e-10 the adjoint's MET error is 4.0e-8
-    (job 21939354), 0.6–480× the duals' point by point, at 92–96 s a gradient on shared
-    nodes (about 6.5–10 days a chain).
+    (job 21939354), 0.6–480× the duals' point by point. It costs 2.3–2.7× the working
+    pair: about 73–82 s a gradient off shared nodes, or 7.6–8.5 days a chain.
   - Faster, looser pairs also hold: 1e-7/1e-6 takes 12–14 s at errors of 9.5e-4 (GE)
     and 2.9e-3 (MET). 1e-6/1e-8 was taken by a rule chosen after the results: the
     fastest pair whose error matches working's within the adjoint's run-to-run spread.

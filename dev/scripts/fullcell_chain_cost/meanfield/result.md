@@ -565,9 +565,10 @@ Every launch was under the 1,000 CPU-h flag line.
   On MET it is 6–1,000× KIM-195's error at the working tolerances, point by point.
   It is tolerance error (§4), so tightening shrinks it: at 1e-12/1e-10 the worst error
   is 4.0e-8, and point by point 0.6–480× the duals' at that pair. That pair took 92–96 s
-  a gradient on shared nodes, where the working pair also ran slow (35–39 s against
-  26.6–35.2 s elsewhere). Scaled by the working pair, it is 62–96 s, or about 6.5–10
-  days a chain at 9,000 gradients, so whether it fits the 7-day target is not settled.
+  a gradient on shared nodes, where the working pair also ran slow. Scaled within each
+  block by the working pair (2.3× on GE and 2.7× on MET, times the working pair's
+  31.1–35.2 s and 26.6–29.4 s in the other tolerance jobs), it is 73–82 s, or about
+  7.6–8.5 days a chain at 9,000 gradients: above the 7-day target on both blocks.
   Pairs between it and working were not run.
 - **The adjoint's gradient varies from call to call** by up to about 1e-6 of max|g|, and
   the cause is not found (§4).
