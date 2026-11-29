@@ -26,10 +26,14 @@
 #              whole window, for GE and MET at B = 20, at the five points of the
 #              tolerance table: θ = 0, θ*, and three points in a 0.1 box (POINTS); the
 #              data serialized with them. Every lever's gradient error is read against it.
-#   colour_check      item 2: the coloured flux Jacobian against the dense one (Float64
-#              and under duals), and KIM-195's FD check through this loop with it
-#   colour_time_<P>   item 2: KIM-195's gradient and the coloured one, interleaved, on
-#              block P (GE, MET, BOTH) at B = 10, 20 and 40
+#   check_<L>  lever L (LEVERS): KIM-195's FD check through this loop with it; for a
+#              coloured Jacobian also the Jacobian against the dense one (Float64 and
+#              under duals); for the value-only norm also every dual pass's steps
+#              against the primal's
+#   time_<L>_<P>  KIM-195's gradient and lever L's, interleaved, on block P (GE, MET,
+#              BOTH) at B = 10, 20 and 40
+# The levers: colour (item 2, a coloured flux Jacobian), vnorm (item 3, the error norm
+# on the values alone), colour_vnorm (both).
 # SMOKE=1: the window cut to 300 s and 2 repeats; a plumbing pass, never a result.
 
 include(joinpath(@__DIR__, "..", "..", "fullcell_route_cost", "route_cost_meanfield.jl"))
@@ -198,6 +202,30 @@ function (jf::SegJacColour{F, NC})(J, x, _, t) where {F, NC}
         nz[slot] += s * partials(V[j])[col[r]]
     end
     return nothing
+end
+
+# ---------------------------------------------------------------------------------------
+# Lever (b), item 3: the error norm on the values alone
+
+const DEFAULT_NORM = OrdinaryDiffEq.OrdinaryDiffEqCore.DiffEqBase.ODE_DEFAULT_NORM
+
+"""DiffEqBase's norm on duals is sqrt(v² + Σ p²), in the per-element scale and in the
+error both, so a dual pass's steps depend on its partials and its width. This one is
+DiffEqBase's default applied to the values: on Float64 it is the default call for call,
+so a dual pass's step control sees what the primal's does."""
+value_norm(u::Number, t) = DEFAULT_NORM(value(u), t)
+value_norm(u::AbstractArray, t) = DEFAULT_NORM(value.(u), t)
+
+const LEVERS = ("colour", "vnorm", "colour_vnorm")
+
+"""Lever `name`'s options and a line saying what it is."""
+function lever_opts(m, name)
+    col, nc = flux_colouring(m.ode)
+    name == "colour" && return Opts(; jac = colour_jac(col, nc)), "the coloured flux Jacobian ($nc colours)"
+    name == "vnorm" && return Opts(; norm = value_norm), "the error norm on the values alone"
+    name == "colour_vnorm" && return (Opts(; jac = colour_jac(col, nc), norm = value_norm),
+                                      "the coloured flux Jacobian ($nc colours) and the error norm on the values alone")
+    error("unknown lever $name")
 end
 
 # ---------------------------------------------------------------------------------------
@@ -463,49 +491,77 @@ function write_paired(io, rows)
     end
 end
 
-colour_opts(m) = ((col, nc) = flux_colouring(m.ode); (Opts(; jac = colour_jac(col, nc)), nc))
+"""The value-only norm's step check: on GE and MET at B = 20 and θ*, every dual pass's
+accepted and rejected steps against the primal's at the same θ (default norm), at the
+working tolerances."""
+function steps_against_primal(m, r, o::Opts)
+    rows = Any[]
+    ar(st) = (get(st, :naccept, 0), get(st, :nreject, 0))
+    for place in (:GE, :MET)
+        blk = make_block(m, r, place, B_MAIN)
+        data = make_data(m, blk)
+        θ = θstar(B_MAIN)
+        _, _, sp = simulate2(m, blk, θ, Opts())
+        g = gradient2(m, blk, data, θ, o)
+        ps = [ar(p.stats) for p in g.passes]
+        x = (place = place, primal = ar(sp), passes = ps, equal = all(==(ar(sp)), ps))
+        say("steps $place: primal $(x.primal), dual passes $(x.passes): equal $(x.equal)")
+        push!(rows, x)
+    end
+    return rows, all(x.equal for x in rows)
+end
 
-function stage_colour_check(out)
+function stage_check(out, lever)
     env = environment()
-    say("colour_check on $(env.host), job $(env.job)")
+    say("check_$lever on $(env.host), job $(env.job), $(Threads.nthreads()) threads")
     m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
-    o, nc = colour_opts(m)
+    o, desc = lever_opts(m, lever)
     nnzV = sum(length, m.ode.reads)
-    say("flux Jacobian: $(length(m.ode.reads)) fluxes × $(length(m.ode.cme)) species, $nnzV structural non-zeros, $nc colours")
-    jrows, jpass = jac_against_dense(m, r, o.jac)
+    jrows, jpass = o.jac === SegJac ? (Any[], true) : jac_against_dense(m, r, o.jac)
     foreach(x -> say(@sprintf("J %s: max per-row rel %.3e", x.case, x.max_row_rel)), jrows)
+    srows, spass = o.norm === nothing ? (Any[], true) : steps_against_primal(m, r, o)
     frows, fpass = fd_check(m, r, o)
-    serialize(joinpath(out, "colour_check.jls"), (env = env, ncolours = nc, nnz = nnzV, jac = jrows, fd = frows,
-                                                 pass = jpass && fpass))
-    open(joinpath(out, "colour_check.md"), "w") do io
-        header2(io, "colour_check", env)
-        println(io, "Flux Jacobian: $(length(m.ode.reads)) fluxes × $(length(m.ode.cme)) ODE species, $nnzV structural non-zeros, $nc colours (greedy, largest first).")
+    pass = jpass && spass && fpass
+    serialize(joinpath(out, "check_$(lever).jls"), (env = env, lever = lever, desc = desc, nnz = nnzV,
+                                                   jac = jrows, steps = srows, fd = frows, pass = pass))
+    open(joinpath(out, "check_$(lever).md"), "w") do io
+        header2(io, "check_$lever", env)
+        println(io, "Lever: $desc. Flux Jacobian: $(length(m.ode.reads)) fluxes × $(length(m.ode.cme)) ODE species, $nnzV structural non-zeros.")
         println(io)
-        println(io, "| Jacobian check | max per-row rel | tolerance |"); println(io, "|---|---|---|")
-        foreach(x -> println(io, @sprintf("| %s | %.3e | %g |", x.case, x.max_row_rel, JAC_RTOL)), jrows)
-        println(io)
+        if !isempty(jrows)
+            println(io, "| Jacobian check | max per-row rel | tolerance |"); println(io, "|---|---|---|")
+            foreach(x -> println(io, @sprintf("| %s | %.3e | %g |", x.case, x.max_row_rel, JAC_RTOL)), jrows)
+            println(io)
+        end
+        if !isempty(srows)
+            println(io, "Steps (accepted, rejected) at θ*, B = $B_MAIN, abstol $ABSTOL, reltol $RELTOL:")
+            println(io)
+            println(io, "| block | primal | dual passes | equal |"); println(io, "|---|---|---|---|")
+            foreach(x -> println(io, "| $(x.place) | $(x.primal) | $(join(x.passes, ", ")) | $(x.equal) |"), srows)
+            println(io)
+        end
         println(io, "KIM-195's FD check (abstol $ABSTOL_TIGHT, reltol $RELTOL_TIGHT, first $(T_FD) s, B = $B_MAIN at θ*, h = $FD_H):")
         println(io)
         println(io, "| block | θ | dual | FD | \\|Δ\\|/max\\|g\\| | vs KIM-195's gradient | pass |"); println(io, "|---|---|---|---|---|---|---|")
         for x in frows, (i, b) in enumerate(x.idx)
             println(io, @sprintf("| %s | %d | %.12e | %.12e | %.2e | %.2e | %s |", x.place, b, x.dual[i], x.fd[i], x.scale_rel[i], x.vs_k195, x.pass))
         end
-        println(io, "\n**", jpass && fpass ? "PASS" : "FAIL", "**")
+        println(io, "\n**", pass ? "PASS" : "FAIL", "**")
     end
-    say(jpass && fpass ? "colour_check PASS" : "colour_check FAIL")
-    jpass && fpass || error("colour_check failed")
+    say(pass ? "check_$lever PASS" : "check_$lever FAIL")
+    pass || error("check_$lever failed")
 end
 
-function stage_colour_time(out, place)
+function stage_time(out, lever, place)
     env = environment()
-    say("colour_time $place on $(env.host), job $(env.job)")
+    say("time_$(lever)_$place on $(env.host), job $(env.job)")
     m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
-    o, nc = colour_opts(m)
+    o, desc = lever_opts(m, lever)
     rows = paired_time(m, r, place, o)
-    serialize(joinpath(out, "colour_time_$(place).jls"), (env = env, ncolours = nc, rows = rows))
-    open(joinpath(out, "colour_time_$(place).md"), "w") do io
-        header2(io, "colour_time $place", env)
-        println(io, "Lever: the coloured flux Jacobian ($nc colours), this loop; KIM-195's gradient beside it in the same job, interleaved. abstol $ABSTOL, reltol $RELTOL; chunk $CHUNK.")
+    serialize(joinpath(out, "time_$(lever)_$(place).jls"), (env = env, lever = lever, desc = desc, rows = rows))
+    open(joinpath(out, "time_$(lever)_$(place).md"), "w") do io
+        header2(io, "time_$(lever)_$place", env)
+        println(io, "Lever: $desc, this loop; KIM-195's gradient beside it in the same job, interleaved. abstol $ABSTOL, reltol $RELTOL; chunk $CHUNK.")
         println(io)
         write_paired(io, rows)
     end
@@ -523,8 +579,9 @@ function levers_stage(stage, out)
     stage == "baseline" ? stage_baseline(out) :
     stage == "reference_GE" ? stage_reference(out, :GE) :
     stage == "reference_MET" ? stage_reference(out, :MET) :
-    stage == "colour_check" ? stage_colour_check(out) :
-    startswith(stage, "colour_time_") ? stage_colour_time(out, Symbol(stage[13:end])) : error("unknown stage $stage")
+    startswith(stage, "check_") ? stage_check(out, stage[7:end]) :
+    startswith(stage, "time_") ? (i = findlast('_', stage); stage_time(out, stage[6:i-1], Symbol(stage[i+1:end]))) :
+    error("unknown stage $stage")
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
