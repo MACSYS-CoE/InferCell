@@ -15,8 +15,8 @@
 #   done_d<d>.txt         written last; a task whose done file exists does nothing
 #
 # Resume. A rerun of an unfinished task skips every cell that already has a row in
-# cells_d<d>.csv. It first drops from the minutes file any rows of a cell without a cell
-# row. A cell depends only on (model, multipliers, procid, seed), so a resumed task writes
+# cells_d<d>.csv. It first cuts both files back to their last full line, then drops from
+# the minutes file any rows of a cell without a cell row. A cell depends only on (model, multipliers, procid, seed), so a resumed task writes
 # what an uninterrupted one would have. README.md, "Failure rule", says when a task is
 # resumed.
 
@@ -51,6 +51,16 @@ function read_cells(path, d)
     end
     isempty(rows) && error("no cells for draw $d in $path")
     return rows
+end
+
+# A task killed mid-write can leave a partial last line. Cut the file back to its last
+# newline before resuming, so neither done_cells nor prune_minutes reads a fragment.
+function trim_partial!(path)
+    (isfile(path) && filesize(path) > 0) || return
+    bytes = read(path)
+    bytes[end] == UInt8('\n') && return
+    k = findlast(==(UInt8('\n')), bytes)
+    open(io -> write(io, k === nothing ? UInt8[] : bytes[1:k]), path, "w")
 end
 
 done_cells(path) = isfile(path) ?
@@ -106,6 +116,8 @@ function main()
     u = read_u(joinpath(drawsdir, w, "u.csv"), d, names)
     cells = read_cells(joinpath(drawsdir, w, "cells.csv"), d)
     length(cells) == SETS[setname].ncells || error("draw $d has $(length(cells)) cells")
+    trim_partial!(cpath)
+    trim_partial!(mpath)
     done = done_cells(cpath)
     prune_minutes(mpath, done)
 
@@ -121,7 +133,7 @@ function main()
     flush(meta)
 
     host = gethostname()
-    newfile = !isfile(cpath)
+    newfile = !isfile(cpath) || filesize(cpath) == 0
     cio = open(cpath, "a")
     newfile && (println(cio, CELL_HEADER); flush(cio))
     mio = open(mpath, "a")
