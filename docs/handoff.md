@@ -87,7 +87,7 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
   order.
   - It is written by `dev/scripts/fullcell_priors_kim57/extract_prior_table.jl`, which is
     Base only and refuses syn3a-ensemble off 2075809 and Minimal_Cell off db048ac.
-  - Its SHA-256 is `ce0b5f86…`, the same on both runs.
+  - Its SHA-256 is `d51e11d7…`, the same on both runs.
   - The README beside it carries the rule and every count.
   - `test/test_syn3a_prior_table.jl` pins the counts, the glycolysis match and the sources.
 - **The counts.** 392 balanced, 89 prior_default and 357 asserted.

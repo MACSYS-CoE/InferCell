@@ -461,6 +461,7 @@ function trace_values!(rows, syn3a, mc)
     _, cls = read_csv(joinpath(syn3a, "data", "model", "params", "classification.csv"))
     note_of = Dict(c[5] => c[6] for c in cls if c[4] == "yes")
     edits = edited_kcats(mc)
+    governing = module_files(mc)
     mismatched = String[]
     for r in rows
         if r.module_ == "ODE" && r.key == "kcatF" && haskey(edits, r.reaction)
@@ -505,9 +506,13 @@ function trace_values!(rows, syn3a, mc)
             continue
         end
         # 3. A Km read from a Quantity table's kmc_ entry; 4. any Quantity entry that names
-        # the reaction and holds the value (the transport constants).
+        # the reaction and holds the value (the transport constants). Each module reads
+        # its Kms from its own file's Quantity table (defMetRxns.py: CentQntDF, QntDF_nuc),
+        # so the governing file is searched first; a reaction built by hand has none.
         kmid = "kmc_$(rid)_$(r.compound)_$(rid)"
-        hit = findfirst(q -> q[2] == kmid && same(q[3], r.default), qnt)
+        gf = haskey(governing, r.reaction) ? SBTAB_FILES[governing[r.reaction]] : ""
+        hit = findfirst(q -> q[1] == gf && q[2] == kmid && same(q[3], r.default), qnt)
+        hit === nothing && (hit = findfirst(q -> q[2] == kmid && same(q[3], r.default), qnt))
         if hit === nothing
             hit = findfirst(q -> occursin(Regex("(^|_)$(rid)(_|\$)"), q[2]) && same(q[3], r.default), qnt)
         end

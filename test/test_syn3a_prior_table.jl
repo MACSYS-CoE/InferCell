@@ -81,6 +81,10 @@ end
         @test all(occursin("prereg/kim-180", r["WidthSource"]) for r in rows)
         @test count(r -> isempty(strip(r["ValueSource"])), rows) == 0
         @test count(r -> isempty(strip(r["WidthSource"])), rows) == 0
+        # A value read from an SBtab table cites the row's own governing file: each module
+        # reads its Kms from its own file's Quantity table.
+        @test all(occursin(r["SBtabFile"], r["ValueSource"]) for r in rows
+                  if startswith(r["ValueSource"], "SBtab ") && !isempty(r["SBtabFile"]))
         # The table is SBtab-shaped, so the framework's own loader reads it, taking the
         # declared informedness column as it stands.
         t = read_source_table(SYN3A_PRIOR_TABLE; value_column = "Centre")
