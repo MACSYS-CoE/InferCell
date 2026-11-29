@@ -319,7 +319,7 @@ min.
 
 - **"Fails"** means the primal took another trajectory, seen as a log-density far from
   the reference's: off by order one of its value, or on MET by more than about 1e-6 of
-  it, where every point that holds stays below 2e-7. That line was read off the
+  it, where every point that holds stays at or below 2e-7. That line was read off the
   results, not set in advance. With primal step control (the value-only norm and the
   adjoint), the failing points are:
   - at 1e-6/1e-6, GE box2 (−2.7e5 against the reference's −12.2);
