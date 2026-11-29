@@ -23,20 +23,35 @@ The rule has a precondition. On each of 005 and 011, `frozen_mf`'s mean z must l
 So the frozen arms do not stand in for the factor on these replicates, and **the rule is not
 read**. The verdict is "not read (precondition)" for both ensemble arms. It is neither
 "follows" nor "does not follow". Tom's call of 2026-11-29 is to close the issue as frozen.
-Everything in the sections after the next is descriptive and post hoc.
+The sections "What the numbers show" and "What this means for R1" are descriptive and post
+hoc. Items 1 and 2 report checks the plan named before the runs.
 
-**Why the precondition fails.** In the cut, the pools are free, and FBA moves a long way
-from θ_ref (each dataset's `cut/fit.md`).
+**What the precondition compared.** The transcripts carry no information on ENO or FBA, so
+the cut leaves both at their priors. On 005 and 011:
 
-| dataset | FBA: truth | FBA: θ_ref | FBA: cut MAP | ENO: θ_ref → cut MAP | e(cut) − e(frozen_mf) |
-|---|---|---|---|---|---|
-| KIM-92 | 4.218 | 4.239 | 4.084 | 4.052 → 4.130 | +0.0001 |
-| 005 | 4.020 | 4.482 | 4.049 | 4.217 → 4.149 | +0.0109 |
-| 011 | 3.813 | 4.383 | 4.062 | 4.286 → 4.163 | +0.0187 |
+- FBA's MAP is 4.049 and 4.062, with Laplace SD 0.577 and 0.578. Its prior has median
+  ln 59.7 = 4.089 and SD 0.558.
+- ENO's MAP is 4.149 and 4.163, with Laplace SD 0.156 and 0.155. Its prior has median 4.130
+  and SD 0.157.
 
-Freezing the pools at θ_ref fixes FBA at the joint MAP's value. On 005 and 011 that value
-sits 0.46 and 0.57 above the truth. The cut absorbs part of the offset through the pools
-instead. On KIM-92's dataset FBA barely moves, and the two arms agree to 1e-4.
+The frozen arms instead hold every pool at θ_ref, the δ = S = 0 MAP, whose ENO and FBA were
+fitted to the bulk panel. So `cut` against `frozen_mf` compares the pools at the prior
+medians of the glycolytic constants with the pools at θ_ref's values.
+
+| dataset | FBA: truth | FBA: θ_ref | FBA: cut MAP | FBA: KIM-178's fitted MAP | ENO: θ_ref → cut MAP | e(cut) − e(frozen_mf) |
+|---|---|---|---|---|---|---|
+| KIM-92 | 4.218 | 4.239 | 4.084 | 4.108 | 4.052 → 4.130 | +0.0001 |
+| 005 | 4.020 | 4.482 | 4.049 | 4.246 | 4.217 → 4.149 | +0.0109 |
+| 011 | 3.813 | 4.383 | 4.062 | 4.057 | 4.286 → 4.163 | +0.0187 |
+
+On 005 and 011, θ_ref's FBA sits 0.46 and 0.57 above the truth. KIM-178's fitted MAP, which
+R1 would use, puts it 0.23 and 0.24 above. The prior median happens to lie nearer the truth
+than θ_ref does.
+
+That the precondition fails because of FBA is a hypothesis, not a measurement. No run
+separates FBA from ENO, or from the promoters' own effect on the pools. It also says nothing
+about R1's fitted MAP, which none of these arms freezes at. On KIM-92's dataset, ENO moves
+about 0.5 prior SD and FBA 0.16, and yet the two arms agree to 1e-4.
 
 ## The fits
 
@@ -149,9 +164,9 @@ with the offset is GTP, which the rate law reads.
 
 This is a reading for Tom, who decides what stop condition 3 implies.
 
-- **The frozen test gives no verdict.** On 005 and 011, freezing the pools at θ_ref
-  is not a faithful stand-in for the factor, because the joint MAP's FBA sits far from the
-  truth there.
+- **The frozen test gives no verdict.** On 005 and 011, the factor with its pools frozen at
+  θ_ref (the δ = S = 0 MAP) does not match the factor with free pools, where ENO and FBA
+  sit at their priors.
 - **The descriptive evidence points one way.** The transcript factor builds one rate per gene
   and switch from mean-field pools. Each cell's rate depends on its own pools. Where those
   pools spread widely across cells (GTP here), the cells' mean rate falls below the mean
