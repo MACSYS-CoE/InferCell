@@ -3,8 +3,8 @@
 2026-11-30. Linear: [KIM-227](https://linear.app/kimpson/issue/KIM-227), a sub-issue
 of KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
 Outputs and logs are in `/fred/oz022/tkimpson/infercell-kim227-2026-11-29/`. Every
-stage's markdown is copied into `results/run1/` and `results/run2/`, with each run's
-`jobs.tsv`. Every number below cites its job.
+stage's markdown is copied into `results/run1/`, `results/run2/` and `results/run3/`,
+with each run's `jobs.tsv`. Every number below cites its job.
 
 ## The answer
 
@@ -21,8 +21,8 @@ hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes
     and 16.3× on MET (360 s → 22.1 s).
   - Against the same code timed in the same job (jobs 21932850–52), which ran slower on
     that shared node: 18× (GE), 25× (MET), 25× (BOTH).
-- **The cost does not grow with B.** It is 21–28 s at B = 10, 20 and 40, while KIM-195's
-  grows linearly. At B = 40 the speed-up is 35–49× in the same job.
+- **The cost is roughly flat in B.** It is 21–28 s at B = 10, 20 and 40 (GE rises about
+  10% from B = 10 to 40), while KIM-195's grows linearly. At B = 40 the speed-up is 35–49× in the same job.
 - **Accuracy at B = 20, against a tight-tolerance reference (1e-14/1e-12).** The metric
   is max|g − g_ref| over max|g_ref|, at each of the four points with a non-zero gradient
   (θ = 0 is in §8).
@@ -51,8 +51,8 @@ hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes
 | coloured flux Jacobian (2) | duals | GE 117.6 / 224.9 / 459.9 | 209.2 / 427.3 / 887.6 | 1.78–1.96× (all blocks) | as the baseline (bit for bit) | 21914276–79 |
 | value-only error norm (3) | duals | GE 234.4 / 636.4 / 909.1 | 201.6 / 522.1 / 962.8 | 0.82–1.17× (all blocks) | 4.6e-7 / 2.7e-7 | 21914148–51 |
 | segment adjoint (4) | adjoint | GE 32.1 / 33.6 / 35.0 | 265.4 / 564.2 / 1004.9 | 7.5–31.6× (all blocks) | 1.3e-6 / 7.1e-6 | 21916481–84 |
-| passes on processes (5) | duals, width 1, B processes | GE 44.5 / 51.1 / 60.8 wall | serial 180.8 / 358.8 / 703.6 (job 21842557) | ~4× on wall against 4 threads, at B× the CPU | as the baseline | 21916783–85 |
-| tolerances (6) | all three | see §6 | — | — | see §6 | 21914161–84, 21916796–803, 21927161–76 |
+| passes on processes (5) | duals, width 1, B processes | GE 44.5 / 51.1 / 60.8 wall | serial 180.8 / 358.8 / 703.6 (job 21842557) | ~4× on wall against 4 threads, on B cores (2.4–2.7× the serial CPU-s on GE) | as the baseline | 21916783–85 |
+| tolerances (6) | all three | see §6 | — | — | see §6 | 21914161–84, 21916796–803, 21927161–76, 21939353–56 |
 | structure (7) | — | argued: no split | — | — | — | 21916508 |
 | **best combination (8)** | adjoint + colour, abstol 1e-6 | GE 25.3 / 25.7 / 27.8; MET 21.8 / 22.1 / 22.7; BOTH 22.5 / 20.9 / 22.0 | GE 236.3 / 462.6 / 968.4; MET 288.1 / 562.2 / 1114.3; BOTH 307.1 / 527.4 / 1026.2 | 9.4–49.1× | 1.35e-6 / 5.4e-6 | 21932850–52 |
 
@@ -98,8 +98,8 @@ job are comparable. The per-block tables are in the sections below.
   suspension during a controller outage. The median is unaffected.
 - **The ranking.** The blocks are KIM-195's (`run2/ranking.jls`). The recomputed ranking
   agrees in its top 40, the most any block takes. The first difference in the full
-  order is at GE rank 2188–2203 of 2365, between fluxes equal to 14 digits (job
-  21910753). The first full run (job 21910094) stopped on a check of the whole order.
+  order is at GE rank 2188 of 2365 in job 21911127 and at rank 2203 in job 21910753,
+  between fluxes equal to 14 digits. The first full run (job 21910094) stopped on a check of the whole order.
   That check is now on the top 40 (`results/diag/rankdiff.jl`).
 - **Width scan** (one pass of the first W parameters, this loop):
 
@@ -244,11 +244,13 @@ min.
 | BOTH | 20 | 57.6, 20, 953 | 61.5, 524 | 212.8, 2 | 242.4 |
 | BOTH | 40 | 62.9, 40, 1986 | 68.9, 1074 | 202.4, 4 | 267.8 |
 
-- **Against the threads.** At width 1 the wall-clock is about 4× the 4-thread figure.
-  Width 2 gives the same wall-clock at about half the CPU.
+- **Against the threads.** At width 1 the wall-clock is about a quarter of the 4-thread
+  figure (GE, B = 20: 51.1 s against 202.8 s). Width 2 gives the same wall-clock at about
+  half the CPU.
 - **At equal pass counts** (W = 10), processes beat threads by 1.07–1.34×.
-- **Node contention.** With 40 processes on a node each pass runs about 1.3× slower
-  than alone.
+- **Node contention.** With 40 processes on a node, a width-1 pass takes about 1.3×
+  its time alone on GE and 1.06× on MET (CPU-s per pass at B = 40 against §1's width-1
+  pass, which ran on another node).
 - **Caveat.** This lever is not paired in the same job: its own check names KIM-195's
   threaded job, 21842559. The serial and threaded figures ran on other nodes, so these
   ratios are approximate.
@@ -488,8 +490,8 @@ here.
 | best combination | 21932850–52 | ad18e37 | run2 |
 | tolerances, pair 9 (precompiles 21939351–2) | 21939353–56 | 81e5b21 | run3 |
 
-**Cancelled as stale, with Tom's permission.** Their ids are in `run1/jobs.tsv` and
-`smoke5/jobs.tsv`:
+**Cancelled as stale, with Tom's permission.** Their ids are in `run1/jobs.tsv`, and in
+`smoke5/jobs.tsv` in the outdir on /fred (smokes are not copied here):
 
 - 21914143–46: colour at 2d359f6, before the type fix;
 - 21913740–43: the adjoint smoke at 2a14c91, before the hoist.
@@ -500,12 +502,13 @@ here.
 
 | stage | CPU-h |
 |---|---|
-| process stage | 617 (41 cores a job) |
-| tolerances | 48 |
-| timing | 31 |
+| process stage | 617 (41 cores a job; the three production jobs 544, the rest smokes 6 and 8) |
+| tolerances | 47 |
+| timing | 33 |
 | reference | 30 |
-| checks | 15 |
+| checks | 17 |
 | baselines | 4 |
+| precompiles and diagnostics | 1 |
 
 Every launch was under the 1,000 CPU-h flag line.
 
