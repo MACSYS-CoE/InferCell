@@ -81,8 +81,9 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
   - The priors centre on the published values, so the median draw is the published cell.
   - The width stays a geometric SD of 2 on all 838 constants. `prereg/kim-180` §2 is not
     amended.
-  - The SBtab widths and classes are recorded as information only. Most are the balancing
-    default (GSD 10 to 5e32), which no forward run can sample.
+  - The SBtab widths and classes are recorded as information only. 224 of the 698
+    recorded widths are 10 or more, up to about 5e32. For 204 rows the width belongs to a
+    Mode the published model does not run. The README has the reasons.
 - **The table.** `src/organisms/syn3a/data/prior_table.tsv` has 838 rows in `param_names()`
   order.
   - It is written by `dev/scripts/fullcell_priors_kim57/extract_prior_table.jl`, which is
