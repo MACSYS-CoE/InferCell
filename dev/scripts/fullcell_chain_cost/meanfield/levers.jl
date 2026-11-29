@@ -610,14 +610,17 @@ function stage_tol(out, lever, place, k)
     m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
     ref = deserialize(joinpath(REF_RUN, "reference_$(place).jls"))
     blk = make_block(m, r, place, B_MAIN)
-    o0 = lever == "none" ? Opts() : first(lever_opts(m, lever))
+    # adjoint: the segment adjoint (adjoint.jl) with the coloured Jacobian; its backward
+    # reltol is the pair's reltol
+    o0 = lever == "none" ? Opts() : first(lever_opts(m, lever == "adjoint" ? "colour" : lever))
     o = Opts(at, rt, o0.jac, o0.norm)
     ow = Opts(ABSTOL, RELTOL, o0.jac, o0.norm)
+    gf(data, θ, oo; kw...) = lever == "adjoint" ? gradient_adjoint(m, blk, data, θ, oo; kw...) : gradient2(m, blk, data, θ, oo; kw...)
     dw = make_data(m, blk; tend = T_WARM)
-    gradient2(m, blk, dw, θstar(B_MAIN), o; tend = T_WARM)
+    gf(dw, θstar(B_MAIN), o; tend = T_WARM)
     rows = Any[]
     for x in ref.rows
-        g = gradient2(m, blk, ref.data, x.θ, o)
+        g = gf(ref.data, x.θ, o)
         sc = maximum(abs, x.grad)
         y = (point = x.point, value = g.value, ref_value = x.value, dlogp = abs(g.value - x.value),
              dgrad = maximum(abs.(g.grad .- x.grad)), ref_scale = sc, dgrad_rel = maximum(abs.(g.grad .- x.grad)) / sc,
@@ -626,7 +629,7 @@ function stage_tol(out, lever, place, k)
                      x.point, y.wall, y.steps, y.dlogp, y.dgrad, sc, y.dgrad_rel))
         push!(rows, y)
     end
-    gw = gradient2(m, blk, ref.data, θstar(B_MAIN), ow)
+    gw = gf(ref.data, θstar(B_MAIN), ow)
     say(@sprintf("pair: working tolerances at θ*, %.3f s, steps %s", gw.wall, [nsteps(p.stats) for p in gw.passes]))
     nm = "tol_$(lever)_$(place)_$(k)"
     serialize(joinpath(out, "$nm.jls"), (env = env, lever = lever, place = place, tol = (at, rt), rows = rows,
