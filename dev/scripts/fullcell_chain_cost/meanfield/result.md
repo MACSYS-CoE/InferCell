@@ -422,27 +422,33 @@ and reltol 1e-8 (the backward solve at reltol 1e-8). It needs no new correctness
   worst of the four points with a non-zero gradient (jobs 21927167, 21927175). It holds
   the same trajectory as the reference at all five.
 
-**At θ = 0.** The data are made at θ = 0, so the gradient there is near zero, and only
-the absolute error, max|g − g_ref|, means anything:
+**At θ = 0.** The data are the model's own output at θ = 0, solved at the working
+tolerances. The gradient there is near zero, and only the absolute error,
+max|g − g_ref|, means anything:
 
 | block | max\|g_ref\| | KIM-195's duals, working | adjoint, working | combination |
 |---|---|---|---|---|
 | GE | 2.9e-5 | 1.05e-4 | 2.9e-5 | 6.1e-5 |
 | MET | 4.1e-2 | 8.6e-4 | 4.06e-2 | 8.75e-2 |
 
-(Jobs 21914161, 21914167, 21927161, 21927169, 21927167, 21927175.) On MET the adjoint's
-error is as large as the gradient itself. An argued reading of what that costs:
+(Jobs 21914161, 21914167, 21927161, 21927169, 21927167, 21927175.)
 
-- The log-density at θ* is −1.07e8 (MET), with every |θ_b| = 0.05. If it is near
-  quadratic about θ = 0, its curvature averages 2 × 1.07e8 / (20 × 0.05²) ≈ 4.3e9 per
-  component.
-- A gradient error of 8.75e-2 then moves the mode by about 8.75e-2 / 4.3e9 ≈ 2e-11,
-  against a likelihood SD of about 1/√4.3e9 ≈ 1.5e-5.
-- On GE the same reading gives a curvature of about 240, a shift of about 3e-7 and an
-  SD of about 0.065.
-
-So the θ = 0 errors look negligible against the posterior's width, but this is argued
-from a quadratic, not measured.
+- **Most of the MET figure is the reference's offset, not an adjoint error.** The tight
+  reference's gradient at θ = 0 (4.1e-2) is the data's own tolerance error. A primal that
+  takes the data's steps reproduces the data and gives a gradient near zero: the adjoint
+  at working gives 5.7e-4, and the value-only duals give 1.0e-4. So their "error" is
+  about 4.1e-2 by construction. The combination's primal, at abstol 1e-6, does not
+  reproduce the data; its own gradient there is 4.6e-2.
+- **What it costs is argued, on GE only.** On GE the log-density is close to quadratic
+  about θ = 0: θ·g / 2ℓ is 0.94–0.99 at the four other points, where 1 is exactly
+  quadratic. From ℓ(θ*) = −5.95 with every |θ_b| = 0.05, the curvature averages about
+  240 per component. An error of 6.1e-5 then moves the mode by about 3e-7, against a
+  likelihood width (1/√curvature) of about 0.065.
+- **On MET that argument does not hold.** θ·g / 2ℓ is 1.65–3.75, so the log-density is
+  far from quadratic at |θ| ≈ 0.05, and no curvature at θ = 0 can be read from it. The
+  shift along a curvature eigendirection is below a tenth of the width only if its
+  eigenvalue exceeds 100 ε², with ε the gradient error along it (at most 8.75e-2 per
+  component). That is not checked.
 
 | block | B | KIM-195 in the same job (s), repeats | combination (s), repeats | speed-up | steps, forward / backward | vs KIM-195's gradient |
 |---|---|---|---|---|---|---|
