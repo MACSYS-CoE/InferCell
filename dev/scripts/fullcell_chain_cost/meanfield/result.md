@@ -9,8 +9,12 @@ stage's markdown is copied into `results/run1/` and `results/run2/`, with each r
 ## The answer
 
 At B = 20, a mean-field gradient goes from 305–360 s to 21–26 s on one core. The
-fastest combination is the segment adjoint, with the coloured flux Jacobian, at abstol
-1e-6 and reltol 1e-8.
+combination taken is the segment adjoint, with the coloured flux Jacobian, at abstol
+1e-6 and reltol 1e-8. That pair is the fastest whose gradient error is no larger than at
+the working tolerances, a rule chosen after the results (§6). Looser pairs that also
+hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes 14.2 s
+(GE) and 12.2 s (MET), at errors of 9.5e-4 and 2.9e-3 of max|g| (jobs 21927164,
+21927172).
 
 - **Speed-up at B = 20:**
   - Against KIM-195's code on a clean node (job 21911127): 11.9× on GE (305 s → 25.7 s)
@@ -268,9 +272,15 @@ min.
   same way.
 - **KIM-195's duals hold every point at every pair.** Their norm counts the partials,
   which keeps their steps tighter.
-- **The fastest pair that holds all five points for the adjoint** is 1e-6/1e-8. Its
-  error equals the working tolerances' error, at 0.77× the time, which is why item 8
-  takes it.
+- **Choosing a pair for item 8.** No rule was set in advance, and the one used was
+  chosen after these results.
+  - Pairs 2, 3 and 4 also hold all five points for the adjoint, and are faster than
+    1e-6/1e-8, at larger error. The fastest of them, 1e-7/1e-6, takes 14.2 s (GE) and
+    12.2 s (MET) at errors of 9.5e-4 and 2.9e-3.
+  - Item 8 takes 1e-6/1e-8: the fastest pair whose error is no larger than at the
+    working tolerances, at 0.77× the time.
+  - Which error NUTS can bear is not measured, so the looser pairs remain a choice to
+    read, not a rejected one.
 - **Tightening shrinks the adjoint's error on both blocks** (pair 9): by about 100× on
   GE and 180× on MET, for 100× tighter tolerances. Its pair-9 seconds are from shared
   nodes; the working pair in the same jobs took 35–39 s, against 26.6–35.2 s in §6's
