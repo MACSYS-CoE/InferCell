@@ -318,13 +318,18 @@ min.
 **What the table shows.**
 
 - **"Fails"** means the primal took another trajectory, seen as a log-density far from
-  the reference's: off by order one of its value, or on MET by more than about 1e-6 of
-  it, where every point that holds stays at or below 2e-7. That line was read off the
-  results, not set in advance. With primal step control (the value-only norm and the
-  adjoint), the failing points are:
+  the reference's. That was judged from the results, not by a rule set in advance:
+  - At θ = 0, where the reference's log-density is about −5e-13, every pair marked as
+    holding is within 1.4e-7 of it; the failures are off by 2.0e6.
+  - At the other points, the failures on GE are off by order one of the log-density's
+    value. On MET they are off by 1.9e-6 to 1.3e-3 of it, while every point at the
+    pairs marked as holding stays at or below 2e-7.
+- **The failing points** (with primal step control: the value-only norm and the
+  adjoint):
   - at 1e-6/1e-6, GE box2 (−2.7e5 against the reference's −12.2);
   - at 1e-5/1e-5, θ = 0 on both blocks (−2.0e6 against about 0), GE box1 (−1.1e4
-    against −23.3), and MET box1 (off by 5.3e4 of 5.4e9), with MET box2 at the line;
+    against −23.3), and MET box1 (off by 5.3e4 of 5.4e9); MET box2 and box3 are off by
+    about 9e-7 of their values, between the two;
   - at abstol 1e-3, MET θ* (off by 1.4e5 of 1.07e8), box1 and box3.
 - **KIM-195's duals hold every point at every pair.** Their norm counts the partials,
   which keeps their steps tighter.
@@ -561,8 +566,8 @@ Every launch was under the 1,000 CPU-h flag line.
 - **BOTH has no tight reference.** The adjoint differs from KIM-195's dual gradient by
   3.5–3.9e-5 of max|g| at B = 20, the largest disagreement here, and nothing decides
   between them.
-- **abstol 1e-6 rests on five points.** At looser pairs the primal jumped to another
-  trajectory at one or more of them, on the path the adjoint uses. A chain goes beyond a 0.1
+- **abstol 1e-6 rests on five points.** At pairs 5, 6 and 8 the primal jumped to
+  another trajectory at one or more of them, on the path the adjoint uses. A chain goes beyond a 0.1
   box. The fallback that does not depend on abstol 1e-6 is §4's adjoint at the working
   tolerances: 28–36 s a gradient, also roughly flat in B.
 - **The tight reference exists only at B = 20.** The combination's error at B = 10 and
