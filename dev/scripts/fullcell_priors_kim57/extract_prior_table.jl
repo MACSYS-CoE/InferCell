@@ -425,9 +425,10 @@ end
 
 # defMetRxns.py overwrites the nucleotide file's kcatF for PYK2–9 and PGK2–4 with
 # `pykRate` or `pgkRate` times a scaling factor (`editRxnsDict`, "scaling values from
-# Pollack et al. OMICS 2002"). The file's Mode holds the same scaled number, at a width
-# that belongs to an unconstrained mean near 2,000, so these values are the program's,
-# not balancing's. Returns reaction => (line, value) for the reactions in `tmpRxns`.
+# Pollack et al. OMICS 2002") after the file is read. So these values are the program's,
+# not balancing's, even though the file's Mode holds the same scaled number. PGK.kcatF and
+# PYK.kcatF are read from the central file and not overwritten, so they keep their class.
+# Returns reaction => (line, value) for the reactions in `tmpRxns`.
 function edited_kcats(mc)
     path = joinpath(mc, "CME_ODE", "program", "defMetRxns.py")
     src = readlines(path)

@@ -89,9 +89,10 @@ balancing prior's median, stays asserted.
 
 **Values the program computes.** `defMetRxns.py` overwrites the kcatF of PYK2–9 and
 PGK2–4 with `pykRate` or `pgkRate` times a scaling factor (`editRxnsDict`, lines
-598–611). The nucleotide file's Mode holds the same scaled numbers, at a width of 1.0513
-that belongs to an unconstrained mean near 2,000. So these 11 values are the program's,
-not balancing's, and they are asserted.
+598–611), after the nucleotide file is read. So these 11 values are the program's, not
+balancing's, and they are asserted, even though the file's Mode holds the same scaled
+numbers. PGK.kcatF and PYK.kcatF are read from the central file and not overwritten, so
+they stay balanced.
 
 | Informedness | Rows | kcat | KmSub/KmProd | other ODE keys | CME |
 |---|---|---|---|---|---|
