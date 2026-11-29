@@ -26,8 +26,38 @@
 - **The other widths.** Ranked draws: 989 at half, 417 at double.
 
 **Next.**
-- `/check-PR` on the KIM-58 PR, then merge, then the story check against F2B. The caption's "declared priors" are now gSD 1.3, not gSD 2.
+- PR #217 is merged after `/check-PR` (clean at round 3); the story check against F2B is on KIM-58. The caption's "declared priors" are now gSD 1.3, not gSD 2.
 - KIM-186 (the variance decomposition) is unblocked once the PR merges. It runs its synthetic check before reading any ranking.
+
+## Also 2026-11-29: KIM-225, the transcript-only fits on 005 and 011 (2026-11-29)
+
+**What it is.** It is stop condition 3 of KIM-187's R1 (Decision log 2026-11-29). It asks
+whether the promoter offset KIM-178 found on some truths comes from the transcript factor's
+mean-field rates. The result note is `dev/scripts/corea_replicates_transcript_only/result.md`.
+The reading rule was frozen in that directory's README.md (ef18bb4) before any job ran. The
+archive is `infercell-kim225-archive-2026-11-29`, and the run of record ran at 54e5678 and
+took 16.3 CPU-h.
+
+**The verdict as frozen is "not read".** The rule's precondition, that `frozen_mf` matches
+the cut within 1 SE, fails on both replicates: by 0.42 and 0.75, against an SE of 0.25.
+The cut leaves ENO and FBA at their priors, since the transcripts carry no information on
+them. The frozen arms hold the pools at θ_ref, the δ = S = 0 MAP, so the precondition compared
+prior-median kinetics with θ_ref's. It says nothing about R1's fitted MAP. Tom closed it as
+frozen on 2026-11-29.
+
+**Descriptive, and post hoc.**
+- The cells' mean-rate arm moves e by 83–106% of the frozen offset. On 005 it overshoots.
+- The mean-pool arm worsens the offset by about 50%.
+- Across the ten replicates, the mean-rate Δ log k at θ_ref tracks KIM-178's offset at
+  r = 0.94 (n = 10; Fisher 95% interval 0.77–0.99). These two points are one piece of
+  evidence, both resting on the same Δ log k.
+- An inference, not measured: spread in ATP and/or GTP across cells lowers the cells' mean
+  rate under the concave rate law. The spread is not computed, and ATP and GTP are not
+  separated.
+- A candidate correction (rates scaled by the ensemble's R) is untested with free pools.
+
+**What R1 does with this is Tom's call.** The note's "What this means for R1" section sets
+it out.
 
 ## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
 
