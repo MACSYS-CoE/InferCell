@@ -1,0 +1,21 @@
+draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,healthy_le3,T120,censored120,completion120
+0,5,5,5,5,1.0000,0.0000,,123,False,False,180,True,0.4000
+1,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+2,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+3,5,5,5,5,1.0000,0.0000,,99,False,False,99,False,1.0000
+4,5,5,5,5,1.0000,0.0000,,129,False,False,180,True,0.4000
+5,5,5,4,4,0.8000,0.2000,,134,False,False,180,True,0.0000
+6,5,5,2,2,0.4000,0.6000,,115,False,True,115,False,0.2000
+7,5,5,5,5,1.0000,0.0000,,98,False,False,98,False,1.0000
+8,5,5,5,5,1.0000,0.0000,,163,False,False,180,True,0.0000
+9,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+10,5,5,4,4,0.8000,0.2000,,144,False,False,180,True,0.0000
+11,5,5,4,4,0.8000,0.2000,,148,False,False,180,True,0.0000
+12,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+13,5,5,4,4,0.8000,0.2000,,133,False,False,180,True,0.0000
+14,5,5,5,5,1.0000,0.0000,,105,False,False,105,False,1.0000
+15,5,5,3,3,0.6000,0.4000,,111,False,True,111,False,0.6000
+16,5,5,3,3,0.6000,0.4000,,120,False,True,120,False,0.4000
+17,5,5,4,4,0.8000,0.2000,,117,False,False,117,False,0.6000
+18,5,5,5,5,1.0000,0.0000,,120,False,False,120,False,0.6000
+19,5,5,2,2,0.4000,0.6000,,137,False,True,180,True,0.0000
