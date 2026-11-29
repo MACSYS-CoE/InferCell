@@ -80,6 +80,10 @@ TEST_GROUP in ("all", "1", "2") ||
         # Central glycolysis (spec phase 6), the first Core A′ module. Its
         # energy double is local to the file, not in the shared doubles.
         include("test_corea_central_glycolysis.jl")
+
+        # KIM-57: the full cell's prior table, a data file read with Base only.
+        include("test_syn3a_prior_table.jl")
+
         # Phosphotransferase transport and lactate export (spec phase 7). Needs
         # corea_test_models.jl for `caught` and contribution_test_models.jl for
         # `_gidx`, both included above.
