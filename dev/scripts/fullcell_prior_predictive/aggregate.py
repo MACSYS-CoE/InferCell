@@ -10,7 +10,8 @@ spec/prereg/kim-180.md §1 and §3, with Amendment 1 items 3 and 4:
 - a cell is unhealthy if it threw, or if it collapsed (hooks < 59) or ended in a recorded
   ODE failure at or before its t_SA2 (anywhere in the window if it never reaches t_SA2);
 - T is the ceil(n/2)-th smallest t_SA2 over the draw's n healthy cells, with +inf for a
-  healthy cell censored at the window's end; a draw with T = +inf is censored, and T = 180;
+  healthy cell censored at the window's end; a draw with T = +inf is censored, and T is set
+  to the window's end (180, or 120 at the cut);
 - a draw with fewer than 90% of its cells returned (90 of 100) is dropped, and so is a
   draw with no healthy cell;
 - the collapse share is the unhealthy fraction of the returned cells, and the completion
@@ -62,7 +63,7 @@ def draw_summary(rows, ncells, window):
         s.update(dropped="no healthy cell", T="", censored="")
     else:
         T = ts[math.ceil(n_h / 2) - 1]
-        s.update(dropped="", T=180 if T == INF else T, censored=T == INF)
+        s.update(dropped="", T=window if T == INF else T, censored=T == INF)
     return s
 
 
@@ -195,7 +196,8 @@ def main():
                f"- Ranked draws with 3 or fewer healthy cells (prereg Amendment 1, item 1): "
                f"{sum(1 for r in out_rows if r['ranked_healthy_le3'])}.",
                "- T (min, 5%, median, 95%, max) over ranked draws: " + ", ".join(fmt(x, 1) for x in tq),
-               "- T at the 120-min cut: " + ", ".join(fmt(x, 1) for x in t120),
+               "- T at the 120-min cut, over the draws ranked in that window (a censored draw is 120): "
+               + ", ".join(fmt(x, 1) for x in t120),
                "- Completion fraction per draw: " + ", ".join(fmt(x, 3) for x in cq),
                "- Wall s per cell (min, 5%, median, 95%, max): " + ", ".join(fmt(x, 1) for x in quantiles(walls)),
                "- CME events per cell: " + ", ".join(fmt(x, 0) for x in quantiles([float(x) for x in nevents])),
