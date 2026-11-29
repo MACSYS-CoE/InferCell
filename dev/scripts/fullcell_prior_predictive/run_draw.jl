@@ -60,7 +60,9 @@ function trim_partial!(path)
     bytes = read(path)
     bytes[end] == UInt8('\n') && return
     k = findlast(==(UInt8('\n')), bytes)
-    open(io -> write(io, k === nothing ? UInt8[] : bytes[1:k]), path, "w")
+    tmp = path * ".tmp"                  # write aside, then move: a kill here loses nothing
+    open(io -> write(io, k === nothing ? UInt8[] : bytes[1:k]), tmp, "w")
+    mv(tmp, path; force=true)
 end
 
 done_cells(path) = isfile(path) ?

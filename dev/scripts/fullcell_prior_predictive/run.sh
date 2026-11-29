@@ -22,8 +22,8 @@
 # Settings, from the environment: TASK_TIME (default 02:00:00 smoke, 08:00:00 production),
 # TASK_MEM (default 8G), THROTTLE. dev/scripts/launcher_guard.sh refuses an outdir inside
 # a worktree, a dirty tree and an unpushed HEAD, and makes <outdir>/logs. Job ids are
-# appended to <outdir>/jobs.tsv, and the commit to <outdir>/COMMIT once a stage's own
-# checks pass.
+# appended to <outdir>/jobs.tsv, and the commit to <outdir>/COMMIT once the launcher's
+# outdir checks (no earlier draws, COMMIT or jobs.tsv; for resume, the run's commit) pass.
 set -euo pipefail
 outdir=$(realpath -m "$1"); stage=${2:?stage: smoke, pilot, production or resume}; shift 2
 source "$(dirname "$0")/../launcher_guard.sh"
@@ -36,10 +36,10 @@ mem=${TASK_MEM:-8G}
 
 pre_and_draws() {   # $1 = set; prints "<precompile id> <check dependency>"
     local set=$1
-    for f in draws draws_rerun; do
+    for f in draws draws_rerun COMMIT jobs.tsv; do
         [ ! -e "$outdir/$f" ] || { echo "$outdir/$f exists; use a new outdir" >&2; exit 1; }
     done
-    git rev-parse HEAD >> "$outdir/COMMIT"   # only once the stage's checks pass
+    git rev-parse HEAD >> "$outdir/COMMIT"   # only once the outdir checks above pass
     pre=$(sbatch --parsable "${common[@]}" --mem=8G --time=01:00:00 --job-name=kim58-pre \
                  --output="$outdir/logs/%x_%j.log" --export=ALL,MODE=precompile,DEPOT="$D" "$slurm")
     record precompile "$pre"
