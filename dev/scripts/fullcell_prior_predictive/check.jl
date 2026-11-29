@@ -33,7 +33,7 @@ function check_draws(a, b)
     ok = true
     sums(dir) = sort([l for l in eachline(joinpath(dir, "meta.txt")) if startswith(l, "output sha256")])
     sa, sb = sums(a), sums(b)
-    same = sa == sb && length(sa) == 2 * length(WIDTHS)
+    same = sa == sb && !isempty(sa)
     println("draws: $(length(sa)) outputs; the two runs ", same ? "agree" : "DIFFER")
     ok &= same
     for l in sa

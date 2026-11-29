@@ -3,11 +3,16 @@
 # commit, in a clean detached worktree:
 #
 #   dev/scripts/fullcell_prior_predictive/run.sh <outdir> smoke
+#   dev/scripts/fullcell_prior_predictive/run.sh <outdir> pilot
 #   dev/scripts/fullcell_prior_predictive/run.sh <outdir> production <width>...   (half, default, double)
 #   dev/scripts/fullcell_prior_predictive/run.sh <outdir> resume <width> <array ids>   (README.md, failure rule)
 #
 # smoke       precompile; the smoke set's draws, twice; check (draws and cells); then one
 #             array per width, 10 tasks of 5 cells each. Smoke seeds never enter a result.
+# pilot       precompile; the pilot set's draws, twice; check (draws); then one array per
+#             pilot width (the ladder g1.05 … g1.5 and the module split ode2, cme2), 20
+#             tasks of 5 cells each. The arrays wait on the check. Pilot seeds never enter a
+#             result (Decision log 2026-11-29, "gSD 2 kills most cells…").
 # production  precompile; the production draws, twice; check (draws); then one array per
 #             width named, 0–999, throttled to THROTTLE tasks at once (default 600). The
 #             arrays wait on the check.
@@ -19,7 +24,7 @@
 # a worktree, a dirty tree and an unpushed HEAD, and makes <outdir>/logs. Job ids are
 # appended to <outdir>/jobs.tsv, and the commit to <outdir>/COMMIT.
 set -euo pipefail
-outdir=$(realpath -m "$1"); stage=${2:?stage: smoke, production or resume}; shift 2
+outdir=$(realpath -m "$1"); stage=${2:?stage: smoke, pilot, production or resume}; shift 2
 source "$(dirname "$0")/../launcher_guard.sh"
 # KIM-183's node set: the EPYC 7543 nodes, so the gina nodes are excluded as well.
 X="gina[1-18,301-305],$excluded"
@@ -65,6 +70,14 @@ case "$stage" in
     record check "$chk"
     # The smoke arrays wait on the draws only, so a failed cell check does not hide their cost.
     for w in half default double; do array smoke "$w" 0-9 "${TASK_TIME:-02:00:00}" "afterok:$dr:$dr2"; done ;;
+  pilot)
+    pre_and_draws pilot
+    chk=$(sbatch --parsable "${common[@]}" --mem=4G --time=00:30:00 --job-name=kim58-check \
+                 --output="$outdir/logs/%x_%j.log" --dependency=afterok:$dr:$dr2 \
+                 --export=ALL,MODE=check,PART=draws,DRAWS_A="$outdir/draws",DRAWS_B="$outdir/draws_rerun",OUT="$outdir/check",DEPOT="$D" \
+                 "$slurm")
+    record check_draws "$chk"
+    for w in g1.05 g1.1 g1.2 g1.3 g1.5 ode2 cme2; do array pilot "$w" 0-19 "${TASK_TIME:-02:00:00}" "afterok:$chk"; done ;;
   production)
     [ $# -ge 1 ] || { echo "name the widths: half, default, double" >&2; exit 1; }
     pre_and_draws production
@@ -85,6 +98,6 @@ case "$stage" in
     set=$(awk 'NR == 1 { print $2 }' "$outdir/draws/meta.txt")
     t=${TASK_TIME:?set TASK_TIME to twice the original limit}
     array "$set" "$w" "$ids" "$t" "" ;;
-  *) echo "stage must be smoke, production or resume" >&2; exit 1 ;;
+  *) echo "stage must be smoke, pilot, production or resume" >&2; exit 1 ;;
 esac
 cat "$outdir/jobs.tsv"

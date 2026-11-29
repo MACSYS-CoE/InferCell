@@ -12,9 +12,9 @@ set=$(awk 'NR == 1 { print $2 }' "$outdir/draws/meta.txt" 2>/dev/null || echo "?
 nd=$(awk 'NR == 1 { print $4 }' "$outdir/draws/meta.txt" 2>/dev/null || echo "?")
 nc=$(awk 'NR == 1 { print $6 }' "$outdir/draws/meta.txt" 2>/dev/null || echo "?")
 echo "set $set: $nd draws x $nc cells per width"
-for w in half default double; do
-    dir="$outdir/cells/$w"
+for dir in "$outdir"/cells/*/; do
     [ -d "$dir" ] || continue
+    w=$(basename "$dir")
     done_n=$(find "$dir" -name 'done_d*.txt' | wc -l)
     rows=$(find "$dir" -name 'cells_d*.csv' -exec tail -q -n +2 {} + 2>/dev/null | grep -c . || true)
     echo "$w: tasks done $done_n/$nd, cell rows $rows/$((nd * nc))"

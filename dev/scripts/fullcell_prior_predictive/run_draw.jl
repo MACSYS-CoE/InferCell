@@ -87,7 +87,7 @@ end
 function main()
     setname, w = get(ENV, "SET", ""), get(ENV, "WIDTH", "")
     haskey(SETS, setname) || error("SET must be one of $(collect(keys(SETS)))")
-    width_index(w) === nothing && error("WIDTH must be one of $(first.(WIDTHS))")
+    width_index(setname, w) === nothing && error("WIDTH must be one of $(width_names(setname))")
     drawsdir, outroot = get(ENV, "DRAWS", ""), get(ENV, "OUT", "")
     (isempty(drawsdir) || isempty(outroot)) && error("set DRAWS and OUT")
     d = parse(Int, get(ENV, "DRAW", get(ENV, "SLURM_ARRAY_TASK_ID", "")))

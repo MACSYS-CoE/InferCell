@@ -32,7 +32,6 @@ import os
 import subprocess
 import sys
 
-WIDTHS = ("half", "default", "double")
 INF = math.inf
 
 
@@ -86,7 +85,8 @@ def fmt(x, nd=3):
 def read_meta(outdir):
     with open(os.path.join(outdir, "draws", "meta.txt")) as f:
         first = f.readline().split()
-    return dict(set=first[1], ndraws=int(first[3]), ncells=int(first[5]))
+    return dict(set=first[1], ndraws=int(first[3]), ncells=int(first[5]),
+                widths=first[first.index("widths") + 1:])
 
 
 def sacct_rows(jobid):
@@ -128,7 +128,8 @@ def main():
     os.makedirs(sumdir, exist_ok=True)
     md = [f"# KIM-58 prior predictive: {meta['set']} set, {meta['ndraws']} draws × {meta['ncells']} cells",
           "", f"Outdir `{outdir}`. Draw-level only; nothing per constant (prereg §5).", ""]
-    for w in WIDTHS:
+    ladder = []
+    for w in meta["widths"]:
         cdir = os.path.join(outdir, "cells", w)
         if not os.path.isdir(cdir):
             continue
@@ -179,6 +180,11 @@ def main():
         tq = quantiles([r["T"] for r in ranked])
         cq = quantiles([r["completion"] for r in out_rows if r["returned"]])
         t120 = quantiles([r["T120"] for r in out_rows if r["T120"] != ""])
+        kept = sum(1 for r in out_rows if r["healthy"] >= 1)
+        cells_h = sum(r["healthy"] for r in out_rows)
+        cells_n = sum(r["expected"] for r in out_rows)
+        passed = kept >= 0.8 * len(out_rows) and cells_h >= 0.5 * cells_n
+        ladder.append((w, kept, len(out_rows), cells_h, cells_n, passed))
         md += [f"## Width {w}", "",
                f"- Cell rows {flags['rows']} of {sum(map(len, expected.values()))}; errors {flags['error']}, "
                f"ODE failures {flags['ode_failure']}, sa0_ok false {flags['sa0_bad']}, stop_ok false "
@@ -193,6 +199,16 @@ def main():
                "- Wall s per cell (min, 5%, median, 95%, max): " + ", ".join(fmt(x, 1) for x in quantiles(walls)),
                "- CME events per cell: " + ", ".join(fmt(x, 0) for x in quantiles([float(x) for x in nevents])),
                f"- Sum of cell wall times: {sum(walls) / 3600:.2f} h.", ""]
+    if meta["set"] == "pilot":
+        md += ["## The width rule (Decision log 2026-11-29, \"gSD 2 kills most cells…\")", "",
+               "A step passes if at least 80% of its draws keep a healthy cell and at least half of its cells "
+               "are healthy. The default width is the largest gSD on the ladder that passes. ode2 and cme2 are "
+               "the module split, a diagnostic only.", "",
+               "| width | draws with a healthy cell | healthy cells | passes |", "|---|---|---|---|"]
+        md += [f"| {w} | {k} of {n} | {h} of {c} | {'yes' if p else 'no'} |" for w, k, n, h, c, p in ladder]
+        steps = [(float(w[1:]), w) for w, *_, p in ladder if w.startswith("g") and p]
+        md.append("\nDefault width by the rule: " + (f"gSD {max(steps)[0]}" if steps else
+                  "none passes; the work stops and goes back to Tom") + ".\n")
     rows = cost(outdir)
     with open(os.path.join(sumdir, "cost.tsv"), "w") as f:
         f.write("name\tjob\tallocations\tcpu_h\tmax_rss_gb\tstates\n")
