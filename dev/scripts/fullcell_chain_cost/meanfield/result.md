@@ -256,9 +256,9 @@ min.
   a floor (§4).
 - **The full table** is `results/tol_summary.md`, from `tol_summary.py`.
 - **Reading the errors.**
-  - "gradient error" is max|g − g_ref| over the four points with a non-zero gradient,
-    over max|g_ref|. At θ = 0 the gradient is near zero (max|g_ref| = 2.9e-5 on GE), so
-    only its absolute error means anything.
+  - "gradient error" is max|g − g_ref| over max|g_ref|, the worst of the four points
+    with a non-zero gradient. At θ = 0 the gradient is near zero (max|g_ref| = 2.9e-5 on
+    GE, 4.1e-2 on MET), so only its absolute error means anything; §8 gives it.
   - "steps" are per pass at θ*.
 
 | abstol / reltol | duals: GE steps, error | duals: MET steps, error | value-only: GE error, MET error | adjoint: GE s, error | adjoint: MET s, error |
@@ -380,8 +380,31 @@ setting the step. Run over the primal at θ = 0, it leaves the step count unchan
 and reltol 1e-8 (the backward solve at reltol 1e-8). It needs no new correctness check:
 
 - The adjoint's check (§4) does not depend on the working tolerances.
-- Its error at these tolerances is §6's: 1.35e-6 (GE) and 5.4e-6 (MET) of max|g| at all
-  five points (jobs 21927167, 21927175).
+- Its error at these tolerances is §6's: 1.35e-6 (GE) and 5.4e-6 (MET) of max|g|, the
+  worst of the four points with a non-zero gradient (jobs 21927167, 21927175). It holds
+  the same trajectory as the reference at all five.
+
+**At θ = 0.** The data are made at θ = 0, so the gradient there is near zero, and only
+the absolute error, max|g − g_ref|, means anything:
+
+| block | max\|g_ref\| | KIM-195's duals, working | adjoint, working | combination |
+|---|---|---|---|---|
+| GE | 2.9e-5 | 1.05e-4 | 2.9e-5 | 6.1e-5 |
+| MET | 4.1e-2 | 8.6e-4 | 4.06e-2 | 8.75e-2 |
+
+(Jobs 21914161, 21914167, 21927161, 21927169, 21927167, 21927175.) On MET the adjoint's
+error is as large as the gradient itself. An argued reading of what that costs:
+
+- The log-density at θ* is −1.07e8 (MET), with every |θ_b| = 0.05. If it is near
+  quadratic about θ = 0, its curvature averages 2 × 1.07e8 / (20 × 0.05²) ≈ 4.3e9 per
+  component.
+- A gradient error of 8.75e-2 then moves the mode by about 8.75e-2 / 4.3e9 ≈ 2e-11,
+  against a likelihood SD of about 1/√4.3e9 ≈ 1.5e-5.
+- On GE the same reading gives a curvature of about 240, a shift of about 3e-7 and an
+  SD of about 0.065.
+
+So the θ = 0 errors look negligible against the posterior's width, but this is argued
+from a quadratic, not measured.
 
 | block | B | KIM-195 in the same job (s), repeats | combination (s), repeats | speed-up | steps, forward / backward | vs KIM-195's gradient |
 |---|---|---|---|---|---|---|
