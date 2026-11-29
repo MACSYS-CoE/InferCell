@@ -146,11 +146,13 @@ with the offset is GTP, which the rate law reads.
   005 and 011 (exp δ).
   - So the rate rebuilt at the mean pools is higher than the mean field's.
   - The cells' mean rate is about 9% lower.
-  - The rate law is concave in each NTP, so cell-to-cell spread in the pools lowers the
-    mean rate. A widely spread GTP distribution can do this even as it raises the mean
-    pool. The distribution is not examined here.
-  - So the effect runs through the spread of the pools across cells, not through a shift in
-    their mean.
+  - The rate law is concave in each NTP over the operating range, so cell-to-cell spread in
+    the pools lowers the mean rate (a Jensen gap). A widely spread pool can do this even as
+    it raises the mean pool.
+  - The spread is inferred from the two arms' difference, not measured. The cells'
+    distributions are not examined, and no arm separates ATP from GTP. On 010 the
+    mean-rate gap is −0.040 with δ GTP only +0.033, so a shift in the mean of GTP does not
+    account for it.
 - **The linear prediction holds to about 0.014.** Below the turnover ceiling, a frozen
   arm's e should move by about −(mean Δ log k). For the mean-rate arm that predicts e of
   +0.018 and −0.004, against +0.005 and −0.017. For the mean-pool arm it predicts −0.122 and
@@ -168,9 +170,11 @@ This is a reading for Tom, who decides what stop condition 3 implies.
   θ_ref (the δ = S = 0 MAP) does not match the factor with free pools, where ENO and FBA
   sit at their priors.
 - **The descriptive evidence points one way.** The transcript factor builds one rate per gene
-  and switch from mean-field pools. Each cell's rate depends on its own pools. Where those
-  pools spread widely across cells (GTP here), the cells' mean rate falls below the mean
-  field's by up to about 10%, and the promoters absorb that as a shared shift.
+  and switch from mean-field pools. Each cell's rate depends on its own pools (ATP and GTP,
+  not separated here). At θ_ref the cells' mean rate is on average about 9% below the mean
+  field's on 005 and 011, and up to about 25% at single switches. In the frozen arms, the
+  promoters absorb that as a shared shift. That the factor itself does so is an inference
+  from the association below.
   - Across ten truths, the size of that gap at θ_ref tracks the offset (r = 0.94).
   - Correcting the rates for it removes 83% to 94% of the offset in the frozen arms.
 - **The full cell keeps the factor under R1.** Its 455 genes are transcribed by the

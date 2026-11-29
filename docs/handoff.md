@@ -11,16 +11,20 @@ took 16.3 CPU-h.
 
 **The verdict as frozen is "not read".** The rule's precondition, that `frozen_mf` matches
 the cut within 1 SE, fails on both replicates: by 0.42 and 0.75, against an SE of 0.25.
-Freezing the pools at θ_ref pins FBA at the joint MAP, which sits 0.46 and 0.57 above the
-truth there. Tom closed it as frozen on 2026-11-29.
+The cut leaves ENO and FBA at their priors, since the transcripts carry no information on
+them. The frozen arms hold the pools at θ_ref, the δ = S = 0 MAP, so the precondition compared
+prior-median kinetics with θ_ref's. It says nothing about R1's fitted MAP. Tom closed it as
+frozen on 2026-11-29.
 
 **Descriptive, and post hoc.**
-- The cells' mean-rate arm removes 83–94% of the frozen offset.
-- The mean-pool arm worsens it by about 50%.
+- The cells' mean-rate arm moves e by 83–106% of the frozen offset. On 005 it overshoots.
+- The mean-pool arm worsens the offset by about 50%.
 - Across the ten replicates, the mean-rate Δ log k at θ_ref tracks KIM-178's offset at
-  r = 0.94.
-- So the bias runs through cell-to-cell spread in GTP under the concave rate law, not
-  through the mean pools.
+  r = 0.94 (n = 10; Fisher 95% interval 0.77–0.99). These two points are one piece of
+  evidence, both resting on the same Δ log k.
+- An inference, not measured: spread in ATP and/or GTP across cells lowers the cells' mean
+  rate under the concave rate law. The spread is not computed, and ATP and GTP are not
+  separated.
 - A candidate correction (rates scaled by the ensemble's R) is untested with free pools.
 
 **What R1 does with this is Tom's call.** The note's "What this means for R1" section sets
