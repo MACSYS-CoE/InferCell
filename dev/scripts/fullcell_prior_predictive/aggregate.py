@@ -163,7 +163,7 @@ def main():
             s180 = draw_summary(rows, len(expected[d]), 180)
             s120 = draw_summary(rows, len(expected[d]), 120)
             out_rows.append(dict(draw=d, expected=len(expected[d]), **s180,
-                                 healthy_le3=s180["healthy"] <= 3,
+                                 ranked_healthy_le3=not s180["dropped"] and s180["healthy"] <= 3,
                                  T120=s120["T"], censored120=s120["censored"],
                                  completion120=s120["completion"]))
         with open(os.path.join(sumdir, f"draws_{w}.csv"), "w", newline="") as f:
@@ -192,7 +192,8 @@ def main():
                f"- Draws {len(out_rows)}: ranked {len(ranked)}, dropped {drop or 0}; censored {cens} "
                f"({cens / len(ranked):.1%} of ranked; more than 10% at the default width sends §4 to ranks)."
                if ranked else f"- Draws {len(out_rows)}: none ranked; dropped {drop}.",
-               f"- Draws with 3 or fewer healthy cells: {sum(1 for r in out_rows if r['healthy_le3'])}.",
+               f"- Ranked draws with 3 or fewer healthy cells (prereg Amendment 1, item 1): "
+               f"{sum(1 for r in out_rows if r['ranked_healthy_le3'])}.",
                "- T (min, 5%, median, 95%, max) over ranked draws: " + ", ".join(fmt(x, 1) for x in tq),
                "- T at the 120-min cut: " + ", ".join(fmt(x, 1) for x in t120),
                "- Completion fraction per draw: " + ", ".join(fmt(x, 3) for x in cq),
