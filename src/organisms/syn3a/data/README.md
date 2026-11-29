@@ -58,7 +58,7 @@ The test suite cannot check the round trip, because CI has neither checkout.
 - the 838 names, in order;
 - the glycolysis rows against the reduced model's extract;
 - a source on every row;
-- the counts below.
+- the three class totals below (not their breakdowns by key or by reason).
 
 ## Columns
 

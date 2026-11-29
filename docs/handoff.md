@@ -89,10 +89,11 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
 - **The table.** `src/organisms/syn3a/data/prior_table.tsv` has 838 rows in `param_names()`
   order.
   - It is written by `dev/scripts/fullcell_priors_kim57/extract_prior_table.jl`, which is
-    Base only and refuses syn3a-ensemble off 2075809 and Minimal_Cell off db048ac.
+    Base and the SHA stdlib only and refuses syn3a-ensemble off 2075809 and Minimal_Cell off db048ac.
   - Its SHA-256 is `d51e11d7…`, the same on both runs.
   - The README beside it carries the rule and every count.
-  - `test/test_syn3a_prior_table.jl` pins the counts, the glycolysis match and the sources.
+  - `test/test_syn3a_prior_table.jl` checks the names and order, the three class totals, the
+    glycolysis match and that every row has a source.
 - **The counts.** 392 balanced, 89 prior_default and 357 asserted.
   - A row is informed only where the published value is the governing file's balanced
     Mode. The governing file follows `defMetRxns.py`: central first, so PGK and PYK read
