@@ -1,0 +1,16 @@
+part all  date 2026-11-29T16:01:04.316  host dave4  slurm_job 21914337
+infercell_git dac4d11ac804cdac3006c92c5b1486f8c41f5618
+Julia Version 1.11.9
+Commit 53a02c0720c (2026-02-06 00:27 UTC)
+Build Info:
+  Official https://julialang.org/ release
+Platform Info:
+  OS: Linux (x86_64-linux-gnu)
+  CPU: 64 × AMD EPYC 7543 32-Core Processor
+  WORD_SIZE: 64
+  LLVM: libLLVM-16.0.6 (ORCJIT, znver3)
+Threads: 1 default, 0 interactive, 1 GC (on 64 virtual cores)
+Environment:
+  JULIA_DEPOT_PATH = /fred/oz022/tkimpson/infercell-kim58-smoke-2026-11-29/depot:/fred/oz022/tkimpson/infercell-kim183-2026-11-26/depot:/fred/oz022/tkimpson/julia_depot
+  JULIA_PKG_OFFLINE = true
+  LD_LIBRARY_PATH = /apps/slurm/latest/lib:/apps/slurm/latest/lib/slurm:/opt/nvidia/latest/usr/lib64

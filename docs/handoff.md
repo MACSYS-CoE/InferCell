@@ -27,7 +27,68 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
 - **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
   KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
 
-## Latest: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
+## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
+
+**State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
+- The result note is `dev/scripts/fullcell_prior_predictive/result.md`.
+- The archive is `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, with `SHA256SUMS` over 12,022 files.
+
+**How the design changed.** Three Decision log entries of 2026-11-29 amend `prereg/kim-180` §2:
+- each cell stops at its own t_SA2, and each draw takes random procids;
+- gSD 2 left only 4 of 50 smoke cells healthy, so the default width is chosen by a rule frozen before a pilot ladder ran. The rule itself was made after the smoke had been read, so it is post-hoc;
+- the pilot gave gSD 1.3, with half and double at gSD 1.140 and 1.690.
+
+§1's collapse flag is unchanged.
+
+**The run.** Jobs 21917812–18, at 16b3696, cost 2,904 CPU-h.
+- **Default width.** 836 of 1,000 draws are ranked. T's 5–95% range is 91–150 min, with a median of 112, and 48.6% of cells are healthy.
+- **The rule on production numbers, read post-hoc.** Measured as the pilot was, at 5 cells per draw (`width_check.py`):
+  - at gSD 1.3, the draws test fails clearly: 694 of 1,000 draws keep a healthy cell, against 80%;
+  - at gSD 1.3, the cell test fails narrowly: 48.6 ± 1.2% against 50%;
+  - gSD 1.140 passes both, so the crossing lies between 1.140 and 1.3.
+
+  The pilot was small: 65 ± 17 of 100 cells (2 SE), and its ladder was not monotone. The width was not re-decided (`result.md` §3). Tom should know this before KIM-186 reads §4.
+- **v_d.** 56 ranked draws at the default width have 3 or fewer healthy cells, so their v_d is inflated.
+- **Censoring and fallback.** 0.5% of ranked draws are censored, so there is no rank fallback.
+- **The other widths.** Ranked draws: 989 at half, 417 at double.
+
+**Next.**
+- PR #217 is merged after `/check-PR` (clean at round 3); the story check against F2B is on KIM-58. The caption's "declared priors" are now gSD 1.3, not gSD 2.
+- KIM-186 (the variance decomposition) is unblocked once the PR merges. It runs its synthetic check before reading any ranking.
+
+## Also 2026-11-29: KIM-225, the transcript-only fits on 005 and 011 (2026-11-29)
+
+**What it is.** It is stop condition 3 of KIM-187's R1 (Decision log 2026-11-29). It asks
+whether the promoter offset KIM-178 found on some truths comes from the transcript factor's
+mean-field rates. The result note is `dev/scripts/corea_replicates_transcript_only/result.md`.
+The reading rule was frozen in that directory's README.md (ef18bb4) before any job ran. The
+archive is `infercell-kim225-archive-2026-11-29`, and the run of record ran at 54e5678 and
+took 16.3 CPU-h.
+
+**The verdict as frozen is "not read".** The rule's precondition, that `frozen_mf` matches
+the cut within 1 SE, fails on both replicates: by 0.42 and 0.75, against an SE of 0.25.
+The cut leaves ENO and FBA at their priors, since the transcripts carry no information on
+them. The frozen arms hold the pools at θ_ref, the δ = S = 0 MAP, so the precondition compared
+prior-median kinetics with θ_ref's. It says nothing about R1's fitted MAP. Tom closed it as
+frozen on 2026-11-29.
+
+**Descriptive, and post hoc.**
+- The cells' mean-rate arm moves e by 83–106% of the frozen offset. On 005 it overshoots.
+- The mean-pool arm worsens the offset by about 50%.
+- Across the ten replicates, the mean-rate Δ log k at θ_ref tracks KIM-178's offset at
+  r = 0.94 (n = 10; Fisher 95% interval 0.77–0.99). These two points are one piece of
+  evidence, both resting on the same Δ log k.
+- An inference, not measured: spread in ATP and/or GTP across cells lowers the cells' mean
+  rate under the concave rate law. The spread is not computed, and ATP and GTP are not
+  separated.
+- A candidate correction (rates scaled by the ensemble's R) is untested with free pools.
+
+**What R1 does with this is Tom's call.** The note's "What this means for R1" section sets
+it out.
+
+## Earlier: the single paper on the full syn3A model, and where M11 stands (2026-11-28)
+
+*Superseded for KIM-58.* Lines below that describe KIM-58's prior as gSD 2 (`log m ~ N(0, (ln 2)^2)`), or KIM-58 as blocked or not yet run, date from before 2026-11-29. KIM-58 ran at gSD 1.3 (see above).
 
 **Scope.** Tom decided on 2026-11-26 that there is one paper, on the full syn3A model. This
 reopens the decision of 2026-11-25 (Decision log, "One paper, on the full syn3A model; the
@@ -70,20 +131,24 @@ KIM-187 is decided.
     plug-in) is a fallback only.
 - Next: **KIM-187**, Tom's call on the inference route and the forward engine. Every blocker is
   Done. KIM-194 (wall-clock) waits behind KIM-187.
+- Since this section was written, KIM-187 has been decided (Linear and its Decision log only),
+  so the ready set below is a snapshot of 2026-11-28; Linear is current.
 
 **M12.** KIM-56, the parameter-override hook, is done (#213, 09a8906): 838 named constants, and the
-bitwise check passes. The section below has it in detail. KIM-57, the prior table, is next.
+bitwise check passes. The section below has it in detail. KIM-57, the prior table, came next
+(PR #215, 2026-11-29), and has its own section below.
 
 **Ready set (Linear, 2026-11-28, after KIM-179).**
 - Strictly ready, with disjoint Touches, so they can run in parallel:
   - **KIM-187** (Touches: none, a decision with no repo writes).
-  - **KIM-57**, the prior table (Touches: `src/organisms/`, `data/`). KIM-56 merged as #213, and
-    the inventory must match its 838 named constants.
+  - **KIM-57**, the prior table. It has since been worked (PR #215), with its Touches amended on
+    2026-11-29 to `src/organisms/syn3a/data/`, `dev/scripts/fullcell_priors_kim57/`, its test,
+    `test/runtests.jl` and this file.
 - Held back only by a missing Touches line: KIM-51 (release prep) and KIM-52 (release gate), both
   in M7. They have no blockers. Add their Touches lines to make them ready.
 - In flight: none.
 - Blocked:
-  - KIM-58 (prior draws) by KIM-57.
+  - KIM-58 (prior draws) by KIM-57, until PR #215 merges.
   - KIM-186 by KIM-58. KIM-59 by KIM-58 and KIM-55 (the M12 parent, in Backlog).
   - KIM-53 by KIM-51 and KIM-52. KIM-54 by KIM-53.
   - The `Plan Mn` placeholders, and KIM-194, by KIM-187, directly or transitively.
@@ -101,6 +166,43 @@ bitwise check passes. The section below has it in detail. KIM-57, the prior tabl
 
 **Below this section**, the section dated 2026-11-25 and every section older than it predate the
 decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, read them as history.
+
+## Earlier: KIM-57, the full cell's prior table (2026-11-29)
+
+- **Tom's calls** (Decision log 2026-11-29):
+  - The priors centre on the published values, so the median draw is the published cell.
+  - The width stays a geometric SD of 2 on all 838 constants. `prereg/kim-180` §2 is not
+    amended.
+  - The SBtab widths and classes are recorded as information only. 224 of the 698
+    recorded widths are 10 or more, up to about 2e102 (the 89 prior_default rows reach
+    about 5e32). For 204 rows the width belongs to a
+    Mode the published model does not run. The README has the reasons.
+- **The table.** `src/organisms/syn3a/data/prior_table.tsv` has 838 rows in `param_names()`
+  order.
+  - It is written by `dev/scripts/fullcell_priors_kim57/extract_prior_table.jl`, which is
+    Base and the SHA stdlib only and refuses syn3a-ensemble off 2075809 and Minimal_Cell off db048ac.
+  - Its SHA-256 is `eff755a9…`, the same on both runs.
+  - The README beside it carries the rule and every count.
+  - `test/test_syn3a_prior_table.jl` checks the names and order, the three class totals, the
+    glycolysis match and that every row has a source.
+- **The counts.** 392 balanced, 89 prior_default and 357 asserted.
+  - A row is informed only where the published value is the governing file's balanced
+    Mode. The governing file follows `defMetRxns.py`: central first, so PGK and PYK read
+    the central file.
+  - Every row has a value source: 328 trace to a Minimal_Cell program line and 510 to an
+    SBtab entry.
+- **Findings worth carrying:**
+  - The published model departs from the reduced model's glycolysis on 21 constants, not
+    8. Only 5 come from the `Quantity` layer. `PPP_patch.py` sets the other 16 after the
+    file is read, overwriting 3 of the 8 (FBA.KmSub1, FBA.KmProd2, PGM.KmProd1). So the
+    documents that say the reduced model departs from "what runs" on 8 Kms are stale:
+    the count is 21, and 3 of the 8 values do not run. The "227×" for FBA's g3p Km is
+    about 11× against the 0.05 that runs. KIM-230 tracks the correction.
+  - `defMetRxns.py`'s `editRxnsDict` sets 11 nucleotide kcats from a scaling of `pykRate`
+    and `pgkRate`.
+  - The base-count swap is not one of the 838 constants.
+- **Next.** KIM-58 draws `log m ~ N(0, (ln 2)^2)` on all 838 multipliers, as frozen. The table
+  does not change the draw. It is what F2B's "under the declared priors" points at.
 
 ## Earlier: KIM-56, the parameter-override hook (2026-11-28)
 

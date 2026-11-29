@@ -1,0 +1,19 @@
+# width_check.py on /fred/oz022/tkimpson/infercell-kim58-2026-11-29
+
+pilot gSD 1.3: draws keeping a healthy cell 16 of 20; healthy cells 65 of 100, clustered SE 8.6 points
+
+production half:
+  test 1, draws keeping a healthy cell at 5 cells per draw: 950 of 1000 (cells j = 1-5); 946.1 expected over all 5-cell subsets
+  test 2, healthy cells: 3683 of 5000 = 73.7% (cells j = 1-5); 72.5% over all cells, clustered SE 0.8 points
+  20 x 5 resamples passing both tests: 0.996 (20000 resamples, seed 20261129)
+  collapse-flagged cells that still reach t_SA2: 5339 of 100000 cells; 27483 unhealthy cells in all
+  draws ranked at the 120-min cut: 990
+
+production default:
+  test 1, draws keeping a healthy cell at 5 cells per draw: 694 of 1000 (cells j = 1-5); 696.0 expected over all 5-cell subsets
+  test 2, healthy cells: 2421 of 5000 = 48.4% (cells j = 1-5); 48.6% over all cells, clustered SE 1.2 points
+  20 x 5 resamples passing both tests: 0.211 (20000 resamples, seed 20261129)
+  collapse-flagged cells that still reach t_SA2: 5740 of 100000 cells; 51406 unhealthy cells in all
+  draws ranked at the 120-min cut: 839
+
+KIM-180 published values (job 21839731): 89 of 100 reach t_SA2; 5 of them collapse first (so are unhealthy)
