@@ -36,7 +36,8 @@
 #              defaults) on block P, at the reference's five points against it, and
 #              the working tolerances at θ* in the same job as its pair
 # The levers: colour (item 2, a coloured flux Jacobian), vnorm (item 3, the error norm
-# on the values alone), colour_vnorm (both).
+# on the values alone), colour_vnorm (both), adjoint (item 4, adjoint.jl: check_adjoint
+# and time_adjoint_<P>).
 # SMOKE=1: the window cut to 300 s and 2 repeats; a plumbing pass, never a result.
 
 include(joinpath(@__DIR__, "..", "..", "fullcell_route_cost", "route_cost_meanfield.jl"))
@@ -456,19 +457,21 @@ function fd_check(m, r, o::Opts)
 end
 
 """Each B in BLOCKS on one block: KIM-195's gradient and the lever's (this loop under
-`o`), interleaved, NREPEAT each after a one-segment warm-up."""
-function paired_time(m, r, place, o::Opts; Bs = BLOCKS, width = CHUNK)
+`o`, or `grad(blk, data, θ; tend)` when given), interleaved, NREPEAT each after a
+one-segment warm-up."""
+function paired_time(m, r, place, o::Opts; Bs = BLOCKS, width = CHUNK,
+                     grad = (blk, data, θ; kw...) -> gradient2(m, blk, data, θ, o; width, kw...))
     rows = Any[]
     for B in Bs
         blk = make_block(m, r, place, B)
         data = make_data(m, blk)
         θ = θstar(B)
         dw = make_data(m, blk; tend = T_WARM)
-        gradient_passes(m, blk, dw, θ; tend = T_WARM); gradient2(m, blk, dw, θ, o; width, tend = T_WARM)
+        gradient_passes(m, blk, dw, θ; tend = T_WARM); grad(blk, dw, θ; tend = T_WARM)
         k_reps = Any[]; l_reps = Any[]
         for rep in 1:NREPEAT
             push!(k_reps, gradient_passes(m, blk, data, θ))
-            push!(l_reps, gradient2(m, blk, data, θ, o; width))
+            push!(l_reps, grad(blk, data, θ))
             say(@sprintf("%s B = %d rep %d: KIM-195 %.3f s, lever %.3f s", place, B, rep, k_reps[end].wall, l_reps[end].wall))
         end
         x = (place = place, B = B, k195_walls = [y.wall for y in k_reps], lever_walls = [y.wall for y in l_reps],
@@ -561,8 +564,14 @@ function stage_time(out, lever, place)
     env = environment()
     say("time_$(lever)_$place on $(env.host), job $(env.job)")
     m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
-    o, desc = lever_opts(m, lever)
-    rows = paired_time(m, r, place, o)
+    if lever == "adjoint"
+        o, d0 = lever_opts(m, "colour")
+        desc = "the segment adjoint (adjoint.jl) with $d0; steps per pass are forward / backward"
+        rows = paired_time(m, r, place, o; grad = (blk, data, θ; kw...) -> gradient_adjoint(m, blk, data, θ, o; kw...))
+    else
+        o, desc = lever_opts(m, lever)
+        rows = paired_time(m, r, place, o)
+    end
     serialize(joinpath(out, "time_$(lever)_$(place).jls"), (env = env, lever = lever, desc = desc, rows = rows))
     open(joinpath(out, "time_$(lever)_$(place).md"), "w") do io
         header2(io, "time_$(lever)_$place", env)
@@ -626,6 +635,8 @@ function stage_tol(out, lever, place, k)
     end
 end
 
+include(joinpath(@__DIR__, "adjoint.jl"))
+
 function levers_main()
     length(ARGS) == 2 || error("usage: levers.jl <stage> <out>")
     stage, out = ARGS[1], abspath(ARGS[2])
@@ -638,6 +649,7 @@ function levers_stage(stage, out)
     stage == "baseline" ? stage_baseline(out) :
     stage == "reference_GE" ? stage_reference(out, :GE) :
     stage == "reference_MET" ? stage_reference(out, :MET) :
+    stage == "check_adjoint" ? stage_check_adjoint(out) :
     startswith(stage, "check_") ? stage_check(out, stage[7:end]) :
     startswith(stage, "tol_") ? (q = split(stage, '_'); stage_tol(out, join(q[2:end-2], '_'), Symbol(q[end-1]), parse(Int, q[end]))) :
     startswith(stage, "time_") ? (i = findlast('_', stage); stage_time(out, stage[6:i-1], Symbol(stage[i+1:end]))) :
