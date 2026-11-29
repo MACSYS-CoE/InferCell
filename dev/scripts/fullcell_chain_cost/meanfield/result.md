@@ -10,8 +10,9 @@ with each run's `jobs.tsv`. Every number below cites its job.
 
 At B = 20, a mean-field gradient goes from 305–360 s to 21–26 s on one core. The
 combination taken is the segment adjoint, with the coloured flux Jacobian, at abstol
-1e-6 and reltol 1e-8. That pair is the fastest whose gradient error is no larger than at
-the working tolerances, a rule chosen after the results (§6). Looser pairs that also
+1e-6 and reltol 1e-8. That pair is the fastest whose gradient error matches the working
+tolerances' within the adjoint's run-to-run spread (§4): 1.35e-6 against 1.3e-6 on GE,
+5.4e-6 against 7.1e-6 on MET. The rule was chosen after the results (§6). Looser pairs that also
 hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes 14.2 s
 (GE) and 12.2 s (MET), at errors of 9.5e-4 and 2.9e-3 of max|g| (jobs 21927164,
 21927172).
@@ -318,8 +319,10 @@ min.
   - Pairs 2, 3 and 4 also hold all five points for the adjoint, and are faster than
     1e-6/1e-8, at larger error. The fastest of them, 1e-7/1e-6, takes 14.2 s (GE) and
     12.2 s (MET) at errors of 9.5e-4 and 2.9e-3.
-  - Item 8 takes 1e-6/1e-8: the fastest pair whose error is no larger than at the
-    working tolerances, at 0.77× the time.
+  - Item 8 takes 1e-6/1e-8: the fastest pair whose error matches the working
+    tolerances' within the run-to-run spread (§4; up to 5e-7 of max|g| on GE at this
+    pair), at 0.77× the time. Its worst error is 1.35e-6 against 1.3e-6 on GE, and
+    5.4e-6 against 7.1e-6 on MET.
   - Which error NUTS can bear is not measured, so the looser pairs remain a choice to
     read, not a rejected one.
 - **Tightening shrinks the adjoint's error on both blocks** (pair 9): by about 100× on

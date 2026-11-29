@@ -576,7 +576,7 @@ function stage_time(out, lever, place)
     if startswith(lever, "adjoint")
         o, d0 = lever_opts(m, "colour")
         desc = "the segment adjoint (adjoint.jl) with $d0; steps per pass are forward / backward"
-        if lever == "adjoint_a6"      # item 8: tolerance pair 7, the fastest whose error is no larger than at the working pair (jobs 21927167, 21927175); a rule chosen after the results
+        if lever == "adjoint_a6"      # item 8: tolerance pair 7, the fastest whose error matches the working pair's within the run-to-run spread (jobs 21927167, 21927175); a rule chosen after the results
             o = Opts(1e-6, RELTOL, o.jac, o.norm)
             desc *= "; abstol 1e-6, reltol $RELTOL (forward and backward reltol), KIM-195's gradient at abstol $ABSTOL"
         end
