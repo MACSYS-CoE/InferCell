@@ -45,18 +45,20 @@ KIM-187 is decided.
   Done. KIM-194 (wall-clock) waits behind KIM-187.
 
 **M12.** KIM-56, the parameter-override hook, is done (#213, 09a8906): 838 named constants, and the
-bitwise check passes. The section below has it in detail. KIM-57, the prior table, is next.
+bitwise check passes. The section below has it in detail. KIM-57, the prior table, came next
+(PR #215, 2026-11-29), and has its own section below.
 
 **Ready set (Linear, 2026-11-28, after KIM-179).**
 - Strictly ready, with disjoint Touches, so they can run in parallel:
   - **KIM-187** (Touches: none, a decision with no repo writes).
-  - **KIM-57**, the prior table (Touches: `src/organisms/`, `data/`). KIM-56 merged as #213, and
-    the inventory must match its 838 named constants.
+  - **KIM-57**, the prior table. It has since been worked (PR #215), with its Touches amended on
+    2026-11-29 to `src/organisms/syn3a/data/`, `dev/scripts/fullcell_priors_kim57/`, its test,
+    `test/runtests.jl` and this file.
 - Held back only by a missing Touches line: KIM-51 (release prep) and KIM-52 (release gate), both
   in M7. They have no blockers. Add their Touches lines to make them ready.
 - In flight: none.
 - Blocked:
-  - KIM-58 (prior draws) by KIM-57.
+  - KIM-58 (prior draws) by KIM-57, until PR #215 merges.
   - KIM-186 by KIM-58. KIM-59 by KIM-58 and KIM-55 (the M12 parent, in Backlog).
   - KIM-53 by KIM-51 and KIM-52. KIM-54 by KIM-53.
   - The `Plan Mn` placeholders, and KIM-194, by KIM-187, directly or transitively.
