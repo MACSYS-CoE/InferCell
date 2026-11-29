@@ -214,15 +214,22 @@ function header2(io, stage, env)
     println(io)
 end
 
+"""The blocks are KIM-195's (run2/ranking.jls). The ranking recomputed here must give the
+same blocks: its top maximum(BLOCKS) in GE and MET equal to KIM-195's. Further down the
+order is roundoff among near-equal fluxes (job 21910753: GE's first difference at rank
+2203 of 2365, fluxes equal to 14 digits), which no block reaches; the first difference
+is reported. Under SMOKE the window is 300 s, a different integral, so it is reported
+and not checked."""
 function blocks_checked(m, env)
     r = rank_blocks(m)
     k195 = deserialize(joinpath(K195_RUN, "ranking.jls"))
-    same = r.ge == k195.ge && r.met == k195.met
-    say("ranking recomputed: GE and MET orders equal to KIM-195's run2/ranking.jls: $same")
-    # Under SMOKE the window is 300 s, so the ranking is over a different integral.
-    same || SMOKE || error("the ranking differs from KIM-195's")
-    SMOKE && (r = deserialize(joinpath(K195_RUN, "ranking.jls")))
-    return (ge = r.ge, met = r.met), same
+    nb = maximum(BLOCKS)
+    same = r.ge[1:nb] == k195.ge[1:nb] && r.met[1:nb] == k195.met[1:nb]
+    fd(a, b) = something(findfirst(i -> a[i] != b[i], eachindex(a)), 0)
+    say("ranking recomputed: top $nb of GE and MET equal to KIM-195's run2/ranking.jls: $same; " *
+        "first difference in the full order: GE rank $(fd(r.ge, k195.ge)), MET rank $(fd(r.met, k195.met)) (0: none)")
+    same || SMOKE || error("the recomputed blocks differ from KIM-195's")
+    return (ge = k195.ge, met = k195.met), same
 end
 
 # ---------------------------------------------------------------------------------------
@@ -281,7 +288,7 @@ function stage_baseline(out)
     serialize(joinpath(out, "baseline.jls"), (env = env, rank_same = rank_same, rows = rows))
     open(joinpath(out, "baseline.md"), "w") do io
         header2(io, "baseline", env)
-        println(io, "Ranking recomputed, equal to KIM-195's (run2/ranking.jls): $rank_same.")
+        println(io, "Blocks from KIM-195's ranking (run2/ranking.jls); recomputed here, its top $(maximum(BLOCKS)) equal to KIM-195's: $rank_same.")
         println(io)
         println(io, "| block | B | KIM-195 gradient, median (s) | repeats (s) | this loop, median (s) | repeats (s) | " *
                     "job $K195_TIME_JOB median (s) | steps per pass: KIM-195 / this loop / job $K195_TIME_JOB | " *
