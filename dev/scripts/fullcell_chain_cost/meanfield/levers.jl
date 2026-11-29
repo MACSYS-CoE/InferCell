@@ -588,7 +588,7 @@ function stage_time(out, lever, place)
     serialize(joinpath(out, "time_$(lever)_$(place).jls"), (env = env, lever = lever, desc = desc, rows = rows))
     open(joinpath(out, "time_$(lever)_$(place).md"), "w") do io
         header2(io, "time_$(lever)_$place", env)
-        println(io, "Lever: $desc, this loop; KIM-195's gradient beside it in the same job, interleaved. abstol $ABSTOL, reltol $RELTOL; chunk $CHUNK.")
+        println(io, "Lever: $desc, this loop; KIM-195's gradient (abstol $ABSTOL, reltol $RELTOL) beside it in the same job, interleaved; chunk $CHUNK.")
         println(io)
         write_paired(io, rows)
     end

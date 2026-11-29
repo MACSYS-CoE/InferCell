@@ -1,4 +1,4 @@
-| lever | block | k | abstol/reltol | median s (5 pts) | pair s (working tol) | ratio | steps star | max abs dlogp | max rel dg (non-zero pts) | dg rel at star | dg abs at zero |
+| lever | block | k | abstol/reltol | median s (5 pts) | pair s (working tol) | ratio (noisy for none, vnorm: shared nodes) | steps star | max abs dlogp | max rel dg (non-zero pts) | dg rel at star | dg abs at zero |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | none | GE | 1 | 1e-10/1e-08 | 623.1 | 322.4 | 1.93 | [14296, 14187] | 1.04e-05 | 1.41e-06 | 1.37e-06 | 1.05e-04 |
 | none | GE | 2 | 1e-09/1e-07 | 414.7 | 375.1 | 1.11 | [9032, 8934] | 3.76e-05 | 8.03e-06 | 7.02e-06 | 6.51e-04 |

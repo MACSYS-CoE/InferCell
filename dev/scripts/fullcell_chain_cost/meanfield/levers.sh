@@ -2,11 +2,12 @@
 # KIM-227: submit the mean-field levers (levers.jl), from a detached worktree at a
 # pushed commit.
 #   dev/scripts/fullcell_chain_cost/meanfield/levers.sh <outdir> [what]
-# what = baseline (default) | reference | where | a lever (colour, vnorm, colour_vnorm, adjoint): the
+# what (a group of stages) = baseline (default) | reference | where | tol | procs | adjoint_a6
+#        (item 8: time_adjoint_a6_GE, _MET, _BOTH) | a lever (colour, vnorm, colour_vnorm, adjoint): the
 #        stages, after a precompile job. reference is two jobs, GE and MET, each with its
 #        ten tight passes on ten threads. A lever L is check_L (3 threads, one a block),
 #        and time_L_GE, _MET and _BOTH after it. tol is one job per lever, block (GE,
-#        MET) and tolerance pair k = 1..8 (TOLS in levers.jl; TOL_KS to choose, TOL_MEM for memory); the levers are LEVERS in
+#        MET) and tolerance pair k (TOLS in levers.jl, k = 1..9; TOL_KS to choose, default 1..8; TOL_MEM for memory, 32G for k = 9); the levers are LEVERS in
 #        the environment (default "none", this loop at its defaults). procs is one job
 #        per lever and block (GE, MET, BOTH), each a master and 40 worker processes
 #        (procs.jl; 10 under SMOKE): np+1 cpus, one thread each, 5 GB a worker.

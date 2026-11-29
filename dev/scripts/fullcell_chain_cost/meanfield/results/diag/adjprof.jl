@@ -1,5 +1,5 @@
 # KIM-227 item 4: where the adjoint's time goes (GE, B = 20, θ*, 120 s, working tolerances).
-include("/fred/oz022/tkimpson/InferCell/.claude/worktrees/kim-227/dev/scripts/fullcell_chain_cost/meanfield/levers.jl")
+include(joinpath(@__DIR__, "..", "..", "levers.jl"))   # ran from a worktree copy of this file
 using Profile
 function adjprof(m)
     r = deserialize(joinpath(K195_RUN, "ranking.jls"))

@@ -1,5 +1,5 @@
 # KIM-227 diagnostic: where the recomputed ranking first differs from KIM-195's run2/ranking.jls.
-include("/fred/oz022/tkimpson/InferCell/.claude/worktrees/kim-227-run/dev/scripts/fullcell_chain_cost/meanfield/levers.jl")
+include(joinpath(@__DIR__, "..", "..", "levers.jl"))   # ran from a worktree copy of this file
 function rankdiff(m)
     r = rank_blocks(m)
     k = deserialize(joinpath(K195_RUN, "ranking.jls"))

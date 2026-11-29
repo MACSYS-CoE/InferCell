@@ -1,6 +1,6 @@
 # KIM-227 item 4 plumbing: the pull-back check, then the adjoint against the duals at the
 # working tolerances over 120 s, GE and MET, B = 20 at θ*. Not a result.
-include("/fred/oz022/tkimpson/InferCell/.claude/worktrees/kim-227/dev/scripts/fullcell_chain_cost/meanfield/levers.jl")
+include(joinpath(@__DIR__, "..", "..", "levers.jl"))   # ran from a worktree copy of this file
 function adjplumb(m)
     r = deserialize(joinpath(K195_RUN, "ranking.jls"))
     pb = pullback_check(m, r)

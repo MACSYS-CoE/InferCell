@@ -10,7 +10,8 @@ using Distributed
 
 const NPROC = SMOKE ? 10 : 40
 # Not 5: compiling width 5 took about an hour (job 21911127, GE; job 21913776, 81 min on
-# the workers) against minutes for 1, 2 and 10. Each width's warm-up time is reported.
+# the workers). The others are not quick either: W = 4 took 32–79 min and W = 10
+# 813–1,321 s to warm up (jobs 21916783–85). Each width's warm-up time is reported.
 const PROC_WIDTHS = SMOKE ? (1, 2) : (1, 2, 4, 10)
 const WCACHE = Dict{Any, Any}()
 

@@ -68,10 +68,19 @@ job are comparable. The per-block tables are in the sections below.
   Jacobian and the error norm as options.
 - **The two other files.** The segment adjoint is in `adjoint.jl` and the
   process-parallel stage in `procs.jl`.
-- **The launcher, `levers.sh`.** It submits each stage after a precompile job, from a
-  detached worktree at a pushed commit: `levers.sh <outdir> <stage>`, and `SMOKE=1` for
-  a 300 s plumbing pass. Every stage was smoked first. The smoke outputs are not results
-  and are not quoted here.
+- **The launcher, `levers.sh`.** It submits a group of stages after a precompile job,
+  from a detached worktree at a pushed commit: `levers.sh <outdir> <group>`, where the
+  group is `baseline`, `reference`, `where`, a lever (`colour`, `vnorm`, `adjoint`,
+  `adjoint_a6`), `tol` or `procs`; `SMOKE=1` gives a 300 s plumbing pass. Every stage
+  was smoked first. The smoke outputs are not results and are not quoted here.
+- **Launcher settings.** `tol` and `procs` read the levers from `LEVERS` (default
+  `none`). The tolerance runs used `LEVERS="none vnorm"` (pairs 1–8, into run1),
+  `LEVERS=adjoint` (pairs 1–8, run2), and `LEVERS="none adjoint" TOL_KS=9 TOL_MEM=32G`
+  (pair 9, run3; the tight pair needs more than 16 GB).
+- **Inputs outside the repo, hard-coded in `levers.jl`.** `K195_RUN`
+  (`/fred/oz022/tkimpson/infercell-kim195-2026-11-27/run2`: KIM-195's ranking and its
+  timing jobs 21842557 and 21842559) and `REF_RUN` (this issue's run1, which holds the
+  tight reference). A rerun into a new outdir still reads both from there.
 - **Pairing.** Every lever is timed against KIM-195's gradient in the same job,
   interleaved, with 3 repeats after a one-segment warm-up. That pairing is needed:
   - The baseline's node (dave2) was about 15% faster than job 21842557's.
@@ -441,6 +450,9 @@ from a quadratic, not measured.
 | BOTH | 20 | 527.4 (527.7, 527.4, 513.9) | 20.9 (20.9, 20.6, 25.9) | 25.25× | 7,476 / 34,932 | 3.5e-5 |
 | BOTH | 40 | 1026.2 (1026.2, 1068.5, 859.3) | 22.0 (22.8, 22.0, 20.5) | 46.70× | 7,610 / 33,254 | 3.7e-7 |
 
+The stage files' header line, "abstol 1.0e-10, reltol 1.0e-8", gives KIM-195's side of
+the pair; the combination ran at abstol 1e-6, as their "Lever:" line says.
+
 **Caveats on the speed-ups.**
 
 - **Node contention.** The three jobs shared dave22, and KIM-195's gradient there was
@@ -477,10 +489,10 @@ here.
 |---|---|---|---|
 | tight reference, GE and MET | 21905338–9 | d606481 | run1 |
 | baseline (first run stopped on the whole-order ranking check) | 21910094; 21911127 | d606481; 44959e1 | run1 |
-| ranking diagnostic | 21910753 | (script in `results/diag/`) | diag |
+| ranking diagnostic | 21910753 | (script in `results/diag/`; commit not recorded) | diag |
 | coloured Jacobian, check and timing | 21914276–79 | 6671e14 | run2 |
 | value-only norm, check and timing | 21914148–51 | 2d359f6 | run1 |
-| adjoint plumbing and profiles (not results) | 21913252; 21913744, 21913805 | (scripts in `results/diag/`) | diag |
+| adjoint plumbing and profiles (not results) | 21913252; 21913744, 21913805 | (scripts in `results/diag/`; commits not recorded) | diag |
 | adjoint, check and timing | 21916481–84 | 6671e14 | run2 |
 | passes on processes | 21916783–85 | a414875 | run2 |
 | where the steps go | 21916508 | e3f60d9 | run2 |
