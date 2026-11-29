@@ -1,0 +1,434 @@
+# KIM-227: mean-field gradient levers on KIM-195's full-cell system
+
+2026-11-30. Linear: [KIM-227](https://linear.app/kimpson/issue/KIM-227), a sub-issue
+of KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
+Outputs and logs are in `/fred/oz022/tkimpson/infercell-kim227-2026-11-29/`. Every
+stage's markdown is copied into `results/run1/` and `results/run2/`, with each run's
+`jobs.tsv`. Every number below cites its job.
+
+## The answer
+
+At B = 20, a mean-field gradient goes from 305–360 s to 21–26 s on one core. The
+fastest combination is the segment adjoint, with the coloured flux Jacobian, at abstol
+1e-6 and reltol 1e-8.
+
+- **Speed-up at B = 20:**
+  - Against KIM-195's code on a clean node (job 21911127): 11.9× on GE (305 s → 25.7 s)
+    and 16.3× on MET (360 s → 22.1 s).
+  - Against the same code timed in the same job (jobs 21932850–52), which ran slower on
+    that shared node: 18× (GE), 25× (MET), 25× (BOTH).
+- **The cost does not grow with B.** It is 21–28 s at B = 10, 20 and 40, while KIM-195's
+  grows linearly. At B = 40 the speed-up is 35–49× in the same job.
+- **Accuracy is unchanged.** Against a tight-tolerance reference (1e-14/1e-12) the
+  combination's gradient error is 1.35e-6 (GE) and 5.4e-6 (MET) of max|g|. KIM-195's
+  dual gradient at the working tolerances gives 1.4e-6 and 1.0e-7.
+- **One core per chain.** Passes on separate processes are about 4× faster in
+  wall-clock than KIM-195's threads, but take 20–40 cores and are still slower than the
+  adjoint on one.
+- **Argued, not measured:** at KIM-195's 9,000 gradients a chain, the mean-field term
+  costs 9,000 × 21–28 s ≈ 2.2–2.9 days a chain on one core. The transcript factor
+  (KIM-228) and the sampler (KIM-229) come on top. KIM-194 makes the projection.
+
+| lever (item) | gradient path | B = 10 / 20 / 40, s per gradient (median of 3) | KIM-195's in the same job, s | speed-up | gradient error vs tight reference (B = 20, GE / MET) | job |
+|---|---|---|---|---|---|---|
+| baseline (1) | KIM-195's code / this loop | GE — / 305.4 / —, MET — / 360.2 / — | — | 1× (this loop 303.9 / 357.7) | 1.4e-6 / 1.0e-7 | 21911127 |
+| coloured flux Jacobian (2) | duals | GE 117.6 / 224.9 / 459.9 | 209.2 / 427.3 / 887.6 | 1.78–1.96× (all blocks) | as the baseline (bit for bit) | 21914276–79 |
+| value-only error norm (3) | duals | GE 234.4 / 636.4 / 909.1 | 201.6 / 522.1 / 962.8 | 0.82–1.17× (all blocks) | 4.6e-7 / 2.7e-7 | 21914148–51 |
+| segment adjoint (4) | adjoint | GE 32.1 / 33.6 / 35.0 | 265.4 / 564.2 / 1004.9 | 7.5–31.6× (all blocks) | 1.3e-6 / 7.1e-6 | 21916481–84 |
+| passes on processes (5) | duals, width 1, B processes | GE 44.5 / 51.1 / 60.8 wall | serial 180.8 / 358.8 / 703.6 (job 21842557) | ~4× on wall against 4 threads, at B× the CPU | as the baseline | 21916783–85 |
+| tolerances (6) | all three | see §6 | — | — | see §6 | 21914161–84, 21916796–803, 21927161–76 |
+| structure (7) | — | argued: no split | — | — | — | 21916508 |
+| **best combination (8)** | adjoint + colour, abstol 1e-6 | GE 25.3 / 25.7 / 27.8; MET 21.8 / 22.1 / 22.7; BOTH 22.5 / 20.9 / 22.0 | GE 236.3 / 462.6 / 968.4; MET 288.1 / 562.2 / 1114.3; BOTH 307.1 / 527.4 / 1026.2 | 9.4–49.1× | 1.35e-6 / 5.4e-6 | 21932850–52 |
+
+The seconds in this table are from different jobs and nodes. Only the ratios within a
+job are comparable. The per-block tables are in the sections below.
+
+## How it was run
+
+- **The harness, `levers.jl`.** It includes KIM-195's `model.jl` and
+  `route_cost_meanfield.jl` unchanged, and runs in KIM-195's environment (Julia 1.11.9,
+  its Manifest). It writes nothing under `fullcell_route_cost/`.
+- **Its own solve loop.** `simulate2` is KIM-195's `simulate` step for step, with the
+  Jacobian and the error norm as options.
+- **The two other files.** The segment adjoint is in `adjoint.jl` and the
+  process-parallel stage in `procs.jl`.
+- **The launcher, `levers.sh`.** It submits each stage after a precompile job, from a
+  detached worktree at a pushed commit: `levers.sh <outdir> <stage>`, and `SMOKE=1` for
+  a 300 s plumbing pass. Every stage was smoked first. The smoke outputs are not results
+  and are not quoted here.
+- **Pairing.** Every lever is timed against KIM-195's gradient in the same job,
+  interleaved, with 3 repeats after a one-segment warm-up. That pairing is needed:
+  - The baseline's node (dave2) was about 15% faster than job 21842557's.
+  - Jobs sharing a node made the same KIM-195 gradient take 305–564 s (GE, B = 20).
+- **The model and objective are KIM-195's.**
+  - 2,661 states and minute segments to 3,150 s, with 52 saves.
+  - The Gaussian misfit against `make_data` at θ = 0, evaluated at θ* = 0.05·(−1)^b.
+  - Rodas5P with KLU, and duals in chunks of 10.
+
+## 1. Harness and baseline (job 21911127, at 44959e1)
+
+**Timing, B = 20, medians of 3:**
+
+| block | KIM-195's code (s) | this loop (s) | job 21842557 (s) |
+|---|---|---|---|
+| GE | 305.4 | 303.9 | 358.8 |
+| MET | 360.2 | 357.7 | 426.2 |
+
+- **Steps.** Steps per pass equal job 21842557's: [14296, 14187] for GE and
+  [17129, 16798] for MET. The primal at θ* takes 16,487 steps, as in KIM-195.
+- **Gradient.** This loop's gradient is bit for bit KIM-195's in the same job. Against
+  job 21842557's it differs by 4.0e-9 (GE) and 5.8e-14 (MET) of max|g|.
+- **A suspended repeat.** One GE repeat of this loop (1,819.9 s) spans a 25-minute Slurm
+  suspension during a controller outage. The median is unaffected.
+- **The ranking.** The blocks are KIM-195's (`run2/ranking.jls`). The recomputed ranking
+  agrees in its top 40, the most any block takes. The first difference in the full
+  order is at GE rank 2188–2203 of 2365, between fluxes equal to 14 digits (job
+  21910753). The first full run (job 21910094) stopped on a check of the whole order.
+  That check is now on the top 40 (`results/diag/rankdiff.jl`).
+- **Width scan** (one pass of the first W parameters, this loop):
+
+  | W | GE pass (s) | MET pass (s) | GE in primals | MET in primals |
+  |---|---|---|---|---|
+  | 1 | 36.9 | 46.3 | 1.6 | 2.2 |
+  | 2 | 43.8 | 56.6 | | |
+  | 5 | 71.8 | 91.0 | | |
+  | 10 | 149.7 | 181.3 | 6.5 | 8.5 |
+
+  Width 5 took about an hour to compile on GE.
+
+## 2. Coloured flux Jacobian (jobs 21914276–79, at 6671e14)
+
+- **The colouring.** The flux Jacobian's columns are coloured greedily from the model's
+  own read lists (`o.reads`), the structural pattern KIM-195's check found no entry
+  outside. That gives 493 non-zeros and 8 colours. One evaluation of the fluxes under 8
+  seeded partials replaces the dense nested `ForwardDiff.jacobian`.
+- **Check (job 21914276).**
+  - Float64, against ForwardDiff's dense Jacobian: 4.0e-15 per row.
+  - Under duals (B = 20, pass 1, GE and MET): values and partials equal SegJac's
+    exactly.
+  - KIM-195's FD check passes on GE, MET and BOTH, worst 1.02e-7 of max|g|.
+  - The gradient and steps equal KIM-195's.
+- **A fix before the full run.** A first run at 2d359f6 was cancelled. Its seeding
+  closure captured the tag type as a runtime `DataType`, so every evaluation was
+  dispatched dynamically. Commit 6671e14 fixes it; the arithmetic is unchanged.
+
+| block | B | KIM-195 (s) | lever (s) | speed-up |
+|---|---|---|---|---|
+| GE | 10 / 20 / 40 | 209.2 / 427.3 / 887.6 | 117.6 / 224.9 / 459.9 | 1.78× / 1.90× / 1.93× |
+| MET | 10 / 20 / 40 | 181.7 / 366.6 / 759.5 | 97.7 / 197.8 / 387.1 | 1.86× / 1.85× / 1.96× |
+| BOTH | 10 / 20 / 40 | 212.7 / 368.0 / 704.1 | 114.2 / 196.8 / 385.9 | 1.86× / 1.87× / 1.82× |
+
+## 3. Value-only error norm (jobs 21914148–51, at 2d359f6)
+
+- **The change.** DiffEqBase's norm on duals is sqrt(v² + Σp²), in the per-element scale
+  and in the error. `value_norm` applies DiffEqBase's default to the values alone. On
+  Float64 it is the default, call for call.
+- **Steps.** Every dual pass takes exactly the primal's steps at θ*, B = 20, over the
+  whole window: (15332, 1155) on GE and (14735, 1088) on MET (job 21914148).
+- **Accuracy.** KIM-195's FD check passes, worst 1.06e-7.
+- **No speed-up.** KIM-195's GE passes had taken fewer steps than its primal (14,296
+  against 16,487), so pinning them to the primal adds steps.
+
+| block | B | KIM-195 (s) | lever (s) | speed-up |
+|---|---|---|---|---|
+| GE | 10 / 20 / 40 | 201.6 / 522.1 / 962.8 | 234.4 / 636.4 / 909.1 | 0.86× / 0.82× / 1.06× |
+| MET | 10 / 20 / 40 | 238.0 / 630.4 / 977.2 | 214.8 / 599.2 / 835.9 | 1.11× / 1.05× / 1.17× |
+| BOTH | 10 / 20 / 40 | 232.6 / 451.3 / 774.4 | 219.8 / 454.2 / 820.1 | 1.06× / 0.99× / 0.94× |
+
+## 4. Segment adjoint (`adjoint.jl`; jobs 21916481–84, at 6671e14)
+
+**Why hand-written.** SciMLSensitivity is not in KIM-195's environment, which this issue
+keeps unchanged. Its documentation, read first, says nothing on KLU, a user sparse
+Jacobian, or segments chained by hand with a reset between them. It also recommends
+forward mode below about 100 parameters.
+
+**The method.** It runs backward over each minute segment.
+
+- **λ.** λ̇ = −J(x(t))ᵀλ is solved in reversed time by FBDF with KLU, on the forward
+  solve's dense output. The backward right-hand side depends on t through x(t), and
+  KIM-195's `seg_tgrad!` is zero. Rodas5P would need the true ∂/∂t, so FBDF is used.
+- **μ.** μ = ∫(∂f/∂C)ᵀλ dt over the segment's frozen quantities C = (k, p, c, kode). It
+  is integrated by 4-point Gauss–Legendre on each backward step, with p and the block's
+  kode coloured.
+- **The rebuild.** It is pulled back by ForwardDiff over the 347 state entries it reads.
+- **The data term.** It enters as a jump in λ at each save.
+- **θ.** It enters only as k = k₀·e^θ (GE) and kode = kode₀·e^θ (MET).
+
+**Speed-ups found by profiling.** These are plumbing, not results.
+
+- Job 21913744 found half the time in building per-node duals that are constant over a
+  segment. Hoisting them halved the cost (17ad9c4; job 21913805: 20.8 s → 10.1 s over
+  120 s).
+- Making the colour seeding type-stable was the 6671e14 fix of §2.
+
+**Check (job 21916481).** The criterion was fixed in the file's header before any
+number: tight tolerances, the first 300 s, B = 20 at θ*, and
+max|g_adj − g_dual| ≤ 1e-6·max|g_dual|.
+
+| block | 60 s | 120 s | 300 s (gated) |
+|---|---|---|---|
+| GE | 5.5e-12 | 3.2e-11 | 1.9e-10 |
+| MET | 4.2e-13 | 1.1e-11 | 5.4e-11 |
+| BOTH | 1.4e-12 | 1.0e-11 | 2.9e-11 |
+
+The rebuild pull-back agrees with a dense ForwardDiff Jacobian to 3.3e-15. **PASS.**
+
+**Timing at the working tolerances:**
+
+| block | B | KIM-195 (s) | adjoint (s) | speed-up | steps, forward / backward |
+|---|---|---|---|---|---|
+| GE | 10 / 20 / 40 | 265.4 / 564.2 / 1004.9 | 32.1 / 33.6 / 35.0 | 8.3× / 16.8× / 28.7× | 16.5k / 40.6–43.7k |
+| MET | 10 / 20 / 40 | 256.1 / 539.8 / 933.7 | 34.3 / 34.6 / 29.6 | 7.5× / 15.6× / 31.6× | 15.3–15.8k / 33.5–34.5k |
+| BOTH | 10 / 20 / 40 | 286.0 / 518.6 / 751.6 | 35.7 / 35.1 / 27.8 | 8.0× / 14.8× / 27.0× | 15.8–17.2k / 33.2–35.1k |
+
+At the working tolerances the adjoint differs from KIM-195's dual gradient by up to
+3.9e-5 of max|g|. A continuous adjoint is not the derivative of the discrete solve.
+Against the tight reference it is about as accurate as the duals on GE, and about 70×
+less accurate on MET (7.1e-6 against 1.0e-7; §6).
+
+## 5. Passes on separate processes (`procs.jl`; jobs 21916783–85, at a414875)
+
+**Setup.** 40 Distributed workers on one node, one thread each. A gradient's ceil(B/W)
+passes run one per worker, at widths 1, 2, 4 and 10. Width 5 was dropped because it took
+63–112 min to compile on the workers (jobs 21913776–78 timed out). Width 4 took 32–79
+min.
+
+| block | B | W = 1: wall (s), processes, CPU-s | W = 2: wall (s), CPU-s | W = 10: wall (s), processes | KIM-195 4 threads (job 21842559) |
+|---|---|---|---|---|---|
+| GE | 20 | 51.1, 20, 874 | 54.8, 502 | 189.3, 2 | 202.8 |
+| GE | 40 | 60.8, 40, 1902 | 56.0, 1010 | 200.7, 4 | 246.2 |
+| MET | 20 | 58.0, 20, 959 | 60.4, 560 | 189.2, 2 | 242.8 |
+| MET | 40 | 61.0, 40, 1963 | 61.6, 1087 | 204.6, 4 | 275.0 |
+| BOTH | 20 | 57.6, 20, 953 | 61.5, 524 | 212.8, 2 | 242.4 |
+| BOTH | 40 | 62.9, 40, 1986 | 68.9, 1074 | 202.4, 4 | 267.8 |
+
+- **Against the threads.** At width 1 the wall-clock is about 4× the 4-thread figure.
+  Width 2 gives the same wall-clock at about half the CPU.
+- **At equal pass counts** (W = 10), processes beat threads by 1.07–1.34×.
+- **Node contention.** With 40 processes on a node each pass runs about 1.3× slower
+  than alone.
+- **Caveat.** The serial and threaded figures ran on other nodes, so these ratios are
+  approximate.
+- **Against the adjoint.** It takes 28–36 s on one core (§4), so this lever is dominated.
+
+## 6. Tolerance–speed trade-off (no rule set in advance)
+
+**What was run.**
+
+- Eight tolerance pairs, each on GE and MET at B = 20, through three gradient paths:
+  KIM-195's duals, duals under the value-only norm, and the adjoint.
+- Each at the five points of the tight reference: θ = 0, θ*, and three points in a
+  0.1 box.
+- **The reference** (jobs 21905338–9): 1e-14/1e-12, on the reference's data. Its passes
+  took 131k steps (GE) and 170–240k (MET).
+- **The jobs:**
+  - pairs 1–6, duals and value-only norm: 21914161–84, at 2d359f6;
+  - pairs 7–8: 21916796–803, at da5b9b0;
+  - adjoint: 21927161–76, at 7407081.
+- **Pairs 7 and 8** loosen abstol alone. They were added after §7's evidence.
+- **The full table** is `results/tol_summary.md`, from `tol_summary.py`.
+- **Reading the errors.**
+  - "gradient error" is max|g − g_ref| over the four points with a non-zero gradient,
+    over max|g_ref|. At θ = 0 the gradient is near zero (max|g_ref| = 2.9e-5 on GE), so
+    only its absolute error means anything.
+  - "steps" are per pass at θ*.
+
+| abstol / reltol | duals: GE steps, error | duals: MET steps, error | value-only: GE error, MET error | adjoint: GE s, error | adjoint: MET s, error |
+|---|---|---|---|---|---|
+| 1e-10 / 1e-8 (working) | 14.3k, 1.4e-6 | 17.1k, 1.0e-7 | 4.6e-7, 2.7e-7 | 31.3, 1.3e-6 | 29.4, 7.1e-6 |
+| 1e-9 / 1e-7 | 9.0k, 8.0e-6 | 10.6k, 8.4e-7 | 3.8e-6, 2.5e-6 | 21.9, 1.0e-5 | 20.4, 8.1e-5 |
+| 1e-8 / 1e-6 | 5.2k, 1.1e-4 | 6.1k, 5.7e-6 | 2.8e-5, 2.4e-5 | 15.3, 2.2e-4 | 13.7, 2.4e-3 |
+| 1e-7 / 1e-6 | 5.0k, 3.0e-4 | 5.8k, 6.4e-6 | 1.0e-5, 1.5e-5 | 14.2, 9.5e-4 | 12.2, 2.9e-3 |
+| 1e-6 / 1e-6 | 4.6k, 3.3e-4 | 5.7k, 5.9e-6 | **fails** at box2, 1.7e-5 | 13.1, **fails** | 11.9, 1.2e-3 |
+| 1e-5 / 1e-5 | 3.1k, 9.1e-4 | 3.6k, 8.4e-6 | **fails**, **fails** | 10.0, **fails** | 8.6, **fails** |
+| **1e-6 / 1e-8** | 7.5k, 2.2e-6 | 13.3k, 9.0e-8 | 8.0e-7, 9.9e-7 | **25.3, 1.35e-6** | **22.0, 5.4e-6** |
+| 1e-3 / 1e-8 | 3.0k, 1.3e-5 | 5.6k, 1.2e-6 | 8.6e-6, **fails** | 22.3, 9.1e-6 | 18.9, **fails** |
+
+**What the table shows.**
+
+- **"Fails"** means the primal took another trajectory at one point. With primal step
+  control (the value-only norm and the adjoint), the log-density at box2 is −2.7e5
+  against the reference's −12.2 at 1e-6/1e-6 and 1e-5/1e-5. abstol 1e-3 breaks MET the
+  same way.
+- **KIM-195's duals hold every point at every pair.** Their norm counts the partials,
+  which keeps their steps tighter.
+- **The fastest pair that holds all five points for the adjoint** is 1e-6/1e-8. Its
+  error equals the working tolerances' error, at 0.77× the time, which is why item 8
+  takes it.
+- **The adjoint's backward steps do not fall with abstol** (about 43k on GE at pairs
+  1, 7 and 8). The backward tolerance follows the pair's reltol alone.
+- **Seconds.** The dual and value-only jobs shared nodes, and their seconds are noisy:
+  the working-tolerance pair in identical configurations took 322–876 s. Read their
+  cost from the steps. The adjoint jobs' pairs held at 26.6–35.2 s.
+
+## 7. Structure, argued (job 21916508, at e3f60d9)
+
+**What couples genes to each other and to the pools inside a minute.** From KIM-177's
+inventory (`dev/notes/2026-11-26-kim177-nonclosure/`) and `model.jl`:
+
+1. **The rates are frozen within a minute.** They are rebuilt from the mean state at each
+   minute's start. No rate constant depends on the state inside a minute.
+2. **No reaction couples two genes directly.** Genes interact only through 3–5 below.
+3. **The hook's counters.** It pays 22 of them from the ODE pools at κ = 1 s⁻¹, through
+   κ·c·p/(p + 1):
+   - 5 ATP/GTP hydrolysis counters (translation, transcription, mRNA degradation,
+     replication, translocation);
+   - 12 NTP counters (mRNA, tRNA and rRNA synthesis);
+   - 4 dNTP counters (`dATP_DNArep`, `dTTP_DNArep`, `dCTP_DNArep`, `dGTP_DNArep`);
+   - `FMET_cost`.
+
+   It also credits 4 NMP counters whole. Every gene's transcription and translation
+   writes to these shared counters, and the counters drain shared pools.
+4. **Second-order CME reactions** on the translation path:
+   - 62 tRNA charging reactions;
+   - 20 cost payments, residue counter + charged tRNA → uncharged tRNA (`LEU_cost` and
+     others).
+
+   Every gene's translation draws on the same charged tRNA pools.
+5. **The ODE metabolism** links the pools to each other: 146 species and 175 fluxes.
+6. **Replication.** The 491 fork steps take their constants from the dNTP pools at the
+   minute's start. Gene copy number steps when a fork passes. Both are frozen within a
+   minute.
+
+**Where the steps go.** A norm returns DiffEqBase's default value and records which
+species has the largest scaled residual at each error estimate. That species is the one
+setting the step. Run over the primal at θ = 0, it leaves the step count unchanged
+(16,487 either way) and covers 16,752 estimates (`results/run2/where.md`).
+
+| species | share of error estimates | kind |
+|---|---|---|
+| `M_datp_c` | 59.2% | ODE pool |
+| `dATP_DNArep` | 4.9% | the hook's dNTP counter |
+| `M_nadh_c` | 4.3% | ODE pool |
+| `M_dadp_c` | 4.1% | ODE pool |
+| `M_g3p_c` | 3.5% | ODE pool |
+| `M_glyc_c` | 3.2% | ODE pool |
+| `LEU_cost` | 2.9% | residue counter |
+| `dTTP_DNArep` | 2.3% | the hook's dNTP counter |
+| all ODE species | 83.5% | |
+
+- **Replication and dNTP species** (`M_datp_c`, `M_dadp_c`, the dNTP counters,
+  `M_thymd_c`, `M_dgdp_c`) set about 71%.
+- **The residue counters** set about 8%.
+- **Gene-expression species proper** (mRNAs and proteins) appear below 1% each.
+
+**The argument.**
+
+- **The pool sets the step size.** The steps go to holding the dATP pool, which sits
+  at fractions of a count (KIM-195: below 10 counts at 20 minute-ends, minimum 0.027),
+  to abstol 1e-10. KIM-195 found the same pool near zero in SpeedyCell's cells, so this
+  is the model's behaviour, not the closure's.
+- **That loop crosses the boundary any split would draw.** The pool (ODE) and its
+  counter (CME) are coupled through the hook at κ = 1 s⁻¹, much faster than a minute.
+  - Splitting genes from each other leaves it untouched.
+  - Splitting gene expression from metabolism cuts through it.
+- **Building a split is not justified.** The best a split could save is the share set
+  by gene-expression species, which is small. So the split was not built.
+- **What the evidence points to instead** is the absolute tolerance itself, which §6
+  tests as pairs 7 and 8.
+  - At abstol 1e-6 (reltol 1e-8) the duals take 7.5k steps a pass instead of 14.3k on
+    GE, at a gradient error of 2.2e-6.
+  - The adjoint runs at 0.77× the time.
+
+## 8. Best combination (jobs 21932850–52, at ad18e37)
+
+**The combination:** the segment adjoint with the coloured flux Jacobian, at abstol 1e-6
+and reltol 1e-8 (the backward solve at reltol 1e-8). It needs no new correctness check:
+
+- The adjoint's check (§4) does not depend on the working tolerances.
+- Its error at these tolerances is §6's: 1.35e-6 (GE) and 5.4e-6 (MET) of max|g| at all
+  five points (jobs 21927167, 21927175).
+
+| block | B | KIM-195 in the same job (s), repeats | combination (s), repeats | speed-up | steps, forward / backward | vs KIM-195's gradient |
+|---|---|---|---|---|---|---|
+| GE | 10 | 236.3 (239.9, 236.3, 231.4) | 25.3 (26.8, 25.3, 24.7) | 9.35× | 7,962 / 40,603 | 6.4e-7 |
+| GE | 20 | 462.6 (457.2, 468.2, 462.6) | 25.7 (25.6, 25.7, 26.2) | 18.03× | 7,961 / 42,769 | 7.5e-7 |
+| GE | 40 | 968.4 (890.5, 976.4, 968.4) | 27.8 (28.1, 27.8, 26.4) | 34.83× | 7,953 / 43,992 | 1.0e-6 |
+| MET | 10 | 288.1 (293.8, 288.1, 270.1) | 21.8 (21.8, 22.2, 21.8) | 13.21× | 7,421 / 34,457 | 3.1e-5 |
+| MET | 20 | 562.2 (571.7, 562.2, 551.7) | 22.1 (20.6, 22.2, 22.1) | 25.49× | 7,607 / 33,207 | 4.4e-7 |
+| MET | 40 | 1114.3 (1114.3, 1151.5, 828.9) | 22.7 (22.7, 23.1, 19.6) | 49.13× | 7,468 / 33,870 | 4.6e-7 |
+| BOTH | 10 | 307.1 (313.0, 307.1, 288.2) | 22.5 (22.9, 22.5, 21.9) | 13.68× | 8,114 / 34,927 | 3.5e-6 |
+| BOTH | 20 | 527.4 (527.7, 527.4, 513.9) | 20.9 (20.9, 20.6, 25.9) | 25.25× | 7,476 / 34,932 | 3.5e-5 |
+| BOTH | 40 | 1026.2 (1026.2, 1068.5, 859.3) | 22.0 (22.8, 22.0, 20.5) | 46.70× | 7,610 / 33,254 | 3.7e-7 |
+
+**Caveats on the speed-ups.**
+
+- **Node contention.** The three jobs shared dave22, and KIM-195's gradient there was
+  1.5–1.6× slower than on the baseline's clean node (GE B = 20: 462.6 s against
+  305.4 s).
+- **Against the clean baseline** (job 21911127), the B = 20 speed-ups are 11.9× (GE) and
+  16.3× (MET).
+- **Why the in-job ratio may be generous.** Contention may weigh less on the adjoint
+  than on the duals, so the in-job ratios may overstate the speed-up. The clean-node
+  ratios are the conservative ones.
+
+**Where the time goes now.** On GE the backward solve takes 40–44k of the 48–52k steps.
+Its tolerance follows reltol alone. Loosening it is the next lever, and is not tried
+here.
+
+## Checks
+
+| check | tolerance | result | job |
+|---|---|---|---|
+| this loop against KIM-195's code, B = 20, GE and MET | bit for bit, same steps | equal | 21911127 |
+| baseline against job 21842557 | same steps | equal; gradient 4.0e-9 / 5.8e-14 of max\|g\| | 21911127 |
+| coloured Jacobian against ForwardDiff's dense one, per row | 1e-8 | 4.0e-15; under duals 0 | 21914276 |
+| coloured Jacobian: KIM-195's FD check (1e-14/1e-12, 300 s) | 1e-6·max\|g\| | worst 1.02e-7, PASS | 21914276 |
+| value-only norm: steps against the primal | equal (reported) | equal on GE and MET | 21914148 |
+| value-only norm: KIM-195's FD check | 1e-6·max\|g\| | worst 1.06e-7, PASS | 21914148 |
+| adjoint: rebuild pull-back against dense ForwardDiff | 1e-10 | 3.3e-15 | 21916481 |
+| adjoint against duals (1e-14/1e-12, 300 s, B = 20) | 1e-6·max\|g\| | worst 1.9e-10, PASS | 21916481 |
+| recording norm leaves the steps unchanged | equal | 16,487 = 16,487 | 21916508 |
+
+## Jobs
+
+| stage | jobs | commit | outdir |
+|---|---|---|---|
+| tight reference, GE and MET | 21905338–9 | d606481 | run1 |
+| baseline (first run stopped on the whole-order ranking check) | 21910094; 21911127 | d606481; 44959e1 | run1 |
+| ranking diagnostic | 21910753 | (script in `results/diag/`) | diag |
+| coloured Jacobian, check and timing | 21914276–79 | 6671e14 | run2 |
+| value-only norm, check and timing | 21914148–51 | 2d359f6 | run1 |
+| adjoint plumbing and profiles (not results) | 21913252; 21913744, 21913805 | (scripts in `results/diag/`) | diag |
+| adjoint, check and timing | 21916481–84 | 6671e14 | run2 |
+| passes on processes | 21916783–85 | a414875 | run2 |
+| where the steps go | 21916508 | e3f60d9 | run2 |
+| tolerances, duals and value-only norm, pairs 1–6 | 21914161–84 | 2d359f6 | run1 |
+| tolerances, pairs 7–8 | 21916796–803 | da5b9b0 | run1 |
+| tolerances, adjoint | 21927161–76 | 7407081 | run2 |
+| best combination | 21932850–52 | ad18e37 | run2 |
+
+**Cancelled as stale, with Tom's permission.** Their ids are in `run1/jobs.tsv` and
+`smoke5/jobs.tsv`:
+
+- 21914143–46: colour at 2d359f6, before the type fix;
+- 21913740–43: the adjoint smoke at 2a14c91, before the hoist.
+
+**Smokes** (plumbing, not results): `smoke1`–`smoke8`.
+
+**CPU.** 739 CPU-h in all, smokes and cancelled jobs included (Slurm's elapsed × cores):
+
+| stage | CPU-h |
+|---|---|
+| process stage | 617 (41 cores a job) |
+| tolerances | 38 |
+| timing | 31 |
+| reference | 30 |
+| checks | 15 |
+| baselines | 4 |
+
+Every launch was under the 1,000 CPU-h flag line.
+
+## What this does not settle
+
+- **The 9,000 gradients a chain is KIM-195's figure, argued.** KIM-229 tests the sampler
+  levers on it.
+- **The tight reference exists only at B = 20.** The combination's error at B = 10 and
+  40 is not measured against it. At those B it is reported against KIM-195's gradient
+  only: up to 3.1e-5 of max|g|.
+- **Whether a gradient error of about 5e-6 of max|g| matters for NUTS is not measured.**
+  It is about 50× KIM-195's MET error at the working tolerances.
+- **The transcript factor's gradient (KIM-228) is not in these figures.**
+- **The width-4 and width-5 compile times are unexplained.** It takes about an hour to
+  compile Rodas5P under DualSparseKLU with those widths. A chain at width 10 or 1 does
+  not meet it.
