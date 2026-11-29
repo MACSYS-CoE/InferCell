@@ -34,8 +34,9 @@ hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes
     21914167; the combination: jobs 21927167 and 21927175). At θ* the adjoint's
     run-to-run spread on MET (1.1e-6, §4) exceeds its error there (7.0e-7), so that
     point's ratio is a single draw.
-  - Component by component, the GE errors differ more: the combination's worst relative
-    error is 6.9e-5 to 3.7e-4, against 2.3e-5 for the duals, on small components
+  - Component by component, the GE errors differ more. The combination's worst relative
+    error per point is 6.9e-5 to 3.7e-4, on small components; the duals' is 2.2e-6 to
+    2.3e-5. Point by point that is 3× at θ* and 50–90× at the boxes
     (`results/diag/percomp.jl`).
   - The gap is the adjoint's tolerance error, not a floor. At 1e-12/1e-10 its worst MET
     error falls to 4.0e-8 (job 21939354). Point by point it is then 0.6–480× the duals'
@@ -55,7 +56,7 @@ hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes
 | coloured flux Jacobian (2) | duals | GE 117.6 / 224.9 / 459.9 | 209.2 / 427.3 / 887.6 | 1.78–1.96× (all blocks) | as the baseline (bit for bit) | 21914276–79 |
 | value-only error norm (3) | duals | GE 234.4 / 636.4 / 909.1 | 201.6 / 522.1 / 962.8 | 0.82–1.17× (all blocks) | 4.6e-7 / 2.7e-7 | 21914148–51 |
 | segment adjoint (4) | adjoint | GE 32.1 / 33.6 / 35.0 | 265.4 / 564.2 / 1004.9 | 7.5–31.6× (all blocks) | 1.3e-6 / 7.1e-6 | 21916481–84 |
-| passes on processes (5) | duals, width 1, B processes | GE 44.5 / 51.1 / 60.8 wall | serial 180.8 / 358.8 / 703.6 (job 21842557) | ~4× on wall against 4 threads, on B cores (2.4–2.7× the serial CPU-s on GE) | as the baseline | 21916783–85 |
+| passes on processes (5) | duals, width 1, B processes | GE 44.5 / 51.1 / 60.8 wall | serial 180.8 / 358.8 / 703.6 (job 21842557) | ~4× on wall against 4 threads, on B cores (2.2–2.7× the serial CPU-s on GE) | as the baseline | 21916783–85 |
 | tolerances (6) | all three | see §6 | — | — | see §6 | 21914161–84, 21916796–803, 21927161–76, 21939353–56 |
 | structure (7) | — | argued: no split | — | — | — | 21916508 |
 | **best combination (8)** | adjoint + colour, abstol 1e-6 | GE 25.3 / 25.7 / 27.8; MET 21.8 / 22.1 / 22.7; BOTH 22.5 / 20.9 / 22.0 | GE 236.3 / 462.6 / 968.4; MET 288.1 / 562.2 / 1114.3; BOTH 307.1 / 527.4 / 1026.2 | 9.4–49.1× | 1.35e-6 / 5.4e-6 | 21932850–52 |
@@ -78,9 +79,12 @@ job are comparable. The per-block tables are in the sections below.
   `adjoint_a6`), `tol` or `procs`; `SMOKE=1` gives a 300 s plumbing pass. Every stage
   was smoked first. The smoke outputs are not results and are not quoted here.
 - **Launcher settings.** `tol` and `procs` read the levers from `LEVERS` (default
-  `none`). The tolerance runs used `LEVERS="none vnorm"` (pairs 1–8, into run1),
-  `LEVERS=adjoint` (pairs 1–8, run2), and `LEVERS="none adjoint" TOL_KS=9 TOL_MEM=32G`
-  (pair 9, run3; the tight pair needs more than 16 GB).
+  `none`). The tolerance runs were four launches:
+  - pairs 1–6, `LEVERS="none vnorm"` at 2d359f6, whose loop was fixed at 1..6 (run1);
+  - pairs 7–8, `LEVERS="none vnorm" TOL_KS="7 8"` at da5b9b0 (run1);
+  - the adjoint, `LEVERS=adjoint`, pairs 1–8 by default (run2);
+  - pair 9, `LEVERS="adjoint none" TOL_KS=9 TOL_MEM=32G` (run3). The 32 GB was a margin
+    for the tight pair's stored dense output; peak use was 3.7–8.2 GB (sacct).
 - **Inputs outside the repo, hard-coded in `levers.jl`.** `K195_RUN`
   (`/fred/oz022/tkimpson/infercell-kim195-2026-11-27/run2`: KIM-195's ranking and its
   timing jobs 21842557 and 21842559) and `REF_RUN` (this issue's run1, which holds the
@@ -229,17 +233,21 @@ and 35 s at the working tolerances in the same jobs.
   at θ* twice, with identical inputs: once as its θ* point and once as its paired timing.
   The forward solves took 16,487 steps both times; the backward solves took 42,925 and
   42,772.
-- **Across jobs.** The working pair at θ* in the nine GE tolerance jobs took
-  42,641–42,876 backward steps, and the forward steps never changed. The same
-  configuration's gradient differs between jobs by 1.8e-7 to 1.1e-6 of max|g|, about a
-  fifth of the errors quoted against the tight reference. Between the same jobs KIM-195's
-  duals differ by at most 1.1e-8 (GE) and 3e-14 (MET), and within one job they repeat bit
-  for bit (§1).
+- **Across jobs.** The working pair at θ* in the nine GE tolerance jobs, all on the
+  same stored data, took 42,641–42,876 backward steps, and the forward step counts never
+  changed. The same configuration's gradient differs between a timing job and a
+  tolerance job by 1.8e-7 to 1.1e-6 of max|g|, 3–37% of the errors quoted against the
+  tight reference. Those jobs rebuild the data and the model in their own process, so
+  this spread mixes call-history dependence with ulp-level input differences; only the
+  within-job step counts isolate the first. Between such jobs KIM-195's duals differ by
+  at most 1.1e-8 (GE) and 5.9e-14 (MET), and within one job they repeat bit for bit
+  (§1).
 - **What it changes.** The adjoint's two-digit errors are single draws, and differences
   between them below about 1e-6 of max|g| are within this spread. No speed-up and no
   pass or fail changes. NUTS expects a deterministic gradient, so KIM-229 should know it.
-  The variation enters in the backward FBDF solve; a diagnostic would compare two calls
-  in one fresh process, segment by segment.
+  The forward step counts never vary, so the variation shows first in the backward
+  FBDF solve; a diagnostic would compare two calls in one fresh process, segment by
+  segment.
 
 ## 5. Passes on separate processes (`procs.jl`; jobs 21916783–85, at a414875)
 
@@ -310,11 +318,14 @@ min.
 **What the table shows.**
 
 - **"Fails"** means the primal took another trajectory, seen as a log-density far from
-  the reference's. With primal step control (the value-only norm and the adjoint):
-  - at 1e-6/1e-6, on GE at box2 (−2.7e5 against the reference's −12.2);
-  - at 1e-5/1e-5, at θ = 0 on both blocks (−2.0e6 against about 0), and on GE also at
-    box1 (−1.1e4 against −23.3);
-  - at abstol 1e-3, on MET at θ* (off by 1.4e5 of 1.07e8) and at box1.
+  the reference's: off by order one of its value, or on MET by more than about 1e-6 of
+  it, where every point that holds stays below 2e-7. That line was read off the
+  results, not set in advance. With primal step control (the value-only norm and the
+  adjoint), the failing points are:
+  - at 1e-6/1e-6, GE box2 (−2.7e5 against the reference's −12.2);
+  - at 1e-5/1e-5, θ = 0 on both blocks (−2.0e6 against about 0), GE box1 (−1.1e4
+    against −23.3), and MET box1 (off by 5.3e4 of 5.4e9), with MET box2 at the line;
+  - at abstol 1e-3, MET θ* (off by 1.4e5 of 1.07e8), box1 and box3.
 - **KIM-195's duals hold every point at every pair.** Their norm counts the partials,
   which keeps their steps tighter.
 - **Choosing a pair for item 8.** No rule was set in advance, and the one used was
@@ -526,7 +537,7 @@ here.
 
 | stage | CPU-h |
 |---|---|
-| process stage | 617 (41 cores a job; the three production jobs 544, the rest smokes 6 and 8) |
+| process stage | 617: the three production jobs at 41 cores, 544; smoke6 (3 jobs at 11 cores, timed out), 66; smoke8, 6 |
 | tolerances | 47 |
 | timing | 33 |
 | reference | 30 |
@@ -544,9 +555,9 @@ Every launch was under the 1,000 CPU-h flag line.
   3.5–3.9e-5 of max|g| at B = 20, the largest disagreement here, and nothing decides
   between them.
 - **abstol 1e-6 rests on five points.** At looser pairs the primal jumped to another
-  trajectory at one of them, on the path the adjoint uses. A chain goes beyond a 0.1
+  trajectory at one or more of them, on the path the adjoint uses. A chain goes beyond a 0.1
   box. The fallback that does not depend on abstol 1e-6 is §4's adjoint at the working
-  tolerances: 28–36 s a gradient, at the same B-independence.
+  tolerances: 28–36 s a gradient, also roughly flat in B.
 - **The tight reference exists only at B = 20.** The combination's error at B = 10 and
   40 is not measured against it. At those B it is reported against KIM-195's gradient
   only: up to 3.1e-5 of max|g|.

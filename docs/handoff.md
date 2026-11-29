@@ -28,12 +28,13 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
   - The value-only error norm: no gain.
   - Passes on separate processes: about 4× faster than KIM-195's threads, at B cores.
 - **The tolerances.** On the adjoint's path (primal step control), 1e-6/1e-6 sends the
-  primal onto another trajectory at one GE point, 1e-5/1e-5 at θ = 0 and a second GE
-  point, and abstol 1e-3 does so on MET. Pairs 2–4 (to 1e-7/1e-6) and abstol 1e-6 with
+  primal onto another trajectory at one GE point, 1e-5/1e-5 at θ = 0 and further points
+  on both blocks, and abstol 1e-3 does so at three MET points. Pairs 2–4 (to 1e-7/1e-6) and abstol 1e-6 with
   reltol 1e-8 hold all five points. The dATP pool sets 59% of the primal's error
   estimates, so no structural split was built.
-- **Not reproducible.** The adjoint's backward step count, and its gradient (by up to
-  about 1e-6 of max|g|), vary between identical calls; the forward solve does not. Cause
+- **Not reproducible.** The adjoint's backward step count varies between identical calls
+  in one job, and its gradient between jobs by up to about 1e-6 of max|g|; the forward
+  step counts do not vary. Cause
   not found (result.md §4). KIM-229 should know before running NUTS on it.
 - **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
   KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
