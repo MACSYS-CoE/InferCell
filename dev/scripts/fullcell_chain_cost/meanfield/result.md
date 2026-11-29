@@ -444,22 +444,29 @@ max|g − g_ref|, means anything:
 
 (Jobs 21914161, 21914167, 21927161, 21927169, 21927167, 21927175.)
 
-- **Most of the MET figure is the reference's offset, not an adjoint error.** The tight
-  reference's gradient at θ = 0 (4.1e-2) is the data's own tolerance error. A primal that
-  takes the data's steps reproduces the data and gives a gradient near zero: the adjoint
-  at working gives 5.7e-4, and the value-only duals give 1.0e-4. So their "error" is
-  about 4.1e-2 by construction. The combination's primal, at abstol 1e-6, does not
-  reproduce the data; its own gradient there is 4.6e-2.
-- **What it costs is argued, on GE only.** On GE the log-density is close to quadratic
-  about θ = 0: θ·g / 2ℓ is 0.94–0.99 at the four other points, where 1 is exactly
-  quadratic. From ℓ(θ*) = −5.95 with every |θ_b| = 0.05, the curvature averages about
-  240 per component. An error of 6.1e-5 then moves the mode by about 3e-7, against a
-  likelihood width (1/√curvature) of about 0.065.
-- **On MET that argument does not hold.** θ·g / 2ℓ is 1.65–3.75, so the log-density is
-  far from quadratic at |θ| ≈ 0.05, and no curvature at θ = 0 can be read from it. The
-  shift along a curvature eigendirection is below a tenth of the width only if its
-  eigenvalue exceeds 100 ε², with ε the gradient error along it (at most 8.75e-2 per
-  component). That is not checked.
+- **At the working tolerances the figure is the reference's offset.** The tight
+  reference's gradient at θ = 0 (4.1e-2 on MET, 2.9e-5 on GE) comes from the data's own
+  tolerance error. A primal that takes the data's steps reproduces the data and gives a
+  gradient near zero there: the adjoint at working gives 5.6e-4 (MET) and 2.0e-7 (GE),
+  the value-only duals 1.0e-4 (MET). Their "error" is about the reference's gradient,
+  by construction.
+- **The combination departs from the data itself.** At abstol 1e-6 its primal does not
+  take the data's steps. Its own gradient at θ = 0 is 4.6e-2 (MET) and 3.2e-5 (GE),
+  pointing opposite to the reference's, so about half its error is the reference's
+  offset and half its own departure. The value-only duals at the same pair share it
+  (own gradient 4.3e-2 on MET), so it is a primal tolerance error at abstol 1e-6, not an
+  adjoint error.
+- **What it costs is argued, and only on GE.** There the log-density is close to
+  quadratic about θ = 0: θ·g / 2ℓ is 0.94–0.99 at the four other points, where 1 is
+  exactly quadratic. Its curvature along those four directions is 238–834. An error of
+  6.1e-5 then moves the mode by at most about 3e-7, against a likelihood width
+  (1/√curvature) of at least about 0.035. Unsampled directions could be flatter; the
+  shift stays below a tenth of the width along any direction whose curvature exceeds
+  100‖ε‖₂² ≈ 6e-7 (‖ε‖₂ = 8.0e-5).
+- **On MET it is not argued.** θ·g / 2ℓ is 1.65–3.75, so the log-density is far from
+  quadratic at |θ| ≈ 0.05, and no curvature at θ = 0 can be read from it. The same
+  condition there needs every curvature eigenvalue above 100‖ε‖₂² ≈ 1 (‖ε‖₂ = 9.8e-2).
+  That is not checked.
 
 | block | B | KIM-195 in the same job (s), repeats | combination (s), repeats | speed-up | steps, forward / backward | vs KIM-195's gradient |
 |---|---|---|---|---|---|---|
