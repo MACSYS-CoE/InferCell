@@ -248,7 +248,7 @@ This is a reading for Tom, who decides what stop condition 3 implies.
   writes its `.md` into the directory it is given, and the archive's copies are covered by
   `SHA256SUMS`.
 
-      cp -r <archive>/run /tmp/kim225 && cd <repo>
-      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl read /tmp/kim225      # the fits table, from the .jls
-      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl kim92cmp /tmp/kim225  # item 1
-      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl rates /tmp/kim225     # item 2, about 12 CPU-min
+      cp -r <archive>/run <scratch> && cd <repo>
+      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl read <scratch>      # the fits table, from the .jls
+      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl kim92cmp <scratch>  # item 1
+      julia --project dev/scripts/corea_replicates_transcript_only/tx_only.jl rates <scratch>     # item 2, about 12 CPU-min
