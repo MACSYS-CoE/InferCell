@@ -31,13 +31,16 @@ hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes
     at the working tolerances gives 1.4e-6 and 1.0e-7.
   - Point by point, on GE the combination's error is 0.6–3.1× the duals'. On MET it is
     6× at box1 and 600–1,000× at the other three points (the duals: jobs 21914161 and
-    21914167; the combination: jobs 21927167 and 21927175).
+    21914167; the combination: jobs 21927167 and 21927175). At θ* the adjoint's
+    run-to-run spread on MET (1.1e-6, §4) exceeds its error there (7.0e-7), so that
+    point's ratio is a single draw.
   - Component by component, the GE errors differ more: the combination's worst relative
     error is 6.9e-5 to 3.7e-4, against 2.3e-5 for the duals, on small components
     (`results/diag/percomp.jl`).
-  - The gap is the adjoint's tolerance error, not a floor. At 1e-12/1e-10 its MET error
-    falls to 4.0e-8 (job 21939354), still 13× the duals' 3.0e-9 at that pair. That pair
-    costs 2.4–2.7× the working tolerances' time in the same jobs (92–96 s a gradient).
+  - The gap is the adjoint's tolerance error, not a floor. At 1e-12/1e-10 its worst MET
+    error falls to 4.0e-8 (job 21939354). Point by point it is then 0.6–480× the duals'
+    at that pair: better at box1, 480× worse at box3. That pair costs 2.3–2.7× the
+    working tolerances' time in the same jobs (92–96 s a gradient, on shared nodes).
   - Whether 5e-6 matters to NUTS is not measured.
 - **One core per chain.** Passes on separate processes are about 4× faster in
   wall-clock than KIM-195's threads, but take 20–40 cores and are still slower than the
@@ -209,8 +212,8 @@ The rebuild pull-back agrees with a dense ForwardDiff Jacobian to 3.3e-15. **PAS
 
 At the working tolerances the adjoint differs from KIM-195's dual gradient by up to
 3.9e-5 of max|g|. A continuous adjoint is not the derivative of the discrete solve.
-Against the tight reference it is about as accurate as the duals on GE, and about 70×
-less accurate on MET (7.1e-6 against 1.0e-7; §6).
+Against the tight reference, point by point, its error is 0.5–4.8× the duals' on GE and
+15–2,000× on MET (worst points 1.3e-6 against 1.4e-6, and 7.1e-6 against 1.0e-7; §6).
 
 **The MET error is tolerance error, not a floor** (jobs 21939353–4, at 81e5b21). The
 check above covers 300 s; the tight reference covers the whole window. At 1e-12/1e-10,
@@ -543,10 +546,12 @@ Every launch was under the 1,000 CPU-h flag line.
   only: up to 3.1e-5 of max|g|.
 - **Whether a gradient error of about 5e-6 of max|g| matters for NUTS is not measured.**
   On MET it is 6–1,000× KIM-195's error at the working tolerances, point by point.
-  It is tolerance error (§4), so tightening shrinks it: at 1e-12/1e-10 the error is
-  4.0e-8, still 13× the duals' at that pair. That pair costs 92–96 s a gradient, about
-  9.6–10 days a chain at 9,000 gradients, above the 7-day target. Pairs between it and
-  working were not run.
+  It is tolerance error (§4), so tightening shrinks it: at 1e-12/1e-10 the worst error
+  is 4.0e-8, and point by point 0.6–480× the duals' at that pair. That pair took 92–96 s
+  a gradient on shared nodes, where the working pair also ran slow (35–39 s against
+  26.6–35.2 s elsewhere). Scaled by the working pair, it is 62–96 s, or about 6.5–10
+  days a chain at 9,000 gradients, so whether it fits the 7-day target is not settled.
+  Pairs between it and working were not run.
 - **The adjoint's gradient varies from call to call** by up to about 1e-6 of max|g|, and
   the cause is not found (§4).
 - **The transcript factor's gradient (KIM-228) is not in these figures.**
