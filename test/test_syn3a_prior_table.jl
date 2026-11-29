@@ -112,6 +112,11 @@ end
                   for r in rows if r["Informedness"] != "asserted")
         @test all(parse(Float64, r["SBtabMode"]) == parse(Float64, r["Default"])
                   for r in rows if r["Informedness"] != "asserted")
+        # The script copies the loader's cut; an informed row's class must follow
+        # InferCell's own PRIOR_DEFAULT_GSTD, so the two cannot drift apart.
+        gstd(r) = parse(Float64, r["SBtabUnconstrainedGeometricStd"])
+        @test all((gstd(r) >= InferCell.PRIOR_DEFAULT_GSTD) == (r["Informedness"] == "prior_default")
+                  for r in rows if r["Informedness"] != "asserted")
     end
 end
 
