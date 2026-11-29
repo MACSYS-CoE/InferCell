@@ -155,8 +155,11 @@ triple, string for string, in both Mode and width.
 
 **The published model departs from the balanced Mode on 21 of those 52**: 15 Km and 6
 kcat. The reduced model takes the Mode, so all 21 carry its value in `CorrectedValue`.
-Earlier notes say 8. Those 8 are the Kms where the `Quantity` layer differs from the Mode,
-and `PPP_patch.py` (lines 84–115) hand-sets 13 more glycolytic constants on top. The
+Earlier notes say 8: the Kms where the `Quantity` layer differs from the Mode. But
+`PPP_patch.py` (lines 84–115) runs after the file is read and hand-sets 16 glycolytic
+constants, 10 Km and 6 kcat. Three of its Kms are among the 8 (FBA.KmSub1, FBA.KmProd2
+and PGM.KmProd1), so their `Quantity` value never runs. Of the 21 published values, 5
+come from the `Quantity` layer and 16 from `PPP_patch.py` (`ValueSource`). The
 reduced model's README flags 10 kcats whose width belongs to the unconstrained mean, and
 `Note` carries the same flag on those 10.
 

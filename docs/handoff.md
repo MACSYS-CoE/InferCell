@@ -98,7 +98,10 @@ decision of 2026-11-26. Where they speak of paper 1, the preprint or paper 2, re
     SBtab entry.
 - **Findings worth carrying:**
   - The published model departs from the reduced model's glycolysis on 21 constants, not
-    8: `PPP_patch.py` hand-sets 13 more.
+    8. Only 5 come from the `Quantity` layer. `PPP_patch.py` sets the other 16 after the
+    file is read, overwriting 3 of the 8 (FBA.KmSub1, FBA.KmProd2, PGM.KmProd1). So the
+    documents that say the reduced model departs from "what runs" on 8 Kms are stale for
+    those 3. The "227×" for FBA's g3p Km is about 11× against the 0.05 that runs.
   - `defMetRxns.py`'s `editRxnsDict` sets 11 nucleotide kcats from a scaling of `pykRate`
     and `pgkRate`.
   - The base-count swap is not one of the 838 constants.

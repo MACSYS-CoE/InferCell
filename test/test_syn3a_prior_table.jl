@@ -61,10 +61,14 @@ end
                 push!(departs, r["ID"])
             end
         end
-        # 8 Kms differ in the Quantity layer (coreA README) and PPP_patch.py hand-sets
-        # 13 more constants, so the published model departs from the balanced Mode on 21.
+        # The published model departs from the balanced Mode on 21: 5 Kms from the
+        # Quantity layer, and 16 constants (10 Km, 6 kcat) that PPP_patch.py sets after
+        # the file is read, overwriting 3 of the 8 Quantity-layer Kms in coreA's README.
         @test length(departs) == 21
         @test count(id -> occursin(".Km", id), departs) == 15
+        by_source = [r["ValueSource"] for r in rows if r["ID"] in departs]
+        @test count(s -> occursin("PPP_patch.py", s), by_source) == 16
+        @test count(s -> occursin(" Quantity kmc_", s), by_source) == 5
         # coreA README: the 10 kcats whose only width belongs to the unconstrained mean.
         flagged = Set(r["ID"] for r in rows
                       if occursin("unconstrained mean", r["Note"]) &&
