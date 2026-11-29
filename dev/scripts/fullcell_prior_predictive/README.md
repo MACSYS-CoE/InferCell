@@ -29,7 +29,7 @@ The design is the prereg's §2, amended by three Decision log entries of 2026-11
 - Constant i is multiplied by m_i = exp(u_i), with u_i = s_w·z_i and z_i ~ N(0, 1) independent.
 - **Production:** s_w = ln 1.3 × {½, 1, 2}, for the widths `half`, `default` and `double` (gSD 1.140, 1.3 and 1.690).
   - gSD 1.3 is the output of the width rule. The rule was frozen before the pilot ran, but it was itself made after the smoke had been read, so it is post-hoc (Decision log 2026-11-29: "gSD 2 kills most cells…", and "the default width is gSD 1.3…").
-  - On the production run's numbers, gSD 1.3 fails both of the rule's tests. The width stands as frozen (`result.md` §3).
+  - Read post-hoc on the production run, measured as the pilot was at 5 cells per draw, gSD 1.3 fails the rule's draws test clearly and its cell test narrowly. gSD 1.140 passes both. The width stands as frozen (`result.md` §3, `width_check.py`).
   - `draws/meta.txt` records `s` = ln 2, the table's base. The `s_w` lines below it are the widths used.
   - It replaces prereg §2's gSD 2. At gSD 2 only 4 of the smoke's 50 cells were healthy.
 - **Smoke:** gSD √2, 2 and 4, as §2 first had it.
@@ -46,6 +46,7 @@ The design is the prereg's §2, amended by three Decision log entries of 2026-11
   - 10⁶ to 1,036,095;
   - 2,000,000 + 16·draw + j (`prereg/demo.md`).
 - The smoke set has streams of its own (58,910 + w and 58,920 + w) and seeds 58,900,000 + 10,000·w + 100·d + j. No smoke cell enters a result.
+- The pilot set has streams 58,810 + w and 58,820 + w (w = 1 … 7, in the order of its widths), and seeds 58,800,000 + 10,000·w + 100·d + j, which span 58,810,001 to 58,871,905. No pilot cell enters a result.
 
 **One cell** (`cellrun.jl`).
 - The call is `run_cell(m, procid; seed, minutes=181, params, ode_failure=:record, stop)`.
@@ -93,7 +94,12 @@ This rule is fixed before the first production job.
 
 **3. The smoke.** 10 draws × 5 cells at each width, from the smoke set. It measures the wall time, the events, MaxRSS, errors and failures by width. At gSD 2 it found most cells dead, which led to the pilot.
 
-**4. The pilot.** 20 draws × 5 cells at gSD 1.05, 1.1, 1.2, 1.3 and 1.5, plus gSD 2 on the ODE constants only and on the CME constants only, from the pilot set. It applies the width rule and measures the production cost (`results/pilot/summary.md`).
+## The pilot, after the smoke
+
+`run.sh <outdir> pilot` runs it. Unlike the checks above, its prior-draw outcomes were read, at the level of the cell and the draw, to choose the width.
+- It covers 20 draws × 5 cells at gSD 1.05, 1.1, 1.2, 1.3 and 1.5, plus gSD 2 on the ODE constants only and on the CME constants only.
+- It applies the width rule, which was frozen before it ran.
+- It measures the production cost (`results/pilot/summary.md`).
 
 ## Running
 
@@ -106,6 +112,7 @@ TASK_MEM=2G TASK_TIME=06:00:00 THROTTLE=600 \
   dev/scripts/fullcell_prior_predictive/run.sh /fred/oz022/tkimpson/infercell-kim58-<date> production default half double   # at 16b3696
 dev/scripts/fullcell_prior_predictive/progress.sh <outdir>
 python3 -I dev/scripts/fullcell_prior_predictive/aggregate.py <outdir> [--sums]
+python3 -I dev/scripts/fullcell_prior_predictive/width_check.py <production outdir>
 ```
 
 - Production waits on a draws check (two runs, the same bytes).
@@ -118,7 +125,12 @@ python3 -I dev/scripts/fullcell_prior_predictive/aggregate.py <outdir> [--sums]
 - T, and whether the draw is censored;
 - the same at the 120-minute cut;
 - whether the draw is dropped, and why;
+- the ranked draws with 3 or fewer healthy cells (Amendment 1, item 1);
 - the cost from sacct.
+
+It also checks that every task's meta names the run's commit (the first line of `COMMIT`) and the syn3a-ensemble pin. On a mismatch it exits non-zero after writing its outputs.
+
+**`width_check.py`** reads the production run as the pilot was read, at 5 cells per draw. It reports the width rule's two tests and a resampled pass rate at the half and default widths, the collapse-then-double counts, and KIM-180's baseline. Its output for the run of record is `results/production/width_check.txt`.
 
 It computes nothing per constant. Ranking the constants is KIM-186's, after its synthetic check (§5).
 

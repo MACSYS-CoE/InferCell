@@ -8,14 +8,19 @@
 
 **How the design changed.** Three Decision log entries of 2026-11-29 amend `prereg/kim-180` §2:
 - each cell stops at its own t_SA2, and each draw takes random procids;
-- gSD 2 left only 4 of 50 smoke cells healthy, so the default width is chosen by a rule frozen before a pilot ladder;
+- gSD 2 left only 4 of 50 smoke cells healthy, so the default width is chosen by a rule frozen before a pilot ladder ran. The rule itself was made after the smoke had been read, so it is post-hoc;
 - the pilot gave gSD 1.3, with half and double at gSD 1.140 and 1.690.
 
 §1's collapse flag is unchanged.
 
 **The run.** Jobs 21917812–18, at 16b3696, cost 2,904 CPU-h.
 - **Default width.** 836 of 1,000 draws are ranked. T's 5–95% range is 91–150 min, with a median of 112, and 48.6% of cells are healthy.
-- **The rule on production numbers.** Measured like the pilot, at 5 cells per draw, gSD 1.3 fails both of the rule's tests: 694 of 1,000 draws keep a healthy cell, and 48.6% of cells are healthy. The pilot was small (65 ± 17 cells) and its ladder not monotone. The width was not re-decided, but the width the rule was aiming for lies below gSD 1.3 (`result.md` §3). Tom should know this before KIM-186 reads §4.
+- **The rule on production numbers, read post-hoc.** Measured as the pilot was, at 5 cells per draw (`width_check.py`):
+  - at gSD 1.3, the draws test fails clearly: 694 of 1,000 draws keep a healthy cell, against 80%;
+  - at gSD 1.3, the cell test fails narrowly: 48.6 ± 1.2% against 50%;
+  - gSD 1.140 passes both, so the crossing lies between 1.140 and 1.3.
+
+  The pilot was small: 65 ± 17 of 100 cells (2 SE), and its ladder was not monotone. The width was not re-decided (`result.md` §3). Tom should know this before KIM-186 reads §4.
 - **v_d.** 56 ranked draws at the default width have 3 or fewer healthy cells, so their v_d is inflated.
 - **Censoring and fallback.** 0.5% of ranked draws are censored, so there is no rank fallback.
 - **The other widths.** Ranked draws: 989 at half, 417 at double.

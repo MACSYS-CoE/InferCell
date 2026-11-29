@@ -11,7 +11,7 @@ Linear: [KIM-58](https://linear.app/kimpson/issue/KIM-58/stage-1-run-10-prior-dr
   |---|---|---|---|---|
   | healthy cells | 84% | 72.5% | 48.6% | 18.4% |
 
-- **The width is above where its own rule would land on these numbers.** The width was chosen by a rule frozen on a small pilot. Read on this run's numbers, gSD 1.3 fails both of that rule's tests (§3). The width stands as frozen.
+- **Read post-hoc on this run, gSD 1.3 would not pass its own width rule.** The rule was frozen before a small pilot ran, and the pilot chose gSD 1.3. Measured as the pilot was, at 5 cells per draw, gSD 1.3 fails the rule's draws test clearly (69% of draws against 80%) and its cell test narrowly (48.6 ± 1.2% against 50%). gSD 1.140 passes both (§3). The width stands as frozen.
 - This note reads draw-level quantities only. No constant has been related to any outcome. Ranking the constants is KIM-186's job, after its synthetic check (`prereg/kim-180` §5).
 
 ## 1. The run of record
@@ -33,7 +33,8 @@ Linear: [KIM-58](https://linear.app/kimpson/issue/KIM-58/stage-1-run-10-prior-dr
 | double width, gSD 1.690, 1,000 tasks | 21917818 | 1,000 COMPLETED | 687.3 |
 
 - Peak MaxRSS was 0.85 GB per task.
-- The pilot projected about 3,300 CPU-h (3,000–3,700). The actual 2,904 is below that, which fits the run having fewer healthy cells than the pilot did. Healthy cells are the expensive ones, because they run to t_SA2.
+- The pilot projected about 3,300 CPU-h (3,000–3,700). The actual 2,904 is below that, which fits the run having fewer healthy cells than the pilot did.
+  - A healthy cell costs more per simulated minute than an unhealthy one, though it stops sooner at t_SA2. A collapsed cell fires few CME events.
 
 ## 2. How the design got here
 
@@ -70,7 +71,7 @@ These come from `aggregate.py`, which applies prereg §1 and §3 with Amendment 
 | ranked draws with 3 or fewer healthy cells (§6) | 13 | 56 | 68 |
 | censored, of ranked draws | 0 | 4 (0.5%) | 46 (11.0%) |
 | T over ranked draws: min, 5%, median, 95%, max (min) | 85, 91, 103, 123.6, 163 | **75, 91, 112, 150, 180** | 68, 90, 135, 180, 180 |
-| T at the 120-min cut, over draws ranked in that window: min, 5%, median, 95%, max | 85, 91, 103, 120, 120 | 75, 91, 113, 120, 120 | 68, 90, 120, 120, 120 |
+| T at the 120-min cut, over the 990 / 839 / 427 draws ranked in that window: min, 5%, median, 95%, max | 85, 91, 103, 120, 120 | 75, 91, 113, 120, 120 | 68, 90, 120, 120, 120 |
 | completion fraction per draw: 5%, median, 95% | 0.17, 0.80, 0.98 | **0.00, 0.50, 0.99** | 0.00, 0.00, 0.93 |
 | draws with at least half their cells completing | 840 | 502 | 163 |
 | cell wall time: median, 95% (s) | 46.6, 55.1 | 40.1, 55.9 | 22.4, 54.2 |
@@ -83,20 +84,26 @@ At the published values (KIM-180, job 21839731), 84 of 100 cells are healthy and
 - **The tie stage is weaker.** The second stage of §4.5's tie rule reads the half and double widths. At the double width only 417 draws are ranked, so that stage rests on fewer draws.
 - **One cell threw.** Draw 984, cell 40, at the double width: `InexactError: Int64(-3.2270543283533597e21)`, a count that diverged. Under Amendment 1 item 4 it counts as returned and unhealthy.
 
-**On this run's numbers, the width fails its own rule.** The width rule was frozen as two tests on the pilot's 20 draws × 5 cells. Measured the same way, at 5 cells per draw, this run gives:
+**Read post-hoc on this run, gSD 1.3 would not pass the width rule.** The rule was frozen as two tests on the pilot's 20 draws × 5 cells. `width_check.py` reads this run the same way, at 5 cells per draw (`results/production/width_check.txt`):
 
-| test | pilot at gSD 1.3 | production at gSD 1.3 |
-|---|---|---|
-| draws that keep a healthy cell (≥ 80%) | 16 of 20 | 694 of 1,000 for cells j = 1–5 (696.0 expected over all 5-cell subsets) |
-| healthy cells (≥ 50%) | 65 of 100 (SE 8.6 points, clustered by draw) | 48.6% (SE 1.2 points) |
+| test | pilot at gSD 1.3 | production at gSD 1.3 | production at gSD 1.140 |
+|---|---|---|---|
+| 1. draws that keep a healthy cell (≥ 80%) | 16 of 20 | 694 of 1,000 for cells j = 1–5 (696.0 expected over all 5-cell subsets) | 950 of 1,000 (946.1 expected) |
+| 2. healthy cells (≥ 50%) | 65 of 100 (SE 8.6 points, clustered by draw) | 48.4% of cells j = 1–5; 48.6% of all cells (SE 1.2 points) | 73.7% of cells j = 1–5; 72.5% of all cells |
+| resamples of 20 draws × 5 cells that pass both tests | — | 21% | 99.6% |
 
-So gSD 1.3 fails both tests on production numbers. The pilot was small:
+What the table shows, read after the run:
+- **At gSD 1.3,** the draws test fails clearly, about 7 SE under 80%. The cell test fails narrowly, about 1.2 SE under 50%.
+- **At gSD 1.140,** both tests pass.
+- **So the crossing lies between gSD 1.140 and 1.3.** No step between them was run.
+
+The pilot was small:
 - 16 of 20 met the 80% line exactly.
-- The cell share of 65 ± 17 (2 SE) does not exclude 48.6.
+- Its cell share of 65 ± 17 (2 SE) does not exclude 48.6.
 - The ladder was not monotone: gSD 1.2 gave 58 of 100 and gSD 1.3 gave 65. Each step had its own random streams.
-- Taking the largest passing step favours a step that passed by chance. Resampling 20 draws × 5 cells from this run passes both tests at gSD 1.3 only 21% of the time (20,000 resamples, seed 20261129).
+- Taking the largest passing step favours a step that passed by chance.
 
-The width stands as the frozen rule gave it, and it is not re-decided after this run. By the rule's own tests, the width the rule was aiming for lies below gSD 1.3.
+The width stands as the frozen rule gave it on the pilot. It is not re-decided after this run. This reading is post-hoc: it says where the rule's tests fall on this run's numbers, and nothing more.
 
 ## 4. What this gives F2B
 
@@ -109,13 +116,13 @@ F2B's caption reads: "under the declared priors doubling time spans [a, b] over 
 
 **g.**
 - 16 of 100 published-value cells are unhealthy under §1 (KIM-180), so g ≈ 0.16.
-- "Never complete a cycle" therefore means "unhealthy": 5 of those 16 collapse and then still reach t_SA2. Overall, 89 of the 100 reach t_SA2 and 84 are healthy.
-- Under the prior the same thing happens more often. At the default width, 5,740 collapse-flagged cells with no ODE failure still reach t_SA2.
+- The caption's wording, "never complete a cycle", is not exact for g. 5 of those 16 cells collapse and then still reach t_SA2. Overall, 89 of the 100 reach t_SA2 and 84 are healthy. The story check should reword it.
+- At the default width, 5,740 of 100,000 cells (5.7%) collapse and still reach t_SA2. That is 11% of the 51,406 unhealthy cells. At the published values it is 5 of 100 cells, which is 31% of the 16 unhealthy.
 
 **[c, d].**
 - At the default width the per-draw completion fraction spans 0.00–0.99 (5–95%).
 - The 5% end comes from the 164 draws with no healthy cell.
-- The median of 0.50 is close to the width rule's own target (half the cells healthy), so it reflects how the width was chosen rather than a finding.
+- The median of 0.50 sits near the width rule's 50% threshold, which the rule selects for. It is not an independent finding.
 
 **Caveat for the story check.**
 - "The declared priors" are now gSD 1.3 on every constant, not KIM-57's gSD 2. At gSD 2 almost no cell survives.
@@ -128,7 +135,6 @@ From a clean detached worktree at `16b3696`:
 ```bash
 TASK_MEM=2G TASK_TIME=06:00:00 THROTTLE=600 \
   dev/scripts/fullcell_prior_predictive/run.sh <new outdir> production default half double
-python3 -I dev/scripts/fullcell_prior_predictive/aggregate.py <outdir> --sums
 ```
 
 A cell depends only on its model, multipliers, procid and seed. A rerun on EPYC 7543 nodes should therefore give the same cell rows, except for their `wall_s` and `host` columns.
@@ -139,4 +145,11 @@ These differ on a rerun by design, and so `SHA256SUMS` differs too:
 - `summary.md`'s outdir line and its cost table;
 - the dates and job ids in `draws/meta.txt` and `check/meta.txt`.
 
-The `aggregate.py` that produced the committed summaries is the one at this PR's head. It differs from 16b3696's in reporting only: the ranked count with 3 or fewer healthy cells, the cap at the 120-min cut, and the commit check.
+The committed summaries come from the `aggregate.py` at this PR's merge commit, not at 16b3696. They differ in reporting only: the ranked count with 3 or fewer healthy cells, the cap at the 120-min cut, and the commit check.
+
+Run both scripts from a checkout of the merge commit:
+
+```bash
+python3 -I dev/scripts/fullcell_prior_predictive/aggregate.py <outdir> --sums
+python3 -I dev/scripts/fullcell_prior_predictive/width_check.py <outdir>   # §3's width table; §4's collapse counts
+```
