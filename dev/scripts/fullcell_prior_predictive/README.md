@@ -1,0 +1,116 @@
+# KIM-58: the full cell's prior predictive
+
+Linear: [KIM-58](https://linear.app/kimpson/issue/KIM-58/stage-1-run-10-prior-draws-100-cells-via-slurm).
+
+The run is 10³ prior draws × 100 cells of the full syn3A model, at three prior widths. The block-selection rule it serves is frozen in `spec/prereg/kim-180.md`, with its Amendment 1.
+
+- KIM-186 reads the run to rank the constants.
+- KIM-59 reads it for viability.
+- It feeds F2B.
+
+The design is the prereg's §2, plus the Decision log entry of 2026-11-29 ("KIM-58: each cell stops at its own t_SA2, and each draw takes 100 procids at random"), which was made before any prior draw was run.
+
+## Design
+
+**The simulator.**
+- syn3a-ensemble's SpeedyCell, pinned at `../fullcell_params_kim56/SYN3A_PIN` (2075809), with code and data clean.
+- It runs under Julia 1.11.9 in this directory's environment, which is KIM-56's environment plus the `Random` stdlib.
+- It goes through KIM-56's `adapter.jl`, reused unchanged. The adapter checks the pin and the 838 names when it loads.
+
+**The prior.**
+- Constant i is multiplied by m_i = exp(u_i), with u_i = s_w·z_i and z_i ~ N(0, 1) independent.
+- s_w = ln 2 × {½, 1, 2}, for the widths `half`, `default` and `double` (gSD √2, 2 and 4).
+- The centre is the published value and gSD 2 is used on every constant (KIM-57's `prior_table.tsv`, SHA eff755a9). `design.jl` checks that, the table's SHA, and its IDs against `param_names.csv`, in order.
+
+**Draws and cells.**
+- `draws.jl` writes each width's draws once into the archive. It draws z from `Xoshiro(58_100 + w)` and the procids from `Xoshiro(58_200 + w)`, where w = 1, 2 or 3 for `half`, `default` and `double`.
+- **Procids.** Each draw takes 100 distinct procids from 1–1000 (the model's initial states), without replacement.
+- **Cell seeds:** 58,000,000 + 1,000,000·w + 100·d + j, for draw d = 0 … 999 and cell j = 1 … 100. These span 59,000,101 to 61,099,9xx.
+- The seeds are disjoint from seed 1, which every default run used, and from syn3a-ensemble's reserved blocks:
+  - below 1,000;
+  - 10⁶ to 1,036,095;
+  - 2,000,000 + 16·draw + j (`prereg/demo.md`).
+- The smoke set has streams of its own (58,910 + w and 58,920 + w) and seeds 58,900,000 + 10,000·w + 100·d + j. No smoke cell enters a result.
+
+**One cell** (`cellrun.jl`).
+- The call is `run_cell(m, procid; seed, minutes=181, params, ode_failure=:record, stop)`.
+- `stop` ends the run after the first minute at which `CellSA` is at least twice its minute-0 value: the cell's t_SA2. A cell that never reaches t_SA2 runs to minute 180, unless an ODE failure ends it first.
+- The stop keeps the record a prefix of the full run's, bit for bit (`run_cell`'s docstring; `check.jl` tests it).
+- **What the stop costs the archive:** anything after a cell's t_SA2, such as a collapse after division or a completing cell's state at minute 180.
+- Under §1 none of that matters. A collapse after t_SA2 is healthy, and an ODE failure counts only at or before t_SA2. So T, health, censoring, the collapse share and the 120-minute cut are all unchanged.
+- **The readouts** are syn3a-ensemble's `events.py` definitions, as in KIM-183's driver: t_SA2, t_Vcap (CellV ≥ 670) and t_short (hooks < 59).
+- **Two flags per cell:**
+  - `sa0_ok`: the minute-0 CellSA in the record is the initial count the stop was built from;
+  - `stop_ok`: the run stopped exactly at its t_SA2, or never reached t_SA2 and never stopped.
+
+**One task** (`run_draw.jl`). A task is one draw, run on one core as one Slurm array task.
+- Its cells run one after another on one thread. Threads roughly double the CPU time per cell (KIM-183 §5, against job 21839731).
+- Each cell's row is appended and flushed as the cell ends.
+- When the task finishes, its per-minute record (CellSA, CellV, hooks) is gzipped, and the done file is written last.
+
+## Failure rule
+
+This rule is fixed before the first production job.
+
+- **A task that ends in any state other than COMPLETED** (node failure, out of memory, time limit, a non-EPYC-7543 node) is resubmitted **once**:
+  - with `run.sh <outdir> resume <width> <array ids>`;
+  - at the run's commit;
+  - with `TASK_TIME` at twice the original limit.
+
+  The resumed task skips every cell that already has a row. A cell depends only on its model, multipliers, procid and seed, so a resumed task writes what an uninterrupted one would have.
+- **A cell still without a row after that is missing.** Under §3 (Amendment 1, item 4), a draw with fewer than 90 rows is dropped and counted.
+- **A cell that throws** has a row with `status=error`. It counts as returned and as unhealthy.
+- **No task is resubmitted for its results**, and no cell is replaced.
+
+## Checks before any prior draw is read
+
+`run.sh <outdir> smoke` runs these, and the issue records them.
+
+**1. The draws.** Two runs of `draws.jl` write the same bytes. Each width's u has a sample mean within 4 SE of 0 and an SD within 4 SE of s_w.
+
+**2. The cells, at the published values.** These run on procids 1–6, seed 1, 181 minutes and `ones(838)`, through the production path.
+- With no stop, each digest equals KIM-56's (`../fullcell_params_kim56/results/check.csv`, job 21873324).
+- With the stop:
+  - t_SA2 equals KIM-180's (`../fullcell_doubling_kim180/results/ensemble/ensemble_cells.csv`, job 21839731);
+  - t_short matches where the collapse is at or before t_SA2;
+  - the record and the hooks are a prefix of the full run's;
+  - `sa0_ok` and `stop_ok` hold.
+
+**3. The smoke.** 10 draws × 5 cells at each width, from the smoke set. It measures the wall time, the events, MaxRSS, errors and failures by width, and from them the production cost.
+
+## Running
+
+From a clean detached worktree at a pushed commit, at the repo root:
+
+```bash
+dev/scripts/fullcell_prior_predictive/run.sh /fred/oz022/tkimpson/infercell-kim58-smoke-<date> smoke
+dev/scripts/fullcell_prior_predictive/run.sh /fred/oz022/tkimpson/infercell-kim58-<date> production default half double
+dev/scripts/fullcell_prior_predictive/progress.sh <outdir>
+python3 -I dev/scripts/fullcell_prior_predictive/aggregate.py <outdir> [--sums]
+```
+
+- Production waits on a draws check (two runs, the same bytes).
+- Each width is one array of 1,000 tasks, throttled to `THROTTLE` at once (default 600), so the three widths stay under the 3,072-CPU cap shared with other jobs.
+- `TASK_TIME` and `TASK_MEM` come from the smoke.
+
+**`aggregate.py`** applies §1 and §3 (Amendment 1, items 3 and 4) per draw. It gives:
+- the returned and healthy cells, the completion fraction and the collapse share;
+- T, and whether the draw is censored;
+- the same at the 120-minute cut;
+- whether the draw is dropped, and why;
+- the cost from sacct.
+
+It computes nothing per constant. Ranking the constants is KIM-186's, after its synthetic check (§5).
+
+## Archive layout
+
+`<outdir>` = `/fred/oz022/tkimpson/infercell-kim58-<date>/`:
+
+```
+COMMIT  jobs.tsv  SHA256SUMS
+draws/<width>/{u.csv,cells.csv}  draws/meta.txt     (draws_rerun/: the second run)
+check/{check.csv,meta.txt}
+cells/<width>/{cells,minutes,meta,done}_d<dddd>.*
+summary/{draws_<width>.csv,cost.tsv,summary.md}
+logs/  depot/                                        (not in SHA256SUMS)
+```
