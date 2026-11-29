@@ -26,6 +26,10 @@
 #              whole window, for GE and MET at B = 20, at the five points of the
 #              tolerance table: θ = 0, θ*, and three points in a 0.1 box (POINTS); the
 #              data serialized with them. Every lever's gradient error is read against it.
+#   colour_check      item 2: the coloured flux Jacobian against the dense one (Float64
+#              and under duals), and KIM-195's FD check through this loop with it
+#   colour_time_<P>   item 2: KIM-195's gradient and the coloured one, interleaved, on
+#              block P (GE, MET, BOTH) at B = 10, 20 and 40
 # SMOKE=1: the window cut to 300 s and 2 repeats; a plumbing pass, never a result.
 
 include(joinpath(@__DIR__, "..", "..", "fullcell_route_cost", "route_cost_meanfield.jl"))
@@ -119,6 +123,81 @@ from a fixed integer hash (no RNG, so no stream depends on a library version).""
 function points(B)
     box(k) = [0.1 * (((b * 7919 + k * 104729) % 1000) / 500 - 1) for b in 1:B]
     return [(:zero, zeros(B)), (:star, θstar(B)), (:box1, box(1)), (:box2, box(2)), (:box3, box(3))]
+end
+
+# ---------------------------------------------------------------------------------------
+# Lever (a), item 2: a coloured flux Jacobian
+
+struct ColourTag end
+
+"""A column colouring of the fluxes' Jacobian ∂V/∂y (rows the 175 fluxes, columns the
+ODE species): two species share a colour only if no flux reads both (`o.reads`, the
+structural pattern KIM-195's check found no entry outside). Greedy, largest-first."""
+function flux_colouring(o)
+    ns = length(o.cme)
+    readers = [Int[] for _ in 1:ns]
+    for (j, rs) in enumerate(o.reads), r in rs
+        push!(readers[r], j)
+    end
+    order = sortperm(collect(zip(-length.(readers), 1:ns)))
+    col = zeros(Int, ns)
+    used = [Set{Int}() for _ in o.reads]
+    for r in order
+        c = 1
+        while any(c in used[j] for j in readers[r]); c += 1; end
+        col[r] = c
+        for j in readers[r]; push!(used[j], c); end
+    end
+    for rs in o.reads   # valid: within every flux, its species have distinct colours
+        length(unique(col[rs])) == length(rs) || error("colouring invalid")
+    end
+    return col, maximum(col)
+end
+
+"""KIM-195's SegJac with the fluxes' part from one evaluation of the fluxes under NC
+seeded partials (the colours) instead of a dense ForwardDiff Jacobian."""
+struct SegJacColour{F, NC}
+    f::F
+    colour::Vector{Int}
+end
+colour_jac(col, nc) = f -> SegJacColour{typeof(f), nc}(f, col)
+
+function (jf::SegJacColour{F, NC})(J, x, _, t) where {F, NC}
+    m = jf.f.m; mn = jf.f.mn
+    nz = nonzeros(J)
+    fill!(nz, zero(eltype(nz)))
+    @inbounds for j in 1:m.nr
+        kj = mn.k[j]
+        for e in m.ptr[j]:(m.ptr[j + 1] - 1)
+            c = m.coef[e] * kj
+            if m.rb[j] > 0
+                nz[m.pos_a[e]] += c * x[m.rb[j]]
+                nz[m.pos_b[e]] += c * x[m.ra[j]]
+            else
+                nz[m.pos_a[e]] += c
+            end
+        end
+    end
+    @inbounds for (q, (c, p, ch)) in enumerate(m.pay)
+        _, dc, dp = pay_rate(x[c], p > 0 ? x[p] : zero(eltype(x)), p > 0)
+        for (e, (r, d)) in enumerate(ch)
+            sc, sp_ = m.pay_pos[q][e]
+            nz[sc] += d * dc
+            sp_ > 0 && (nz[sp_] += d * dp)
+        end
+    end
+    o = m.ode
+    T = eltype(x)
+    Tg = typeof(ForwardDiff.Tag(ColourTag(), T))
+    col = jf.colour
+    y = [Dual{Tg}(x[i] / mn.c, Partials(ntuple(c -> c == col[r] ? one(T) : zero(T), Val(NC))))
+         for (r, i) in enumerate(o.cme)]
+    V = similar(y, promote_type(eltype(y), eltype(mn.p), eltype(mn.kode)), size(o.S, 2))
+    o.flux!(V, y, mn.p, mn.kode)
+    @inbounds for (slot, j, r, s) in m.ode_pos
+        nz[slot] += s * partials(V[j])[col[r]]
+    end
+    return nothing
 end
 
 # ---------------------------------------------------------------------------------------
@@ -269,8 +348,164 @@ function stage_reference(out, place::Symbol)
     say("wrote reference_$(place).md")
 end
 
+"""The lever's Jacobian against the dense one: at x1 = x0 .+ 1 (KIM-195's reference
+point, where every term is live), J against ForwardDiff's dense Jacobian of the RHS, row
+by row (JAC_RTOL of the row's largest entry); then under a dual state (B = 20, the first
+pass's seeds) on GE and MET, the coloured J's values and partials against SegJac's, row
+by row. Returns the rows and a pass flag."""
+function jac_against_dense(m, r, jac)
+    x1 = parse.(Float64, readlines(joinpath(K195_RUN, "reference", "x1.csv")))
+    blk0 = Block(m); kode0 = ode_constants(m, blk0, Float64[])
+    xr = copy(x1); mn1 = rebuild!(xr, m, blk0, Float64[], kode0; first = true, smooth = false)
+    f1 = SegRHS(m, mn1)
+    Jc = copy(m.proto); jac(f1)(Jc, xr, nothing, 0.0)
+    Jad = ForwardDiff.jacobian((d_, x_) -> f1(d_, x_, nothing, 0.0), zeros(m.n), xr)
+    Jd = Matrix(Jc)
+    rowrel = [(sc = maximum(abs, view(Jad, i, :)); sc > 0 ? maximum(abs.(view(Jd, i, :) .- view(Jad, i, :))) / sc : 0.0)
+              for i in 1:m.n]
+    out = Any[(case = "x1, Float64, vs ForwardDiff dense", max_row_rel = maximum(rowrel))]
+    for place in (:GE, :MET)
+        blk = make_block(m, r, place, B_MAIN)
+        θd = seed(θstar(B_MAIN), 1:CHUNK)
+        xd = convert(Vector{eltype(θd)}, copy(x1))
+        mnd = rebuild!(xd, m, blk, θd, ode_constants(m, blk, θd); first = true, smooth = false)
+        fd = SegRHS(m, mnd)
+        A = similar(m.proto, eltype(θd)); B_ = similar(m.proto, eltype(θd))
+        SegJac(fd)(A, xd, nothing, 0.0); jac(fd)(B_, xd, nothing, 0.0)
+        worst_v = 0.0; worst_p = 0.0
+        for i in 1:m.n
+            ks = [k for c in 1:m.n for k in nzrange(A, c) if rowvals(A)[k] == i]
+            isempty(ks) && continue
+            sv = maximum(abs(value(nonzeros(A)[k])) for k in ks)
+            sp = maximum(maximum(abs, partials(nonzeros(A)[k])) for k in ks)
+            dv = maximum(abs(value(nonzeros(A)[k]) - value(nonzeros(B_)[k])) for k in ks)
+            dp = maximum(maximum(abs, partials(nonzeros(A)[k]) .- partials(nonzeros(B_)[k])) for k in ks)
+            sv > 0 && (worst_v = max(worst_v, dv / sv)); sp > 0 && (worst_p = max(worst_p, dp / sp))
+        end
+        push!(out, (case = "x1, duals ($place, B = $B_MAIN, pass 1), vs SegJac: values", max_row_rel = worst_v))
+        push!(out, (case = "x1, duals ($place, B = $B_MAIN, pass 1), vs SegJac: partials", max_row_rel = worst_p))
+    end
+    return out, all(x.max_row_rel <= JAC_RTOL for x in out)
+end
+
+"""KIM-195's finite-difference check with this loop under options `o`: tight tolerances,
+the first T_FD s, B = 20 at θ*, θ_1, θ_10 and θ_20 by central differences (h = FD_H) of
+the same loop; pass if |dual − FD| ≤ FD_RTOL · max|g| over the block. Also the gradient
+against KIM-195's own at the same tolerances. The blocks run as parallel tasks."""
+function fd_check(m, r, o::Opts)
+    ot = Opts(; abstol = ABSTOL_TIGHT, reltol = RELTOL_TIGHT, jac = o.jac, norm = o.norm)
+    B = B_MAIN; θ = θstar(B); fdidx = [1, 10, 20]
+    rows = Vector{Any}(undef, length(PLACEMENTS))
+    Threads.@threads :dynamic for k in eachindex(PLACEMENTS)   # one task a block
+        place = PLACEMENTS[k]
+        blk = make_block(m, r, place, B)
+        data = make_data(m, blk; abstol = ABSTOL_TIGHT, reltol = RELTOL_TIGHT, tend = T_FD)
+        g = gradient2(m, blk, data, θ, ot; tend = T_FD)
+        gk = gradient_passes(m, blk, data, θ; abstol = ABSTOL_TIGHT, reltol = RELTOL_TIGHT, tend = T_FD)
+        cfd(b) = (e = zeros(B); e[b] = FD_H;
+                  (first(objective2(m, blk, data, θ .+ e, ot; tend = T_FD)) -
+                   first(objective2(m, blk, data, θ .- e, ot; tend = T_FD))) / (2FD_H))
+        fdv = [cfd(b) for b in fdidx]
+        scale = maximum(abs, g.grad)
+        srel = [abs(g.grad[b] - fdv[i]) / scale for (i, b) in enumerate(fdidx)]
+        vsk = maxrel(g.grad, gk.grad)
+        say(@sprintf("FD %s: |Δ|/max|g| %s; vs KIM-195's gradient at the same tolerances %.2e",
+                     place, join((@sprintf("%.2e", x) for x in srel), ", "), vsk))
+        rows[k] = (place = place, idx = fdidx, dual = g.grad[fdidx], fd = fdv, scale = scale, scale_rel = srel,
+                   vs_k195 = vsk, pass = maximum(srel) <= FD_RTOL)
+    end
+    return rows, all(x.pass for x in rows)
+end
+
+"""Each B in BLOCKS on one block: KIM-195's gradient and the lever's (this loop under
+`o`), interleaved, NREPEAT each after a one-segment warm-up."""
+function paired_time(m, r, place, o::Opts; Bs = BLOCKS, width = CHUNK)
+    rows = Any[]
+    for B in Bs
+        blk = make_block(m, r, place, B)
+        data = make_data(m, blk)
+        θ = θstar(B)
+        dw = make_data(m, blk; tend = T_WARM)
+        gradient_passes(m, blk, dw, θ; tend = T_WARM); gradient2(m, blk, dw, θ, o; width, tend = T_WARM)
+        k_reps = Any[]; l_reps = Any[]
+        for rep in 1:NREPEAT
+            push!(k_reps, gradient_passes(m, blk, data, θ))
+            push!(l_reps, gradient2(m, blk, data, θ, o; width))
+            say(@sprintf("%s B = %d rep %d: KIM-195 %.3f s, lever %.3f s", place, B, rep, k_reps[end].wall, l_reps[end].wall))
+        end
+        x = (place = place, B = B, k195_walls = [y.wall for y in k_reps], lever_walls = [y.wall for y in l_reps],
+             k195_steps = [nsteps(p.stats) for p in k_reps[1].passes], lever_steps = [nsteps(p.stats) for p in l_reps[1].passes],
+             k195_grad = k_reps[1].grad, lever_grad = l_reps[1].grad, lever_vs_k195 = maxrel(l_reps[1].grad, k_reps[1].grad),
+             k195_stats = [p.stats for p in k_reps[1].passes], lever_stats = [p.stats for p in l_reps[1].passes])
+        say(@sprintf("%s B = %d: KIM-195 median %.3f s, lever median %.3f s (%.2f×); steps %s vs %s; lever vs KIM-195 %.2e",
+                     place, B, median(x.k195_walls), median(x.lever_walls), median(x.k195_walls) / median(x.lever_walls),
+                     x.k195_steps, x.lever_steps, x.lever_vs_k195))
+        push!(rows, x)
+    end
+    return rows
+end
+
+function write_paired(io, rows)
+    println(io, "| block | B | KIM-195, median (s) | repeats (s) | lever, median (s) | repeats (s) | speed-up | steps per pass, KIM-195 / lever | lever's gradient vs KIM-195's, max\\|Δ\\|/max\\|g\\| |")
+    println(io, "|---|---|---|---|---|---|---|---|---|")
+    for x in rows
+        println(io, @sprintf("| %s | %d | %.3f | %s | %.3f | %s | %.2f× | %s / %s | %.2e |", x.place, x.B,
+                             median(x.k195_walls), join((@sprintf("%.3f", w) for w in x.k195_walls), ", "),
+                             median(x.lever_walls), join((@sprintf("%.3f", w) for w in x.lever_walls), ", "),
+                             median(x.k195_walls) / median(x.lever_walls), x.k195_steps, x.lever_steps, x.lever_vs_k195))
+    end
+end
+
+colour_opts(m) = ((col, nc) = flux_colouring(m.ode); (Opts(; jac = colour_jac(col, nc)), nc))
+
+function stage_colour_check(out)
+    env = environment()
+    say("colour_check on $(env.host), job $(env.job)")
+    m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
+    o, nc = colour_opts(m)
+    nnzV = sum(length, m.ode.reads)
+    say("flux Jacobian: $(length(m.ode.reads)) fluxes × $(length(m.ode.cme)) species, $nnzV structural non-zeros, $nc colours")
+    jrows, jpass = jac_against_dense(m, r, o.jac)
+    foreach(x -> say(@sprintf("J %s: max per-row rel %.3e", x.case, x.max_row_rel)), jrows)
+    frows, fpass = fd_check(m, r, o)
+    serialize(joinpath(out, "colour_check.jls"), (env = env, ncolours = nc, nnz = nnzV, jac = jrows, fd = frows,
+                                                 pass = jpass && fpass))
+    open(joinpath(out, "colour_check.md"), "w") do io
+        header2(io, "colour_check", env)
+        println(io, "Flux Jacobian: $(length(m.ode.reads)) fluxes × $(length(m.ode.cme)) ODE species, $nnzV structural non-zeros, $nc colours (greedy, largest first).")
+        println(io)
+        println(io, "| Jacobian check | max per-row rel | tolerance |"); println(io, "|---|---|---|")
+        foreach(x -> println(io, @sprintf("| %s | %.3e | %g |", x.case, x.max_row_rel, JAC_RTOL)), jrows)
+        println(io)
+        println(io, "KIM-195's FD check (abstol $ABSTOL_TIGHT, reltol $RELTOL_TIGHT, first $(T_FD) s, B = $B_MAIN at θ*, h = $FD_H):")
+        println(io)
+        println(io, "| block | θ | dual | FD | \\|Δ\\|/max\\|g\\| | vs KIM-195's gradient | pass |"); println(io, "|---|---|---|---|---|---|---|")
+        for x in frows, (i, b) in enumerate(x.idx)
+            println(io, @sprintf("| %s | %d | %.12e | %.12e | %.2e | %.2e | %s |", x.place, b, x.dual[i], x.fd[i], x.scale_rel[i], x.vs_k195, x.pass))
+        end
+        println(io, "\n**", jpass && fpass ? "PASS" : "FAIL", "**")
+    end
+    say(jpass && fpass ? "colour_check PASS" : "colour_check FAIL")
+    jpass && fpass || error("colour_check failed")
+end
+
+function stage_colour_time(out, place)
+    env = environment()
+    say("colour_time $place on $(env.host), job $(env.job)")
+    m = get_model(); r = deserialize(joinpath(K195_RUN, "ranking.jls"))
+    o, nc = colour_opts(m)
+    rows = paired_time(m, r, place, o)
+    serialize(joinpath(out, "colour_time_$(place).jls"), (env = env, ncolours = nc, rows = rows))
+    open(joinpath(out, "colour_time_$(place).md"), "w") do io
+        header2(io, "colour_time $place", env)
+        println(io, "Lever: the coloured flux Jacobian ($nc colours), this loop; KIM-195's gradient beside it in the same job, interleaved. abstol $ABSTOL, reltol $RELTOL; chunk $CHUNK.")
+        println(io)
+        write_paired(io, rows)
+    end
+end
+
 function levers_main()
-    length(ARGS) == 2 || error("usage: levers.jl <baseline|reference_GE|reference_MET> <out>")
+    length(ARGS) == 2 || error("usage: levers.jl <stage> <out>")
     stage, out = ARGS[1], abspath(ARGS[2])
     mkpath(out)
     MODEL_REF[] = load_model()
@@ -280,7 +515,9 @@ end
 function levers_stage(stage, out)
     stage == "baseline" ? stage_baseline(out) :
     stage == "reference_GE" ? stage_reference(out, :GE) :
-    stage == "reference_MET" ? stage_reference(out, :MET) : error("unknown stage $stage")
+    stage == "reference_MET" ? stage_reference(out, :MET) :
+    stage == "colour_check" ? stage_colour_check(out) :
+    startswith(stage, "colour_time_") ? stage_colour_time(out, Symbol(stage[13:end])) : error("unknown stage $stage")
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

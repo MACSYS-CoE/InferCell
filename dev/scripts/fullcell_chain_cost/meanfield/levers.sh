@@ -2,15 +2,17 @@
 # KIM-227: submit the mean-field levers (levers.jl), from a detached worktree at a
 # pushed commit.
 #   dev/scripts/fullcell_chain_cost/meanfield/levers.sh <outdir> [what]
-# what = baseline (default) | reference: the stage, after a precompile job. reference
-#        is two jobs, GE and MET, each with its ten tight passes on ten threads.
+# what = baseline (default) | reference | colour: the stage, after a precompile job.
+#        reference is two jobs, GE and MET, each with its ten tight passes on ten
+#        threads. colour is colour_check (3 threads, one a block), and colour_time_GE, _MET and
+#        _BOTH after it.
 # SMOKE=1 in the environment: a plumbing pass (300 s window, 2 repeats).
 # Julia 1.11.9, KIM-195's environment (dev/scripts/fullcell_route_cost), unchanged.
 # Job ids go to <outdir>/jobs.tsv, logs to <outdir>/logs.
 set -euo pipefail
 outdir=$(realpath -m "$1")
 what=${2:-baseline}
-case $what in baseline|reference) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
+case $what in baseline|reference|colour) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
 cd "$(dirname "$(realpath "$0")")/../../../.."
 source dev/scripts/launcher_guard.sh
 smoke=${SMOKE:-0}
@@ -22,20 +24,23 @@ ex="--export=ALL,SMOKE=$smoke,OPENBLAS_NUM_THREADS=1"
 pre=$(sub "$ex" --cpus-per-task=1 --mem=16G --time=01:00:00 --job-name=kim227_pre \
           --wrap "$jl -e 'using OrdinaryDiffEq, LinearSolve, SparseArrays, ForwardDiff, SciMLBase; include(\"$env/model.jl\"); load_model()'")
 record precompile "$pre"
-job() {   # $1 stage, $2 cpus
+job() {   # $1 stage, $2 cpus, $3 extra dependency (afterok)
     local id cpus=$2 wrap
     if [ "$cpus" -gt 1 ]; then
         wrap="$jl --threads=$cpus --gcthreads=$cpus,1 $script $1 $outdir"
     else
         wrap="$jl $script $1 $outdir"
     fi
-    id=$(sub "$ex" --dependency=afterok:$pre --cpus-per-task=$cpus --mem=16G --time=$t \
+    id=$(sub "$ex" --dependency=afterok:$pre${3:+:$3} --cpus-per-task=$cpus --mem=16G --time=$t \
              --job-name=kim227_$1 --wrap "$wrap")
     record "$1" "$id"
+    echo "$id"
 }
 case $what in
-baseline) job baseline 1 ;;
-reference) job reference_GE 10; job reference_MET 10 ;;
+baseline) job baseline 1 >/dev/null ;;
+reference) job reference_GE 10 >/dev/null; job reference_MET 10 >/dev/null ;;
+colour) cid=$(job colour_check 3)
+        for p in GE MET BOTH; do job colour_time_$p 1 "$cid" >/dev/null; done ;;
 esac
 echo "submitted $what at $(git rev-parse --short HEAD), SMOKE=$smoke:"
 cat "$outdir/jobs.tsv"
