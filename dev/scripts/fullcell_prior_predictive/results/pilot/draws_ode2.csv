@@ -1,21 +1,21 @@
-draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,healthy_le3,T120,censored120,completion120
-0,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-1,5,5,5,5,1.0000,0.0000,,162,False,False,180,True,0.0000
+draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,ranked_healthy_le3,T120,censored120,completion120
+0,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+1,5,5,5,5,1.0000,0.0000,,162,False,False,120,True,0.0000
 2,5,5,2,2,0.4000,0.6000,,108,False,True,108,False,0.4000
-3,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-4,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-5,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-6,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-7,5,5,5,5,1.0000,0.0000,,130,False,False,180,True,0.2000
-8,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+3,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+4,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+5,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+6,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+7,5,5,5,5,1.0000,0.0000,,130,False,False,120,True,0.2000
+8,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
 9,5,5,2,2,0.4000,0.6000,,100,False,True,100,False,0.4000
-10,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-11,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-12,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-13,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-14,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-15,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-16,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-17,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-18,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
-19,5,5,0,0,0.0000,1.0000,no healthy cell,,,True,,,0.0000
+10,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+11,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+12,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+13,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+14,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+15,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+16,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+17,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+18,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000
+19,5,5,0,0,0.0000,1.0000,no healthy cell,,,False,,,0.0000

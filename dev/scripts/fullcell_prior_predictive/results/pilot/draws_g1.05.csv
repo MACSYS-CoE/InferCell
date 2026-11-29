@@ -1,4 +1,4 @@
-draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,healthy_le3,T120,censored120,completion120
+draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,ranked_healthy_le3,T120,censored120,completion120
 0,5,5,5,5,1.0000,0.0000,,105,False,False,105,False,1.0000
 1,5,5,4,4,0.8000,0.2000,,94,False,False,94,False,0.8000
 2,5,5,4,4,0.8000,0.2000,,99,False,False,99,False,0.6000

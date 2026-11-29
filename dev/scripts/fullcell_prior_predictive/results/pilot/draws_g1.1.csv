@@ -1,4 +1,4 @@
-draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,healthy_le3,T120,censored120,completion120
+draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,censored,ranked_healthy_le3,T120,censored120,completion120
 0,5,5,5,5,1.0000,0.0000,,92,False,False,92,False,1.0000
 1,5,5,4,4,0.8000,0.2000,,104,False,False,104,False,0.8000
 2,5,5,2,2,0.4000,0.6000,,96,False,True,96,False,0.4000
@@ -9,7 +9,7 @@ draw,expected,returned,healthy,completing,completion,collapse_share,dropped,T,ce
 7,5,5,4,4,0.8000,0.2000,,97,False,False,97,False,0.8000
 8,5,5,5,5,1.0000,0.0000,,111,False,False,111,False,1.0000
 9,5,5,4,4,0.8000,0.2000,,92,False,False,92,False,0.8000
-10,5,5,1,1,0.2000,0.8000,,123,False,True,180,True,0.0000
+10,5,5,1,1,0.2000,0.8000,,123,False,True,120,True,0.0000
 11,5,5,5,5,1.0000,0.0000,,94,False,False,94,False,1.0000
 12,5,5,4,4,0.8000,0.2000,,100,False,False,100,False,0.8000
 13,5,5,5,5,1.0000,0.0000,,105,False,False,105,False,1.0000
