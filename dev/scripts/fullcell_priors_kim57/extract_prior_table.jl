@@ -492,7 +492,7 @@ function trace_values!(rows, syn3a, mc)
                 # balanced Mode only where the line says it was taken from the parameter
                 # file (NADHK's do); a literal that merely equals a Mode, such as a Km of
                 # 0.1, the balancing prior's median, stays asserted.
-                if occursin("built by hand", r.note) && r.informedness != "asserted" &&
+                if !haskey(governing, r.reaction) && r.informedness != "asserted" &&
                    !occursin("Parameter File", c.raw)
                     r.informedness = "asserted"
                     r.note *= "; a hand-coded literal that equals the balanced Mode, not taken from it"
