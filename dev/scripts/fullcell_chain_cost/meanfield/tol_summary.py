@@ -1,7 +1,7 @@
 # KIM-227 item 6: one line per (gradient path, block, tolerance pair) from the tol_*.md files:
 # the median seconds over the five points, the working-tolerance pair in the same job, steps
 # at θ*, and the worst log-density and gradient errors against the tight reference.
-#   python3 -I tol_summary.py   (KIM227_OUT: the output directory, with run1/ and run2/)
+#   python3 -I tol_summary.py   (KIM227_OUT: the output directory, with run1/, run2/ and run3/)
 import re, statistics, sys, glob
 import os
 D=os.environ.get("KIM227_OUT", "/fred/oz022/tkimpson/infercell-kim227-2026-11-29")
@@ -11,7 +11,8 @@ print("|" + "---|" * 12)
 for L,run in (("none","run1"),("vnorm","run1"),("adjoint","run2")):
   for P in ("GE","MET"):
     for k in range(1,10):
-      f=f"{D}/{run}/tol_{L}_{P}_{k}.md"
+      f=f"{D}/{'run3' if k==9 else run}/tol_{L}_{P}_{k}.md"   # pair 9 ran later, into run3
+      if k==9 and L=="vnorm": continue
       try: s=open(f).read()
       except: print(f"| {L} | {P} | {k} | missing |"); continue
       pair=float(re.search(r"at θ\*, ([0-9.]+) s",s).group(1))

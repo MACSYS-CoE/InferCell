@@ -19,9 +19,12 @@ fastest combination is the segment adjoint, with the coloured flux Jacobian, at 
     that shared node: 18× (GE), 25× (MET), 25× (BOTH).
 - **The cost does not grow with B.** It is 21–28 s at B = 10, 20 and 40, while KIM-195's
   grows linearly. At B = 40 the speed-up is 35–49× in the same job.
-- **Accuracy is unchanged.** Against a tight-tolerance reference (1e-14/1e-12) the
-  combination's gradient error is 1.35e-6 (GE) and 5.4e-6 (MET) of max|g|. KIM-195's
-  dual gradient at the working tolerances gives 1.4e-6 and 1.0e-7.
+- **Accuracy is unchanged on GE and about 50× worse on MET.** Against a tight-tolerance
+  reference (1e-14/1e-12) the combination's gradient error is 1.35e-6 (GE) and 5.4e-6
+  (MET) of max|g|. KIM-195's dual gradient at the working tolerances gives 1.4e-6 and
+  1.0e-7. The gap is the adjoint's tolerance error, not a floor: at 1e-12/1e-10 its MET
+  error falls to 4.0e-8 (job 21939354), at about 2.7× the working tolerances' time.
+  Whether 5e-6 matters to NUTS is not measured.
 - **One core per chain.** Passes on separate processes are about 4× faster in
   wall-clock than KIM-195's threads, but take 20–40 cores and are still slower than the
   adjoint on one.
@@ -186,6 +189,13 @@ At the working tolerances the adjoint differs from KIM-195's dual gradient by up
 Against the tight reference it is about as accurate as the duals on GE, and about 70×
 less accurate on MET (7.1e-6 against 1.0e-7; §6).
 
+**The MET error is tolerance error, not a floor** (jobs 21939353–4, at 81e5b21). The
+check above covers 300 s; the tight reference covers the whole window. At 1e-12/1e-10,
+tighter than working, the adjoint's error over the whole window falls to 1.2e-8 (GE) and
+4.0e-8 (MET), from 1.3e-6 and 7.1e-6. KIM-195's duals at that pair give 1.6e-8 and
+3.0e-9 (jobs 21939355–6). The adjoint took 92 s (GE) and 96 s (MET) there, against 39
+and 35 s at the working tolerances in the same jobs.
+
 ## 5. Passes on separate processes (`procs.jl`; jobs 21916783–85, at a414875)
 
 **Setup.** 40 Distributed workers on one node, one thread each. A gradient's ceil(B/W)
@@ -207,16 +217,18 @@ min.
 - **At equal pass counts** (W = 10), processes beat threads by 1.07–1.34×.
 - **Node contention.** With 40 processes on a node each pass runs about 1.3× slower
   than alone.
-- **Caveat.** The serial and threaded figures ran on other nodes, so these ratios are
-  approximate.
+- **Caveat.** This lever is not paired in the same job: its own check names KIM-195's
+  threaded job, 21842559. The serial and threaded figures ran on other nodes, so these
+  ratios are approximate.
 - **Against the adjoint.** It takes 28–36 s on one core (§4), so this lever is dominated.
 
 ## 6. Tolerance–speed trade-off (no rule set in advance)
 
 **What was run.**
 
-- Eight tolerance pairs, each on GE and MET at B = 20, through three gradient paths:
-  KIM-195's duals, duals under the value-only norm, and the adjoint.
+- Nine tolerance pairs, each on GE and MET at B = 20, through three gradient paths:
+  KIM-195's duals, duals under the value-only norm, and the adjoint. Pair 9 ran for the
+  duals and the adjoint only.
 - Each at the five points of the tight reference: θ = 0, θ*, and three points in a
   0.1 box.
 - **The reference** (jobs 21905338–9): 1e-14/1e-12, on the reference's data. Its passes
@@ -224,8 +236,11 @@ min.
 - **The jobs:**
   - pairs 1–6, duals and value-only norm: 21914161–84, at 2d359f6;
   - pairs 7–8: 21916796–803, at da5b9b0;
-  - adjoint: 21927161–76, at 7407081.
+  - adjoint: 21927161–76, at 7407081;
+  - pair 9, duals and adjoint: 21939353–56, at 81e5b21 (outdir run3).
 - **Pairs 7 and 8** loosen abstol alone. They were added after §7's evidence.
+- **Pair 9** is tighter than working. It was added to tell the adjoint's MET error from
+  a floor (§4).
 - **The full table** is `results/tol_summary.md`, from `tol_summary.py`.
 - **Reading the errors.**
   - "gradient error" is max|g − g_ref| over the four points with a non-zero gradient,
@@ -243,6 +258,7 @@ min.
 | 1e-5 / 1e-5 | 3.1k, 9.1e-4 | 3.6k, 8.4e-6 | **fails**, **fails** | 10.0, **fails** | 8.6, **fails** |
 | **1e-6 / 1e-8** | 7.5k, 2.2e-6 | 13.3k, 9.0e-8 | 8.0e-7, 9.9e-7 | **25.3, 1.35e-6** | **22.0, 5.4e-6** |
 | 1e-3 / 1e-8 | 3.0k, 1.3e-5 | 5.6k, 1.2e-6 | 8.6e-6, **fails** | 22.3, 9.1e-6 | 18.9, **fails** |
+| 1e-12 / 1e-10 | 41.4k, 1.6e-8 | 53.6k, 3.0e-9 | not run | 91.9, 1.2e-8 | 96.4, 4.0e-8 |
 
 **What the table shows.**
 
@@ -255,6 +271,10 @@ min.
 - **The fastest pair that holds all five points for the adjoint** is 1e-6/1e-8. Its
   error equals the working tolerances' error, at 0.77× the time, which is why item 8
   takes it.
+- **Tightening shrinks the adjoint's error on both blocks** (pair 9): by about 100× on
+  GE and 180× on MET, for 100× tighter tolerances. Its pair-9 seconds are from shared
+  nodes; the working pair in the same jobs took 35–39 s, against 26.6–35.2 s in §6's
+  other adjoint jobs.
 - **The adjoint's backward steps do not fall with abstol** (about 43k on GE at pairs
   1, 7 and 8). The backward tolerance follows the pair's reltol alone.
 - **Seconds.** The dual and value-only jobs shared nodes, and their seconds are noisy:
@@ -322,8 +342,13 @@ setting the step. Run over the primal at θ = 0, it leaves the step count unchan
   counter (CME) are coupled through the hook at κ = 1 s⁻¹, much faster than a minute.
   - Splitting genes from each other leaves it untouched.
   - Splitting gene expression from metabolism cuts through it.
-- **Building a split is not justified.** The best a split could save is the share set
-  by gene-expression species, which is small. So the split was not built.
+- **A split would not cut the step count.** The most it could save is the share of
+  steps set by gene-expression species, which is small, so it was not built. That is
+  the test the item names.
+- **Cost per step is not examined.** The 146 ODE species set 83.5% of the estimates in a
+  2,661-state solve. A multirate scheme might cut the cost of each step, with the fast
+  pools on small steps and the CME part on large ones. That is not argued either way
+  here.
 - **What the evidence points to instead** is the absolute tolerance itself, which §6
   tests as pairs 7 and 8.
   - At abstol 1e-6 (reltol 1e-8) the duals take 7.5k steps a pass instead of 14.3k on
@@ -378,6 +403,7 @@ here.
 | value-only norm: KIM-195's FD check | 1e-6·max\|g\| | worst 1.06e-7, PASS | 21914148 |
 | adjoint: rebuild pull-back against dense ForwardDiff | 1e-10 | 3.3e-15 | 21916481 |
 | adjoint against duals (1e-14/1e-12, 300 s, B = 20) | 1e-6·max\|g\| | worst 1.9e-10, PASS | 21916481 |
+| adjoint: KIM-195's FD check | 1e-6·max\|g\| | through the coloured duals: within 1.9e-10 of them, and they pass FD at worst 1.02e-7 | 21916481, 21914276 |
 | recording norm leaves the steps unchanged | equal | 16,487 = 16,487 | 21916508 |
 
 ## Jobs
@@ -397,6 +423,7 @@ here.
 | tolerances, pairs 7–8 | 21916796–803 | da5b9b0 | run1 |
 | tolerances, adjoint | 21927161–76 | 7407081 | run2 |
 | best combination | 21932850–52 | ad18e37 | run2 |
+| tolerances, pair 9 (precompiles 21939351–2) | 21939353–56 | 81e5b21 | run3 |
 
 **Cancelled as stale, with Tom's permission.** Their ids are in `run1/jobs.tsv` and
 `smoke5/jobs.tsv`:
@@ -406,12 +433,12 @@ here.
 
 **Smokes** (plumbing, not results): `smoke1`–`smoke8`.
 
-**CPU.** 739 CPU-h in all, smokes and cancelled jobs included (Slurm's elapsed × cores):
+**CPU.** 749 CPU-h in all, smokes and cancelled jobs included (Slurm's elapsed × cores):
 
 | stage | CPU-h |
 |---|---|
 | process stage | 617 (41 cores a job) |
-| tolerances | 38 |
+| tolerances | 48 |
 | timing | 31 |
 | reference | 30 |
 | checks | 15 |
@@ -423,11 +450,20 @@ Every launch was under the 1,000 CPU-h flag line.
 
 - **The 9,000 gradients a chain is KIM-195's figure, argued.** KIM-229 tests the sampler
   levers on it.
+- **BOTH has no tight reference.** The adjoint differs from KIM-195's dual gradient by
+  3.5–3.9e-5 of max|g| at B = 20, the largest disagreement here, and nothing decides
+  between them.
+- **abstol 1e-6 rests on five points.** At looser pairs the primal jumped to another
+  trajectory at one of them, on the path the adjoint uses. A chain goes beyond a 0.1
+  box. The fallback that does not depend on abstol 1e-6 is §4's adjoint at the working
+  tolerances: 28–36 s a gradient, at the same B-independence.
 - **The tight reference exists only at B = 20.** The combination's error at B = 10 and
   40 is not measured against it. At those B it is reported against KIM-195's gradient
   only: up to 3.1e-5 of max|g|.
 - **Whether a gradient error of about 5e-6 of max|g| matters for NUTS is not measured.**
   It is about 50× KIM-195's MET error at the working tolerances.
+  It is tolerance error (§4), so tightening removes it: at 1e-12/1e-10 the error is
+  4.0e-8, at about 2.7× the time. Pairs between that and working were not run.
 - **The transcript factor's gradient (KIM-228) is not in these figures.**
 - **The width-4 and width-5 compile times are unexplained.** It takes about an hour to
   compile Rodas5P under DualSparseKLU with those widths. A chain at width 10 or 1 does

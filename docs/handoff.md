@@ -12,6 +12,11 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
   - 21–28 s a gradient on one core, at any B, against 305–360 s for KIM-195's at B = 20
     on a clean node: 12–16× at B = 20, 35–49× at B = 40 in the same job.
   - Gradient error against a tight reference: 1.35e-6 (GE) and 5.4e-6 (MET) of max|g|.
+    That is as KIM-195's duals on GE, and about 50× theirs on MET; its effect on NUTS is
+    not measured. The fallback, if abstol 1e-6 fails on the chain's path, is the adjoint
+    at the working tolerances (28–36 s).
+    The MET gap is tolerance error: at 1e-12/1e-10 the adjoint's MET error is 4.0e-8
+    (job 21939354), at about 2.7× the time.
 - **The other levers.**
   - The coloured Jacobian alone: 1.8–2.0×.
   - The value-only error norm: no gain.
