@@ -22,7 +22,8 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
     pair: about 73–82 s a gradient off shared nodes, or 7.6–8.5 days a chain.
   - Faster, looser pairs also hold: 1e-7/1e-6 takes 12–14 s at errors of 9.5e-4 (GE)
     and 2.9e-3 (MET). 1e-6/1e-8 was taken by a rule chosen after the results: the
-    fastest pair whose error matches working's within the adjoint's run-to-run spread.
+    fastest pair whose error is no larger than working's, within the adjoint's run-to-run
+    spread.
 - **The other levers.**
   - The coloured Jacobian alone: 1.8–2.0×.
   - The value-only error norm: no gain.

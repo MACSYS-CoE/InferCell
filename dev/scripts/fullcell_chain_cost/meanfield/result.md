@@ -10,9 +10,9 @@ with each run's `jobs.tsv`. Every number below cites its job.
 
 At B = 20, a mean-field gradient goes from 305–360 s to 21–26 s on one core. The
 combination taken is the segment adjoint, with the coloured flux Jacobian, at abstol
-1e-6 and reltol 1e-8. That pair is the fastest whose gradient error matches the working
-tolerances' within the adjoint's run-to-run spread (§4): 1.35e-6 against 1.3e-6 on GE,
-5.4e-6 against 7.1e-6 on MET. The rule was chosen after the results (§6). Looser pairs that also
+1e-6 and reltol 1e-8. That pair is the fastest whose gradient error is no larger than
+the working tolerances', within the adjoint's run-to-run spread (§4): 1.35e-6 against
+1.3e-6 on GE, 5.4e-6 against 7.1e-6 on MET. The rule was chosen after the results (§6). Looser pairs that also
 hold all five points are faster, at larger error: at 1e-7/1e-6 the adjoint takes 14.2 s
 (GE) and 12.2 s (MET), at errors of 9.5e-4 and 2.9e-3 of max|g| (jobs 21927164,
 21927172).
@@ -76,8 +76,9 @@ job are comparable. The per-block tables are in the sections below.
 - **The launcher, `levers.sh`.** It submits a group of stages after a precompile job,
   from a detached worktree at a pushed commit: `levers.sh <outdir> <group>`, where the
   group is `baseline`, `reference`, `where`, a lever (`colour`, `vnorm`, `adjoint`,
-  `adjoint_a6`), `tol` or `procs`; `SMOKE=1` gives a 300 s plumbing pass. Every stage
-  was smoked first. The smoke outputs are not results and are not quoted here.
+  `adjoint_a6`), `tol` or `procs`; `SMOKE=1` gives a 300 s plumbing pass. Each stage
+  was smoked before its first full run (smoke1–8); later variants of a smoked stage
+  (tolerance pairs 7–9, the adjoint's tolerances, `adjoint_a6`) and `where` were not. The smoke outputs are not results and are not quoted here.
 - **Launcher settings.** `tol` and `procs` read the levers from `LEVERS` (default
   `none`). The tolerance runs were four launches:
   - pairs 1–6, `LEVERS="none vnorm"` at 2d359f6, whose loop was fixed at 1..6 (run1);
@@ -236,10 +237,11 @@ and 35 s at the working tolerances in the same jobs.
 - **Across jobs.** The working pair at θ* in the nine GE tolerance jobs, all on the
   same stored data, took 42,641–42,876 backward steps, and the forward step counts never
   changed. The same configuration's gradient differs between a timing job and a
-  tolerance job by 1.8e-7 to 1.1e-6 of max|g|, 3–37% of the errors quoted against the
-  tight reference. Those jobs rebuild the data and the model in their own process, so
-  this spread mixes call-history dependence with ulp-level input differences; only the
-  within-job step counts isolate the first. Between such jobs KIM-195's duals differ by
+  tolerance job by 1.8e-7 to 1.1e-6 of max|g|: 18–163% of the error at θ* itself, and
+  3–37% of the worst-point errors quoted against the tight reference. The timing job
+  rebuilds the data, and each job rebuilds the model, so this spread may mix
+  call-history dependence with small input differences; only the within-job step
+  counts isolate the first. Between such jobs KIM-195's duals differ by
   at most 1.1e-8 (GE) and 5.9e-14 (MET), and within one job they repeat bit for bit
   (§1).
 - **What it changes.** The adjoint's two-digit errors are single draws, and differences
@@ -339,9 +341,9 @@ min.
   - Pairs 2, 3 and 4 also hold all five points for the adjoint, and are faster than
     1e-6/1e-8, at larger error. The fastest of them, 1e-7/1e-6, takes 14.2 s (GE) and
     12.2 s (MET) at errors of 9.5e-4 and 2.9e-3.
-  - Item 8 takes 1e-6/1e-8: the fastest pair whose error matches the working
-    tolerances' within the run-to-run spread (§4; up to 5e-7 of max|g| on GE at this
-    pair), at 0.77× the time. Its worst error is 1.35e-6 against 1.3e-6 on GE, and
+  - Item 8 takes 1e-6/1e-8: the fastest pair whose error is no larger than the
+    working tolerances', within the run-to-run spread (§4; up to 5e-7 of max|g| on GE
+    at this pair, measured at θ* only), at 0.77× the time. Its worst error is 1.35e-6 against 1.3e-6 on GE, and
     5.4e-6 against 7.1e-6 on MET.
   - Which error NUTS can bear is not measured, so the looser pairs remain a choice to
     read, not a rejected one.
@@ -583,8 +585,9 @@ Every launch was under the 1,000 CPU-h flag line.
   31.1–35.2 s and 26.6–29.4 s in the other tolerance jobs), it is 73–82 s, or about
   7.6–8.5 days a chain at 9,000 gradients: above the 7-day target on both blocks.
   Pairs between it and working were not run.
-- **The adjoint's gradient varies from call to call** by up to about 1e-6 of max|g|, and
-  the cause is not found (§4).
+- **The adjoint is not exactly reproducible.** Its backward step count varies between
+  identical calls in one job, and its gradient between jobs by up to about 1e-6 of
+  max|g|; the cause is not found (§4).
 - **The transcript factor's gradient (KIM-228) is not in these figures.**
 - **The width-4 and width-5 compile times are unexplained.** It takes about an hour to
   compile Rodas5P under DualSparseKLU with those widths. A chain at width 10 or 1 does
