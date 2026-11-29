@@ -76,9 +76,9 @@ job are comparable. The per-block tables are in the sections below.
 - **The launcher, `levers.sh`.** It submits a group of stages after a precompile job,
   from a detached worktree at a pushed commit: `levers.sh <outdir> <group>`, where the
   group is `baseline`, `reference`, `where`, a lever (`colour`, `vnorm`, `adjoint`,
-  `adjoint_a6`), `tol` or `procs`; `SMOKE=1` gives a 300 s plumbing pass. Each stage
-  was smoked before its first full run (smoke1–8); later variants of a smoked stage
-  (tolerance pairs 7–9, the adjoint's tolerances, `adjoint_a6`) and `where` were not. The smoke outputs are not results and are not quoted here.
+  `adjoint_a6`), `tol` or `procs`; `SMOKE=1` gives a 300 s plumbing pass. Stages were
+  smoked before their first full run (smoke1–8), except `where` and later variants of
+  smoked stages (tolerance pairs 7–9, the adjoint's tolerances, `adjoint_a6`). The smoke outputs are not results and are not quoted here.
 - **Launcher settings.** `tol` and `procs` read the levers from `LEVERS` (default
   `none`). The tolerance runs were four launches:
   - pairs 1–6, `LEVERS="none vnorm"` at 2d359f6, whose loop was fixed at 1..6 (run1);
