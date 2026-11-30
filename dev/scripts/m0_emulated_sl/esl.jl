@@ -26,7 +26,8 @@
 #                          archived (δ, S), the density and its gradient equal the
 #                          fixed-δ route's to 1e-10 relative, at five points;
 #   chain <out> <fit> <c>  one NUTS chain of the emulated posterior (fit r1…r50, v6),
-#                          or of the fixed-δ control rerun on m0_v6 (fit control_v6);
+#                          of the fixed-δ control rerun on m0_v6 (fit control_v6), or
+#                          of the emulator frozen at m0_v6's θ_ref (fit frozen_v6);
 #   merge <out>            the frozen reading: SBC, m0_v6 against V6, against V7
 #                          paired with AV6, convergence and CPU-h, to <out>/summary.md.
 #
@@ -50,6 +51,9 @@ using MCMCChains: MCMCDiagnosticTools
 const MDT = MCMCDiagnosticTools
 
 const SMOKE = get(ENV, "SMOKE", "0") == "1"
+# The merge's comparisons with V7 and V6 are off in a smoke; ESL_COMPARE=1 runs them
+# anyway, on the smoke's replicates, to test the code (as AV6's AV6_COMPARE).
+const COMPARE = !SMOKE || get(ENV, "ESL_COMPARE", "0") == "1"
 const COMMIT = strip(read(`git rev-parse --short HEAD`, String))
 slurm_job() = get(ENV, "SLURM_ARRAY_JOB_ID", get(ENV, "SLURM_JOB_ID", "none"))
 
@@ -333,9 +337,16 @@ function cv_score(form, Z, Y, SE, nsd)
     return num / cnt
 end
 
+# A point counts as succeeded only if it ran and every δ, v and SE is finite and
+# every SE positive (prereg §2): a floored pool or a constant entry would otherwise
+# pass silently into the CV score as Inf or NaN.
+usable(p) = p.res.ok && all(isfinite, p.res.summ.delta) && all(isfinite, p.res.summ.v) &&
+            all(x -> isfinite(x) && x > 0, p.res.summ.se_delta) &&
+            all(x -> isfinite(x) && x > 0, p.res.summ.se_v)
+
 function load_design(out)
     pts = [deserialize(pointfile(out, j)) for j in 1:NDESIGN if isfile(pointfile(out, j))]
-    ok = [p for p in pts if p.res.ok]
+    ok = [p for p in pts if usable(p)]
     return pts, ok
 end
 
@@ -354,7 +365,7 @@ function run_fit(out)
     say("# KIM-226 emulator fit\n")
     say("Commit `$COMMIT` (job $(slurm_job())). SMOKE = $SMOKE. $(length(ok)) of $NDESIGN design ",
         "points succeeded", length(ok) < NDESIGN ?
-            " (failed: " * join([p.j for p in pts if !p.res.ok], ", ") * ")" : "", ".\n")
+            " (failed or not finite: " * join([p.j for p in pts if !usable(p)], ", ") * ")" : "", ".\n")
     say("5-fold CV on the design: mean squared error over the point's own bootstrap variance ",
         "(1 = Monte Carlo noise).\n")
     say("| block | linear | quadratic | gp | chosen |")
@@ -362,6 +373,7 @@ function run_fit(out)
     chosen = Dict{Symbol, Symbol}()
     for (blk, Y, SE, nsd) in ((:delta, Yd, SEd, nsd_d), (:logvar, Yv, SEv, nsd_v))
         sc = Dict(f => cv_score(f, Z, Y, SE, nsd) for f in (:linear, :quadratic, :gp))
+        all(isfinite, values(sc)) || error("a CV score is not finite for $blk: $sc")
         chosen[blk] = argmin(f -> sc[f], [:linear, :quadratic, :gp])
         say(@sprintf("| %s | %.4f | %.4f | %.4f | %s |", blk, sc[:linear], sc[:quadratic], sc[:gp],
                      chosen[blk]))
@@ -398,8 +410,13 @@ function run_heldout(out)
         "800 cells at that dataset's θ_ref (B7 archive). z = (emulator − ensemble) / the ",
         "ensemble's bootstrap SE ($NBOOT resamples). RMS z ≈ 1 means the emulator's error is ",
         "below the ensemble's own Monte Carlo error.\n")
-    say("| fit | RMS z(δ) | max |z(δ)| | RMS z(log diag S) | median emulator SD / MC SE (δ) | ‖δ_emu − δ_arch‖ | ‖δ_arch(θ_ref) − δ_arch(v6)‖ |")
-    say("|---|---|---|---|---|---|---|")
+    say("KL is KL(N(δ_emu, σ²I + S_emu) ‖ N(δ_arch, σ²I + S_arch)) at σ_b's prior median, the bulk ",
+        "factor's own distance, which sees R and weights each entry by the likelihood. Beside it, the same ",
+        "KL for one bootstrap replicate of the archived ensemble: the Monte Carlo yardstick (report only).\n")
+    say("| fit | RMS z(δ) | max |z(δ)| | RMS z(log diag S) | median emulator SD / MC SE (δ) | ‖δ_emu − δ_arch‖ | ‖δ_arch(θ_ref) − δ_arch(v6)‖ | KL emulator | KL bootstrap |")
+    say("|---|---|---|---|---|---|---|---|---|")
+    σ2 = exp(2 * mixed_prior_median(mixed_setup(v6.ds))[end])
+    nexcl = 0; kls = Float64[]; klb = Float64[]
     v6 = b7prep(:v6)
     zall = Float64[]; zvall = Float64[]
     rows = String[]
@@ -407,17 +424,26 @@ function run_heldout(out)
         p = b7prep(f)
         summ = ensemble_summary(p.cells, p.m_ref; rng = Xoshiro(BOOT_SEED + 10_000 + k))
         x = p.ref.x
-        zd = (em_delta(em, x) .- summ.delta) ./ summ.se_delta
+        gd = summ.se_delta .> 0; gv = summ.se_v .> 0
+        nexcl += count(!, gd) + count(!, gv)
+        zd = ((em_delta(em, x) .- summ.delta) ./ summ.se_delta)[gd]
         dv = log.(diag(em_S(em, x)))
-        zv = (dv .- summ.v) ./ summ.se_v
+        zv = ((dv .- summ.v) ./ summ.se_v)[gv]
         esd = predictive_sd(em.delta, zscore(em, x))
         append!(zall, zd); append!(zvall, zv)
-        row = @sprintf("| %s | %.3f | %.2f | %.3f | %.3f | %.4f | %.4f |", f, sqrt(mean(zd .^ 2)),
-                       maximum(abs.(zd)), sqrt(mean(zv .^ 2)), median(esd ./ summ.se_delta),
-                       norm(em_delta(em, x) .- summ.delta), norm(summ.delta .- v6.delta))
+        kl = kl_gauss(em_delta(em, x), em_S(em, x) + σ2 * I, summ.delta, summ.S + σ2 * I)
+        bi = rand(Xoshiro(BOOT_SEED + 30_000 + k), 1:size(p.cells, 1), size(p.cells, 1))
+        db = delta_and_S(p.cells[bi, :, :], p.m_ref; C = NCELLS)
+        kb = kl_gauss(db.delta, db.S + σ2 * I, summ.delta, summ.S + σ2 * I)
+        push!(kls, kl); push!(klb, kb)
+        row = @sprintf("| %s | %.3f | %.2f | %.3f | %.3f | %.4f | %.4f | %.4f | %.4f |", f, sqrt(mean(zd .^ 2)),
+                       maximum(abs.(zd)), sqrt(mean(zv .^ 2)), median((esd ./ summ.se_delta)[gd]),
+                       norm(em_delta(em, x) .- summ.delta), norm(summ.delta .- v6.delta), kl, kb)
         push!(rows, row); say(row)
     end
     rz = sqrt(mean(zall .^ 2))
+    say(@sprintf("\nKL, median over the 51: emulator %.4f, bootstrap %.4f. Entries with a zero bootstrap SE, excluded from z: %d.",
+                 median(kls), median(klb), nexcl))
     say(@sprintf("\nOver all %d held-out δ entries: RMS z = %.3f; over log diag S: %.3f. ",
                  length(zall), rz, sqrt(mean(zvall .^ 2))),
         rz > HELDOUT_STOP_RMSZ ?
@@ -426,6 +452,13 @@ function run_heldout(out)
     serialize(joinpath(out, "heldout.jls"), (; zall, zvall, rz, commit = COMMIT, job = slurm_job()))
     (rz <= HELDOUT_STOP_RMSZ || SMOKE) && write(joinpath(out, "heldout.ok"), "$(rz)\n")   # a smoke's emulator is not judged
     write(joinpath(out, "heldout.md"), String(take!(io)))
+end
+
+# KL(N(m1, S1) ‖ N(m2, S2)).
+function kl_gauss(m1, S1, m2, S2)
+    C2 = cholesky(Symmetric(S2)); C1 = cholesky(Symmetric(S1))
+    d = m2 .- m1
+    return (tr(C2 \ S1) + dot(d, C2 \ d) - length(d) + logdet(C2) - logdet(C1)) / 2
 end
 
 # ------------------------------------------------------------------ item 3's check
@@ -543,6 +576,17 @@ function run_preflight(out)
         @sprintf("Median bootstrap SE of an entry %.4f; median SD across points %.4f.", median(mcse),
                  median(spread)))
     say("\n(A ratio near 1 would mean δ barely varies with θ beyond its Monte Carlo noise.)")
+    # 5. Does today's fixed-δ density reproduce AV6's archived chain? Its lp at three
+    #    draws of m0_v6's chain 1 against mixed_logdensity at those draws.
+    say("\n## 5. The fixed-δ density against AV6's archive\n")
+    sv = with_reference(mixed_setup(p.ds), p.delta, p.S)
+    ch = b7chain(:v6, 1).chain
+    for i in (1, 100, size(ch, 1))
+        xi = [ch[i, Symbol("x[$q]"), 1] for q in 1:6]
+        lp = ch[i, :lp, 1]; now_ = mixed_logdensity(sv, xi)
+        say(@sprintf("- draw %d: archived lp %.12g, today %.12g, relative difference %.3g", i, lp, now_,
+                     abs(now_ - lp) / abs(lp)))
+    end
     write(joinpath(out, "preflight.md"), String(take!(io)))
 end
 
@@ -556,10 +600,12 @@ em_S(e::ToyEmulator, x) = e.S(x)
 # ------------------------------------------------------------------ chains
 
 function run_chain(out, fit, c)
-    base = fit === :control_v6 ? :v6 : fit
+    base = fit in (:control_v6, :frozen_v6) ? :v6 : fit
     p = b7prep(base)
     s = mixed_setup(p.ds)
-    em = fit === :control_v6 ? ConstantEmulator(p.delta, p.S) : load_emulator(out)
+    em = fit === :control_v6 ? ConstantEmulator(p.delta, p.S) :
+         fit === :frozen_v6 ? (e = load_emulator(out); ConstantEmulator(em_delta(e, p.ref.x), em_S(e, p.ref.x))) :
+         load_emulator(out)
     # AV6's seeds and start (av6_89_b7.jl run_chain, arm 0): the start's draws are
     # the same as AV6's, since a start's density is finite under the fixed and the
     # emulated bulk factor alike.
@@ -674,7 +720,7 @@ function run_merge(out)
     io = IOBuffer()
     say(xs...) = (println(io, xs...); println(xs...))
     fits = base_fits()
-    missing_ = [f for f in vcat(fits, :control_v6) if !all(c -> isfile(chain_file(out, f, c)), 1:NCHAIN)]
+    missing_ = [f for f in vcat(fits, :control_v6, :frozen_v6) if !all(c -> isfile(chain_file(out, f, c)), 1:NCHAIN)]
     isempty(missing_) || error("the merge needs every chain (prereg §4); missing: $(join(missing_, ", "))")
     s_any = mixed_setup(b7prep(:v6).ds)
     pnames = mixed_parameter_names(s_any)
@@ -697,7 +743,7 @@ function run_merge(out)
         p = b7prep(f)
         r = parse(Int, String(f)[2:end])
         tx = truth_x(p.ds, s_any)
-        V = SMOKE ? nothing : v7_draws(r, pnames)
+        V = COMPARE ? v7_draws(r, pnames) : nothing
         for (k, X) in ((:esl, esl_draws(out, f)), (:av6, av6_draws(f)))
             k === :esl && ((rh[j, :], es[j, :]) = diagnostics(X))
             flat = pooled(X)
@@ -759,29 +805,34 @@ function run_merge(out)
     end
 
     # m0_v6 against V6 (prereg §4.2, AV6 rule 4), and KIM-90's shift.
-    if !SMOKE
+    if COMPARE
         v6 = v6_reference(pnames)
         say("\n## m0_v6 against V6 (AV6 rule 4; KIM-90's shift)\n")
         say("W1 / SD_V6 per marginal, read against F10's four matched nulls: resolved if above all four. ",
             "A gap counts as closed if R4's marginal is not resolved. Shift = (mean − mean_V6) / SD_V6.\n")
-        say("| Parameter (log) | W1: AV6 | W1: control rerun | W1: R4 | matched nulls | R4 reading | shift: AV6 | shift: R4 | R4 − AV6 | KIM-90 floor |")
-        say("|---|---|---|---|---|---|---|---|---|---|")
+        say("| Parameter (log) | W1: AV6 | W1: control rerun | W1: R4 | W1: R4 frozen at θ_ref | matched nulls | R4 reading | shift: AV6 | shift: R4 | shift: frozen | R4 − AV6 | KIM-90 floor |")
+        say("|---|---|---|---|---|---|---|---|---|---|---|---|")
         X = Dict(:av6 => pooled(av6_draws(:v6)), :ctl => pooled(esl_draws(out, :control_v6)),
-                 :esl => pooled(esl_draws(out, :v6)))
+                 :esl => pooled(esl_draws(out, :v6)), :frz => pooled(esl_draws(out, :frozen_v6)))
         mv = vec(mean(v6.ref; dims = 1))
         for q in 1:P
             wv = Dict(k => w1(X[k][:, q], v6.ref[:, q]) / v6.sd[q] for k in keys(X))
             sh = Dict(k => (mean(X[k][:, q]) - mv[q]) / v6.sd[q] for k in keys(X))
             mx = maximum(v6.null[:, q])
             fl = get(KIM90_FLOOR, pnames[q], NaN)
-            say(@sprintf("| %s | %.3f | %.3f | %.3f | %s | %s | %+.3f | %+.3f | %+.3f | %s |", pnames[q],
-                         wv[:av6], wv[:ctl], wv[:esl], join((@sprintf("%.3f", v) for v in v6.null[:, q]), ", "),
+            say(@sprintf("| %s | %.3f | %.3f | %.3f | %.3f | %s | %s | %+.3f | %+.3f | %+.3f | %+.3f | %s |", pnames[q],
+                         wv[:av6], wv[:ctl], wv[:esl], wv[:frz], join((@sprintf("%.3f", v) for v in v6.null[:, q]), ", "),
                          wv[:esl] > mx ? @sprintf("resolved, by %.3f", wv[:esl] - mx) : "not resolved",
-                         sh[:av6], sh[:esl], sh[:esl] - sh[:av6],
+                         sh[:av6], sh[:esl], sh[:frz], sh[:esl] - sh[:av6],
                          isnan(fl) ? "—" : @sprintf("%.3f%s", fl, abs(sh[:esl] - sh[:av6]) > fl ? " (moved)" : " (within)")))
         end
         say("\nThe control rerun is the fixed-δ route on this branch's code with AV6's seeds and starts; ",
-            "it checks the AV6 archive reproduces.")
+            "it checks the AV6 archive reproduces. The frozen arm holds the emulator's δ and S at m0_v6's ",
+            "θ_ref: R4 − frozen is the part of R4's move due to θ-dependence, frozen − AV6 the part due to ",
+            "the design's pooling of Monte Carlo noise (information, prereg §4.2).")
+        dctl = maximum(abs.(X[:ctl] .- X[:av6]))
+        say(@sprintf("Control against AV6's archive, max |draw difference| over every draw and parameter: %.3g", dctl),
+            dctl == 0 ? " (reproduces bitwise)." : " (does not reproduce bitwise: prereg §4.4 applies).")
 
         # Against V7 over the 50, paired with AV6 (prereg §4.3, information).
         say("\n## Against V7 over the $R (information), paired with AV6\n")
