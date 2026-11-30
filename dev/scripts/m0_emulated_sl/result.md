@@ -30,8 +30,8 @@ They are archived, with a smoke copy, in `infercell-kim226-archive-2026-11-30`
   - This run does not separate what moves the frozen arm (§5).
 - **Over V7's 50 replicates, R4 and AV6 are almost the same against the exact
   sampler.** The paired difference is within 1.4 SE on five parameters. On σ_b it is
-  −0.041 ± 0.015.
-- **Cost:** 346.7 CPU-h. The design is 125.4 and the 51 R4 posteriors' chains are
+  −0.041 ± 0.015, in R4's favour.
+- **Cost:** 346.8 CPU-h. The design is 125.4 and the 51 R4 posteriors' chains are
   213.0.
 
 ## 1. What ran
@@ -48,8 +48,17 @@ They are archived, with a smoke copy, in `infercell-kim226-archive-2026-11-30`
 | convergence of the m0_v6 fits (read after the merge) | 22048718 | 18e8161 | `convergence_v6.md` |
 
 The plumbing smoke ran at 95e6ab9 through efd5ff5 (jobs 21977191–21999049) and is
-disclosed in prereg §5. It used 5.1 CPU-h. Earlier preflights ran at 87de10b and
-4edbc27 (jobs 21978370–21978371, 21978612–21978613).
+disclosed in prereg §5. It used 5.1 CPU-h. Its outdir is
+`infercell-kim226-smoke-2026-11-30`; its `jobs.tsv` lists every job. Two points the
+frozen prereg §5 does not list:
+- the smoke ran two smoke-mode preflights (21977192, 21977632);
+- two smoke jobs failed. The merge 21977642 failed and was rerun as 21978359. The
+  held-out check 21979670 failed on an undefined `v6`, fixed at efd5ff5 and rerun as
+  21999048. The merge 21979673, which waited on 21979670, is still queued and cannot
+  run.
+
+Earlier preflights ran at 87de10b and 4edbc27 (jobs 21978370–21978371,
+21978612–21978613).
 
 ## 2. The emulator (item 2)
 
@@ -67,9 +76,15 @@ disclosed in prereg §5. It used 5.1 CPU-h. Earlier preflights ran at 87de10b an
   - over all 8,670 δ entries, RMS z = 1.278, against the stop line of 2. With z
     standardised by the ensemble's own bootstrap SE, this puts the emulator's error
     at about √(1.278² − 1) ≈ 0.80 of that SE;
+  - three points have their own RMS z(δ) above 2: r28 (2.075), r33 (2.318) and r40
+    (3.441);
+  - prereg §3 asks for the emulator's predictive SD beside the MC SE. Per point, the
+    median ratio over δ's entries is 0.246 at the median point (0.171–0.566 over the
+    51). The emulator mean is plugged in, and this SD is not;
   - over log diag S, RMS z = 2.420. The pre-registration set no line on S;
   - the bulk factor's KL from the archived one (at σ_b's prior median) has a median of
-    0.266. One bootstrap replicate of the archived ensemble gives 0.206;
+    0.266. The same KL for one bootstrap replicate of each archived ensemble has a
+    median of 0.206;
   - at m0_v6 itself: RMS z(δ) 1.280, ‖δ_emu − δ_arch‖ 0.311, KL 0.508 against a
     bootstrap 0.513.
 
@@ -82,7 +97,9 @@ tolerance was 1e-10.
 
 control_v6 reruns the fixed-δ route on this branch with AV6's seeds and starts. It
 reproduces AV6's archived m0_v6 draws bitwise: the maximum |difference| is 0 (merge,
-job 22008621).
+job 22008621). The preflight had found today's fixed-δ log density up to 6.3e-9 from
+the archived lp (`preflight.md` §5), so a bitwise match was not assured. This run did not
+look into why it held.
 
 ## 4. SBC (the pass line; AV6 rule 3)
 
@@ -224,12 +241,25 @@ All CPU-h are from sacct.
 | R4 chains, 51 posteriors | 22008515–22008620 (less the arms) | 213.0 (median 4.05, range 3.23–6.94 per posterior) |
 | control_v6, frozen_v6 chains | in 22008515–22008620 | 3.86, 3.79 |
 | preflights, fit, held-out, check, merge, precompiles, convergence read | the rest of `jobs.tsv` | 0.7 |
-| **total, this outdir** | `jobs.tsv` | **346.7** |
+| **total, this outdir** | `jobs.tsv` | **346.8** |
 | smoke, not in the total | 21977191–21999049 | 5.1 |
 
+The total is the sum of sacct's `CPUTimeRAW` over every job id in the outdir's
+`jobs.tsv`:
+`sacct -j $(cut -f2 jobs.tsv | sort -u | paste -sd,) -X -n -P --format=CPUTimeRAW`,
+summed and divided by 3,600 (346.75).
+
 - **Per posterior.** Spread over the 51 posteriors, the design adds 2.46 CPU-h, so R4
-  costs about 6.5 CPU-h each. θ_ref and the starts are AV6's and were not rerun.
+  costs 6.5 CPU-h at the median posterior and 6.6 on average. θ_ref and the starts
+  are AV6's and were not rerun.
 - **Against AV6.** AV6's median of 6.57 per posterior includes its MAP and its
   800-cell ensemble.
 - **For a new dataset.** R4 needs the MAP only for the start. It needs no ensemble,
   because the design is shared.
+
+## 8. Code notes
+
+`esl.jl`'s merge helpers are adapted from `dev/scripts/av6_89_b7.jl`, not copied
+unchanged as the comment at `esl.jl:625` says. `draws_of` and `sacct_cpuh` were
+rewritten, `jobs_of` is new, and `in_band` was dropped. `esl.jl` is frozen at the tag,
+so the comment stays.
