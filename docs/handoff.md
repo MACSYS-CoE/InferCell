@@ -23,17 +23,19 @@
   marginals, AV6 resolves 5 and R4 resolves 3.
 - **Most of the shift toward V6 is already in the frozen arm**, which holds the
   emulator at θ_ref. By the rule the frozen arm is still resolved on S_0779 and
-  krnadeg, but by 0.003 each, too little to say which step closes either gap.
-- **Moves clear of chain noise:** the frozen steps on S_0779 and krnadeg (4.7 and
-  5.6 SE), S_0607's step from frozen to R4 (4.1 SE) and σ_b's total move (3.7 SE).
+  krnadeg, but by about 0.003 each, too little to say which step closes either gap.
+- **Moves clear of chain noise:** R4's total moves from AV6 on S_0779, krnadeg,
+  S_0607 and σ_b (6.6, 7.8, 3.7 and 3.7 SE), the frozen steps on S_0779 and krnadeg
+  (4.7 and 5.6 SE), and S_0607's step from frozen to R4 (4.1 SE).
 - **What moves the frozen arm is open.** It could be the emulator's S, the direction
   of its δ change, or less Monte Carlo noise. This run does not separate them
   (result §5).
 - **Over V7's 50, R4 is no closer to the exact posterior than AV6.** The paired
   difference is within 1.4 SE except on σ_b (−0.041 ± 0.015, a smaller mean d but
   the same mean |d|), and the |d| > 3 MCSE counts are 91 and 91. Against the 50,
-  m0_v6's move is 3.4 paired SD on S_0779, 2.2 on σ_b, 1.5 on krnadeg (3.2 without
-  r24) and 1.3 on S_0607.
+  m0_v6's move is 3.4 paired SD on S_0779 (0 of 50 move as far), 2.2 on σ_b (4),
+  1.5 on krnadeg (2) and 1.3 on S_0607 (5). The units differ and regression to the
+  mean may play a part (result §6).
 - **Cost:** 346.8 CPU-h, of which the design is 125.4 and the 51 posteriors' chains
   213.0. With the design spread over them, that is 6.5 CPU-h at the median posterior
   and 6.6 on average.

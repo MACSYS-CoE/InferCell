@@ -19,12 +19,13 @@ They are archived, with a smoke copy, in `infercell-kim226-archive-2026-11-30`
   goes from W1 0.091 to 0.185. Over all six marginals, AV6 resolves 5 and R4 resolves 3.
 - **Most of the shift toward V6 is already in the frozen arm**, which holds the
   emulator at m0_v6's θ_ref. It moves S_0779 to −0.115 and krnadeg to +0.163.
-  - By the rule, the frozen arm is still resolved on both, by 0.003 each, and R4 is
-    not. These margins are too small to say which step closes either gap.
-  - The moves that are clear of chain noise are the frozen steps on S_0779 and
-    krnadeg (4.7 and 5.6 SE), S_0607's step from frozen to R4 (−0.252, 4.1 SE), and
-    σ_b's total move (−0.236, 3.7 SE). The split of σ_b's move between the two steps
-    is not.
+  - By the rule, the frozen arm is still resolved on both, by about 0.003 each, and
+    R4 is not, on S_0779 by 0.017. These margins are too small to say which step
+    closes either gap.
+  - Clear of chain noise: R4's total moves from AV6 on S_0779, krnadeg, S_0607 and
+    σ_b (6.6, 7.8, 3.7 and 3.7 SE), the frozen steps on S_0779 and krnadeg (4.7 and
+    5.6 SE), and S_0607's step from frozen to R4 (4.1 SE). The split of σ_b's move
+    between the two steps is not clear of it.
   - This run does not separate what moves the frozen arm (§5).
 - **Over V7's 50 replicates, R4 and AV6 are almost the same against the exact
   sampler.** The paired difference is within 1.4 SE on five parameters. On σ_b it is
@@ -77,9 +78,7 @@ Earlier preflights ran at 87de10b and 4edbc27 (jobs 21978370–21978371,
     (3.441);
   - prereg §3 asks for the emulator's predictive SD beside the MC SE. Per point, the
     median ratio over δ's entries is 0.246 at the median point (0.171–0.566 over the
-    51). That is below the emulator's realised error, about 0.80 of the MC SE
-    (above), so its own SD understates its error. The emulator mean is plugged in,
-    and this SD is not;
+    51). The emulator mean is plugged in, and this SD is not;
   - over log diag S, RMS z = 2.420. The pre-registration set no line on S;
   - the bulk factor's KL from the archived one (at σ_b's prior median) has a median of
     0.266. The same KL for one bootstrap replicate of each archived ensemble has a
@@ -145,7 +144,7 @@ Merge, job 22008621.
   - Still resolved: ENO and σ_b, and σ_b's W1 doubles.
   - Newly resolved: S_0607.
 - **The frozen arm** resolves 3 of 6. On S_0779 and krnadeg it is resolved by only
-  0.003 each; it also resolves ENO.
+  about 0.003 each; it also resolves ENO.
 - **Convergence of these fits** (job 22048718; read after the merge, at 18e8161):
 
   | fit | worst R̂ | smallest bulk ESS |
@@ -157,7 +156,8 @@ Merge, job 22008621.
 
 **Where R4's move comes from.** Each shift goes from AV6 to frozen to R4. The SE is
 chain noise only, not the reference's Monte Carlo noise. It takes each fit's mean to
-have MCSE 1/√ESS in V6 SD, from the bulk ESS above (job 22048718). That assumes each
+have MCSE 1/√ESS in V6 SD, from the per-parameter bulk ESS in `convergence_v6.md`
+(job 22048718). That assumes each
 fit's posterior SD equals V6's, and that the fits are independent, although they
 share chain seeds and starts.
 
@@ -172,9 +172,9 @@ share chain seeds and starts.
 - **Most of the shift toward V6 on S_0779 and krnadeg is in the frozen arm**, whose
   emulator's δ and S do not move with θ. Those steps are 4.7 and 5.6 SE.
 - **This run cannot say which step closes the two gaps.** By the rule, the frozen
-  arm is still resolved on both, by 0.003 each, and R4 is not, by 0.017 on S_0779
-  and 0.077 on krnadeg. The frozen arm's margins are too small to carry the split,
-  and the steps from frozen to R4 are 1.2 and 1.7 SE.
+  arm is still resolved on both, by about 0.003 each, and R4 is not, by 0.017 on
+  S_0779 and 0.077 on krnadeg. The frozen arm's margins are too small to carry the
+  split, and the steps from frozen to R4 are 1.2 and 1.7 SE.
 - **S_0607 opens in the step from frozen to R4** (−0.252, 4.1 SE).
 - **σ_b's total move is clear (−0.236, 3.7 SE), but its split is not.** Each step is
   1.5–1.7 SE.
@@ -218,8 +218,8 @@ d_r = (mean − mean_V7) / sd_V7, paired by replicate (merge, job 22008621).
   In those units, m0_v6's move (R4 − AV6 in §5) is:
   - 3.4 SD on S_0779, and no replicate moves as far;
   - 2.2 on σ_b (4 of 50 move as far);
-  - 1.5 on krnadeg (2 of 50). One replicate, r24, moves by −2.16; without it the SD
-    is 0.162 and m0_v6's move is 3.2 SD;
+  - 1.5 on krnadeg (2 of 50). Both movers, r24 (−2.16) and r15 (−0.54), are R4
+    correcting a positive AV6 error (d +1.61 and +0.50), as on m0_v6;
   - 1.3 on S_0607 (5 of 50).
 
   The units differ: m0_v6's move is in V6 SD, the replicates' in V7 SD. S_0779 and
