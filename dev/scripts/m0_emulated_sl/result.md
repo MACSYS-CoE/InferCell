@@ -163,22 +163,25 @@ treats each fit's mean as having MCSE 1/√ESS in V6 SD, from the bulk ESS above
   1.5–1.7 SE.
 
 The pre-registration labels frozen − AV6 as "the design pooling the reference's Monte
-Carlo noise". The data do not support that label on their own:
-- **KIM-90's n1600 arm** doubled the reference to 1,600 cells. It moved δ by 0.189 and
-  the three shifts by +0.164, −0.041 and −0.105.
-- **Its postmean arm** recomputed δ and S at the posterior mean. It moved δ by 0.344
-  and the shifts by +0.176, −0.156 and −0.023 (`gap_diag_kim90_result.md` §3–4).
-- **The frozen arm** has a δ 0.311 from the archived one (job 22000372), a distance
-  like postmean's. Yet it moves S_0779 and krnadeg 2.0 and 2.6 times as far as
-  postmean did (+0.353, −0.401).
-
-The frozen arm also changes S: its S has a pooled correlation R and smoothed
-variances, not the ensemble's own. So the frozen step may come from:
+Carlo noise". This run cannot test that label. The frozen arm changes δ and S
+together. Its δ is 0.311 from the archived one (job 22000372), and its S has a pooled
+correlation R and smoothed variances, not the ensemble's own. So the frozen step may
+come from:
 - the emulator's S;
 - the direction of its δ change;
 - or less Monte Carlo noise.
 
-This run does not separate them.
+The evidence at hand points both ways:
+- **For noise.** At m0_v6, the frozen bulk factor's KL from the archived one is 0.508.
+  One bootstrap replicate of the archived ensemble is 0.513 from it (job 22000372).
+- **Against noise, weakly.** KIM-90's arms moved δ by 0.189 (n1600, 1,600 cells) and
+  0.344 (postmean, δ and S at the posterior mean), against 0.311 here
+  (`gap_diag_kim90_result.md` §3–4). Per unit of ‖Δδ‖, S_0779 moved 0.87, 0.51 and
+  1.14, and krnadeg 0.22, 0.45 and 1.29.
+- **KIM-90's caveats.** It says n1600 is not an upper bound on the noise effect, and
+  that its arms cannot separate δ's dependence on θ from its sampling noise.
+
+Neither settles it, and this run does not separate the three causes.
 
 ## 6. Against V7 over the 50 (AV6 rule 5, information)
 
