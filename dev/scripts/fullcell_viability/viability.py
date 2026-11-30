@@ -16,7 +16,9 @@ It recounts KIM-58's cells from the archive, with the definitions in KIM-59 (Dec
 Before reading a file it checks the file's SHA-256 against the archive's SHA256SUMS, and it
 stops on any file that is missing from the list or does not match. The recount is made from
 the cell rows. It is then compared, draw by draw, with KIM-58's summary/draws_<width>.csv
-(aggregate.py at 2601ffd), and any disagreement stops the script.
+(aggregate.py at 2601ffd), and any disagreement stops the script. The health rule here is
+transcribed from §1, as aggregate.py's is, so the comparison catches errors in reading the
+rows and assembling the counts, not a misreading of §1 that both share.
 
 Per width it reports:
 - the share of cells that complete, with a 95% percentile interval from a bootstrap that
