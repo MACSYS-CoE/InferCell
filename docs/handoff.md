@@ -28,8 +28,8 @@ Their S sum to 0.755 of V, 0.045 short of 0.80. All 6 eligible constants enter t
   - The other three ODE modules are not resolved from zero.
   - The residual 1 − ΣL is 0.237 (SE 0.112).
 - **The shares depend on 56 draws.** Those draws, with 3 or fewer healthy cells, supply 91% of
-  mean(v_d). With their v_d at 0, every share would be 0.85 times its value here. The block
-  would not change.
+  mean(v_d). With their v_d at 0, every S_i, L_i and module share would be 0.85 times its
+  value here, and the residual would rise to 0.35. The block would not change.
 - **Width dependence.** At double width, cholesterol transport leads (S 0.365), and RNAP kcat
   and the mRNA degradation kcat drop out. FBA.kcatF is in the block at the default width
   only, 0.4 SE above c.

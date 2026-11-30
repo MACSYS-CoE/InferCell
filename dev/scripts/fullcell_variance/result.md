@@ -7,13 +7,12 @@ read are in two Decision log entries of 2026-11-30. The design is in `README.md`
 **Verdict.** The rule names a block of **6 constants in 3 modules**.
 - Their first-order indices sum to **0.755** of doubling time's parameter variance V. That
   is short of the 0.80 target by 0.045, so §4.4 takes every eligible constant.
-  - The shortfall is under one SD of a three-constant sum in the pilots (0.056, job 21983662).
 - No tie arose at the block's edge, and the cap of 25 was not reached.
   - `rule.md`'s "capped true" means only that 0.80 was not reached.
-- **The block does not depend on V; the shares do.**
-  - 91% of mean(v_d) comes from 56 draws whose v_d is inflated (§2).
-  - If their v_d were 0, every share would be 0.85 times what is reported here.
-  - The block would not change: each S_i and the threshold c scale together.
+- **The shares rest on 56 draws whose v_d is inflated (§2).** They supply 91% of mean(v_d).
+  - If their v_d were 0, every S_i, L_i and module share would be 0.85 times its value here.
+  - The block would not change. Eligibility (S_i > c) does not depend on V, and the block's
+    sum would fall further below 0.80.
 
 | rank | constant | module | what it is | S | SE |
 |---|---|---|---|---|---|
@@ -31,7 +30,9 @@ read are in two Decision log entries of 2026-11-30. The design is in `README.md`
 - **Only gene expression is resolved as the leading module.** Its interval's lower end
   (0.418) is above every other module's upper end.
   - Transport and replication exclude zero.
-  - Neither is resolved against the three other ODE modules, whose intervals reach 0.110–0.147.
+  - Transport's lower end (0.104) clears ode_nucleotide's upper end (0.103) by 0.001. It
+    does not clear ode_lipid's (0.110) or ode_central_aa's (0.147).
+  - Replication's lower end (0.005) clears none of them.
 - **Why three widths are reported.** The block is read at the default width, gSD 1.3.
   - That width replaced prereg §2's gSD 2 in the Decision log entries of 2026-11-29 (KIM-58).
   - Post-hoc, gSD 1.3 would fail its own width rule (KIM-58 `result.md` §3).
@@ -43,12 +44,14 @@ read are in two Decision log entries of 2026-11-30. The design is in `README.md`
   - The check of record is job 21999171, at bfb4b2d.
   - The rule of record is job 22004544, at cf5a59e. It reruns job 22000171 (bfb4b2d) with
     §3's censored-share assertion added in review. `indices.tsv` is identical, and `rule.md`
-    differs only in its censoring table.
+    differs only in its censoring table and the note under it.
   - Each ran from a detached worktree at a pushed commit, and `../launcher_guard.sh` refused
     a dirty tree.
 - **Inputs.** KIM-58's archive, `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`.
   - The per-cell rows give T and v_d (stage `vd`).
   - `draws/<width>/u.csv` gives the 838 log-multipliers (stage `rule`).
+  - KIM-58's committed `dev/scripts/fullcell_prior_predictive/results/production/draws_<width>.csv`
+    gives the censored flag. `rule.jl` reads it from its own checkout for §3's check.
 - **Archive.** `/fred/oz022/tkimpson/infercell-kim186-2026-11-30/` holds the results, the logs,
   `jobs.tsv` and `COMMIT`.
   - Its `SHA256SUMS` covers every file outside `logs/`, except itself.
@@ -99,13 +102,14 @@ is 16% of Var(T).
 **What sets mean(v_d).**
 - 49.169 of mean(v_d) = 53.908 (91%) comes from the 56 ranked draws with 3 or fewer healthy
   cells. Amendment 1 item 1 says their v_d is inflated.
-- With their v_d at 0, V would be 326.855, and every S_i, L_i and share would be 0.850 times
-  its value here:
-  - the block sum 0.64, the shortfall 0.16;
-  - gene expression 0.45;
-  - the residual 0.35.
-- The block would not change, because the permutation threshold scales with V too.
-- This is a bound, not an estimate.
+- **With their v_d at 0,** V would be 326.855.
+- **What would scale by 0.850:** every S_i, L_i, module share and the threshold c. The block
+  sum would be 0.64 and gene expression 0.45.
+- **What would rise instead:** the shortfall, to 0.16, and the residual 1 − ΣL, to 0.35.
+- **The block would not change.** Eligibility does not depend on V, and the sum moves further
+  below 0.80.
+- **This is a bound, and it assumes the other 780 draws' v_d is right.** Under that
+  assumption, each share lies between 0.85 and 1 times its reported value.
 
 ## 3. The synthetic check (prereg §5), before §4 was read
 
@@ -137,8 +141,10 @@ judges each S_i family-wise…"; Tom's calls).
 - **The drafted constants.** The drafted set had margins far below 2 SE: the SE of a
   nonzero index is about 2√(S(1−S)/N), not the null SE of 0.011.
   - With the measured spreads, Amendment 1 item 6 cannot be met in full (job 21983662): the
-    0.29 − 0.22 gap is 1.7 SD of its spread, and the top-3 sum sits 2.0 SD above 0.80.
+    0.29 − 0.22 gap is 1.67 SD of its spread, and the top-3 sum sits 1.96 SD above 0.80.
   - The gate does not judge order inside the block.
+  - The KIM-186 comment that fixed the constants said item 6 was "met at its limit". It is
+    not, by these figures.
 - **Summed binned S cannot carry a module interval.**
   - Its bootstrap SE overstates its spread about 7× in the largest modules. A bootstrap copy
     shares a bin with its original, and the resulting bias is correlated across constants.
@@ -148,7 +154,8 @@ judges each S_i family-wise…"; Tom's calls).
 - **Joint module intervals.**
   - The gate's first run (job 21990473) had 4 per-module 90% misses in 3 of its 4 cases, each
     by 0.001–0.011.
-  - At the pilots' rates that has about a 1–2% chance. It is not explained.
+  - How unlikely that is: in the pilots, 13–14% of cases had at least one miss. At that
+    rate, a miss in 3 or more of 4 cases has about a 1% chance. It is not explained.
   - Module intervals were then made 90% joint over the 6 modules (z = 2.394), before §4 was
     read.
   - The re-run (job 21999171) judges the same four realisations, so it is not independent
@@ -179,8 +186,11 @@ judges each S_i family-wise…"; Tom's calls).
   (0.053, 0.422). It is the share outside the linear part: interactions and non-linear
   effects.
 - **FBA.kcatF.** S is 0.055 (SE 0.021) and L is 0.015 (SE 0.011), at the default width only.
-  - The gap is not resolved. The constants just below c show the same pattern, selection
-    near c inflates S, and at half and double width its S ≈ L.
+  - The gap is not resolved.
+    - Several constants just below c show the same pattern: PUNP5.KmSub1, GAPD.kcatF and
+      R_THR4abc.KmProd1.
+    - Selection near c inflates S.
+    - At half and double width its S ≈ L.
   - The other five block constants have S ≈ L.
 - **Tom's call 2.** Call 2 says the work stops if the module intervals are too wide to name
   the leading modules. Tom read it after seeing these intervals (2026-11-30):
