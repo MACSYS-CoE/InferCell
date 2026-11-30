@@ -19,18 +19,16 @@ They are archived, with a smoke copy, in `infercell-kim226-archive-2026-11-30`
   goes from W1 0.091 to 0.185. Over all six marginals, AV6 resolves 5 and R4 resolves 3.
 - **Most of the shift toward V6 is already in the frozen arm**, which holds the
   emulator at m0_v6's θ_ref. It moves S_0779 to −0.115 and krnadeg to +0.163.
-  - By the rule, the frozen arm is still resolved on both, by 0.003 each. So both
-    closures fall in the step from frozen to R4.
-  - That split is not robust. R4 is unresolved on S_0779 by only 0.017, and the
-    step from frozen to R4 there (+0.086) is inside KIM-90's floor and 1.2 SE of
-    chain noise.
-  - The robust moves are the frozen steps on S_0779 and krnadeg (4.7 and 5.6 SE),
-    S_0607's step from frozen to R4 (−0.252, 4.1 SE), and σ_b's total move (−0.236,
-    3.7 SE). The split of σ_b's move between the two steps is not robust.
+  - By the rule, the frozen arm is still resolved on both, by 0.003 each, and R4 is
+    not. These margins are too small to say which step closes either gap.
+  - The moves that are clear of chain noise are the frozen steps on S_0779 and
+    krnadeg (4.7 and 5.6 SE), S_0607's step from frozen to R4 (−0.252, 4.1 SE), and
+    σ_b's total move (−0.236, 3.7 SE). The split of σ_b's move between the two steps
+    is not.
   - This run does not separate what moves the frozen arm (§5).
 - **Over V7's 50 replicates, R4 and AV6 are almost the same against the exact
   sampler.** The paired difference is within 1.4 SE on five parameters. On σ_b it is
-  −0.041 ± 0.015, in R4's favour.
+  −0.041 ± 0.015: R4's mean d is the smaller, but its mean |d| is the same.
 - **Cost:** 346.8 CPU-h. The design is 125.4 and the 51 R4 posteriors' chains are
   213.0.
 
@@ -49,13 +47,12 @@ They are archived, with a smoke copy, in `infercell-kim226-archive-2026-11-30`
 
 The plumbing smoke ran at 95e6ab9 through efd5ff5 (jobs 21977191–21999049) and is
 disclosed in prereg §5. It used 5.1 CPU-h. Its outdir is
-`infercell-kim226-smoke-2026-11-30`; its `jobs.tsv` lists every job. Two points the
-frozen prereg §5 does not list:
-- the smoke ran two smoke-mode preflights (21977192, 21977632);
-- two smoke jobs failed. The merge 21977642 failed and was rerun as 21978359. The
-  held-out check 21979670 failed on an undefined `v6`, fixed at efd5ff5 and rerun as
-  21999048. The merge 21979673, which waited on 21979670, is still queued and cannot
-  run.
+`infercell-kim226-smoke-2026-11-30`; its `jobs.tsv` lists every smoke job except the
+precompile 21979669. Three points prereg §5 does not spell out:
+- 21977192 and 21977632 were smoke-mode preflights;
+- the merge 21977642 failed and was rerun as 21978359;
+- the merge 21979673, which waited on the failed held-out check 21979670, is still
+  queued and cannot run.
 
 Earlier preflights ran at 87de10b and 4edbc27 (jobs 21978370–21978371,
 21978612–21978613).
@@ -80,7 +77,9 @@ Earlier preflights ran at 87de10b and 4edbc27 (jobs 21978370–21978371,
     (3.441);
   - prereg §3 asks for the emulator's predictive SD beside the MC SE. Per point, the
     median ratio over δ's entries is 0.246 at the median point (0.171–0.566 over the
-    51). The emulator mean is plugged in, and this SD is not;
+    51). That is below the emulator's realised error, about 0.80 of the MC SE
+    (above), so its own SD understates its error. The emulator mean is plugged in,
+    and this SD is not;
   - over log diag S, RMS z = 2.420. The pre-registration set no line on S;
   - the bulk factor's KL from the archived one (at σ_b's prior median) has a median of
     0.266. The same KL for one bootstrap replicate of each archived ensemble has a
@@ -97,9 +96,9 @@ tolerance was 1e-10.
 
 control_v6 reruns the fixed-δ route on this branch with AV6's seeds and starts. It
 reproduces AV6's archived m0_v6 draws bitwise: the maximum |difference| is 0 (merge,
-job 22008621). The preflight had found today's fixed-δ log density up to 6.3e-9 from
-the archived lp (`preflight.md` §5), so a bitwise match was not assured. This run did not
-look into why it held.
+job 22008621). The preflight had found today's fixed-δ log density differing from the
+archived lp by up to 6.3e-9, relative (`preflight.md` §5), so a bitwise match was not
+assured. This run did not look into why it held.
 
 ## 4. SBC (the pass line; AV6 rule 3)
 
@@ -156,9 +155,11 @@ Merge, job 22008621.
   | frozen_v6 | 1.014 | 304 |
   | AV6's archived v6 | 1.010 | 406 |
 
-**Where R4's move comes from.** Each shift goes from AV6 to frozen to R4. The SE
-treats each fit's mean as having MCSE 1/√ESS in V6 SD, from the bulk ESS above
-(job 22048718), and the fits as independent.
+**Where R4's move comes from.** Each shift goes from AV6 to frozen to R4. The SE is
+chain noise only, not the reference's Monte Carlo noise. It takes each fit's mean to
+have MCSE 1/√ESS in V6 SD, from the bulk ESS above (job 22048718). That assumes each
+fit's posterior SD equals V6's, and that the fits are independent, although they
+share chain seeds and starts.
 
 | parameter | frozen − AV6 | R4 − frozen | R4 − AV6 |
 |---|---|---|---|
@@ -170,11 +171,10 @@ treats each fit's mean as having MCSE 1/√ESS in V6 SD, from the bulk ESS above
 
 - **Most of the shift toward V6 on S_0779 and krnadeg is in the frozen arm**, whose
   emulator's δ and S do not move with θ. Those steps are 4.7 and 5.6 SE.
-- **By the rule, both closures fall in the step from frozen to R4.** The frozen arm
-  is still resolved on both, by 0.003 each, and R4 is not, by 0.017 on S_0779 and
-  0.077 on krnadeg. On S_0779 that verdict rests on small margins. The step itself
-  is 1.2 SE and inside KIM-90's floor (0.086 against 0.164). On krnadeg it is
-  1.7 SE, though above the floor (0.117 against 0.057).
+- **This run cannot say which step closes the two gaps.** By the rule, the frozen
+  arm is still resolved on both, by 0.003 each, and R4 is not, by 0.017 on S_0779
+  and 0.077 on krnadeg. The frozen arm's margins are too small to carry the split,
+  and the steps from frozen to R4 are 1.2 and 1.7 SE.
 - **S_0607 opens in the step from frozen to R4** (−0.252, 4.1 SE).
 - **σ_b's total move is clear (−0.236, 3.7 SE), but its split is not.** Each step is
   1.5–1.7 SE.
@@ -188,17 +188,11 @@ come from:
 - the direction of its δ change;
 - or less Monte Carlo noise.
 
-The evidence at hand points both ways:
-- **For noise.** At m0_v6, the frozen bulk factor's KL from the archived one is 0.508.
-  One bootstrap replicate of the archived ensemble is 0.513 from it (job 22000372).
-- **Against noise, weakly.** KIM-90's arms moved δ by 0.189 (n1600, 1,600 cells) and
-  0.344 (postmean, δ and S at the posterior mean), against 0.311 here
-  (`gap_diag_kim90_result.md` §3–4). Per unit of ‖Δδ‖, S_0779 moved 0.87, 0.51 and
-  1.14, and krnadeg 0.22, 0.45 and 1.29.
-- **KIM-90's caveats.** It says n1600 is not an upper bound on the noise effect, and
-  that its arms cannot separate δ's dependence on θ from its sampling noise.
-
-Neither settles it, and this run does not separate the three causes.
+This run does not separate the three causes, and KIM-90's arms could not separate δ's
+dependence on θ from its sampling noise either (`gap_diag_kim90_result.md` §4c). For
+scale: at m0_v6, the frozen bulk factor's KL from the archived one is 0.508, and one
+bootstrap replicate of the archived ensemble is 0.513 from it. Over the 51 held-out
+points that bootstrap KL has a median of 0.206 (job 22000372).
 
 ## 6. Against V7 over the 50 (AV6 rule 5, information)
 
@@ -224,12 +218,14 @@ d_r = (mean − mean_V7) / sd_V7, paired by replicate (merge, job 22008621).
   In those units, m0_v6's move (R4 − AV6 in §5) is:
   - 3.4 SD on S_0779, and no replicate moves as far;
   - 2.2 on σ_b (4 of 50 move as far);
-  - 1.5 on krnadeg (2 of 50; r24 moves by −2.16);
+  - 1.5 on krnadeg (2 of 50). One replicate, r24, moves by −2.16; without it the SD
+    is 0.162 and m0_v6's move is 3.2 SD;
   - 1.3 on S_0607 (5 of 50).
 
-  Only S_0779's move stands out from the replicates. The units differ: m0_v6's move is
-  in V6 SD, the replicates' in V7 SD. m0_v6 was also chosen for its large AV6 gaps, so
-  part of its move toward V6 may be regression to the mean.
+  The units differ: m0_v6's move is in V6 SD, the replicates' in V7 SD. S_0779 and
+  krnadeg are also m0_v6's two largest AV6 gaps. A gap that is partly noise tends to
+  shrink under any change to the reference, so part of their move toward V6 may be
+  regression to the mean.
 
 ## 7. Cost
 
