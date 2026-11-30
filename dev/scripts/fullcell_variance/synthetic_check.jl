@@ -3,9 +3,14 @@
 #
 #   julia --project=<repo> dev/scripts/fullcell_variance/synthetic_check.jl <results dir> [pilot R]
 #
-# It reads only draw-level quantities: Var(T) and the 836 measured v_d at the default
-# width (vd_default.csv), and the module map. It never reads u.csv. The inputs u are
-# fresh iid N(0, s²) at the default width's s, so the truth is exact.
+# It reads only draw-level quantities: Var(T) and the measured v_d of each width's
+# ranked draws (vd_<width>.csv), and the module map. It never reads u.csv. The inputs u
+# are fresh iid N(0, s²) at the default width's s, so the truth is exact.
+#
+# Each case runs the rule as rule.jl does, second stage included: after the default-
+# width set, the same rng makes two more sets with the same truth, 989 draws with the
+# half width's v_d and 417 with the double width's, and a tie at the block's edge is
+# settled on them by `stage2` (Amendment 1 item 5).
 #
 # Gate (N = 836, the default width's ranked draws; N = 10³ is reported):
 # - sparse: T linear in 5 constants with true S = SPARSE_S. The block must hold no
@@ -25,20 +30,21 @@ const SPARSE_S = [0.38, 0.27, 0.20, 0.10, 0.05]
 const S_DEFAULT = log(1.3)
 
 function setup(resdir)
-    vd = read_vd(joinpath(resdir, "vd_default.csv"))
+    vds = Dict(w => read_vd(joinpath(resdir, "vd_$w.csv")) for w in ("default", "half", "double"))
+    Vsigs = Dict(w => var(x.T; corrected = false) - mean(x.v) for (w, x) in vds)
     ids, groups = read_modules(joinpath(resdir, "modules.tsv"))
-    Vsig = var(vd.T; corrected = false) - mean(vd.v)
     member(g, k) = findall(==(g), groups)[k]
-    return (; vd, ids, groups, Vsig, member)
+    return (; vd = vds["default"], Vsig = Vsigs["default"], vds, Vsigs, ids, groups, member)
 end
 
 # The 5 sparse constants: the first of each of five modules, in SPARSE_S's order.
 sparse_idx(st) = [st.member(g, 1) for g in MODULES[1:5]]
 
-function make_case(kind, N, rng, st)
+function make_case(kind, N, rng, st; w = "default")
     P = length(st.groups)
+    Vsig, vd = st.Vsigs[w], st.vds[w]
     U = S_DEFAULT .* randn(rng, N, P)
-    v = st.vd.v[rand(rng, 1:length(st.vd.v), N)]
+    v = vd.v[rand(rng, 1:length(vd.v), N)]
     truth = zeros(P)
     inter = Int[]
     if kind == :sparse
@@ -55,18 +61,26 @@ function make_case(kind, N, rng, st)
         truth[weak] .= 0.004
         inter = [st.member("cme_replication", 1), st.member("ode_transport_other", 107)]
     end
-    c = sqrt.(truth .* st.Vsig) ./ S_DEFAULT
+    c = sqrt.(truth .* Vsig) ./ S_DEFAULT
     T = 110 .+ U * c
     if !isempty(inter)
-        g = sqrt(0.30 * st.Vsig) / S_DEFAULT^2
+        g = sqrt(0.30 * Vsig) / S_DEFAULT^2
         T .+= g .* U[:, inter[1]] .* U[:, inter[2]]
     end
     T .+= sqrt.(v) .* randn(rng, N)
     return U, T, v, truth, inter
 end
 
-function judge(kind, a, truth, st)
-    blk = select_block(a.S, a.c; target = TARGET, cap = CAP, boot = a.Sboot)
+# The default-width set and, from the same rng, the second stage's two sets.
+function make_with_stage2(kind, N, rng, st; boot = BOOT)
+    U, T, v, truth, _ = make_case(kind, N, rng, st)
+    h = make_case(kind, length(st.vds["half"].T), rng, st; w = "half")
+    d = make_case(kind, length(st.vds["double"].T), rng, st; w = "double")
+    return U, T, v, truth, stage2(h[1:3], d[1:3]; reps = boot)
+end
+
+function judge(kind, a, truth, st, st2)
+    blk = select_block(a.S, a.c; target = TARGET, cap = CAP, boot = a.Sboot, stage2 = st2)
     lines = String[]
     mod_ok = true
     for m in a.mods
@@ -105,6 +119,7 @@ function report(io, kind, N, a, truth, st, j)
     else
         @printf(io, "- eligible with true S 0: %d (at most 1 passes); eligible sum %.3f\n", j.detail.zero_elig, sum(a.S[j.blk.eligible]; init = 0.0))
     end
+    println(io, "- tie at the edge: ", j.blk.tie)
     @printf(io, "- linear residual 1 − ΣL: %.3f (SE %.3f)\n", a.resid, a.resid_se)
     println(io, "- **$(j.pass ? "PASS" : "FAIL")**; module intervals all cover: $(j.mod_ok)\n")
     println(io, "| module | estimator | truth | estimate | SE (90% interval) | covers |\n|---|---|---|---|---|---|")
@@ -122,9 +137,9 @@ function gate(resdir)
                 length(st.vd.T), st.Vsig, mean(st.vd.v), BOOT, PERMS, SEED)
         for (kind, N, dseed) in ((:sparse, 836, 20261130), (:diffuse, 836, 20261131),
                                  (:sparse, 1000, 20261132), (:diffuse, 1000, 20261133))
-            U, T, v, truth, _ = make_case(kind, N, Xoshiro(dseed), st)
+            U, T, v, truth, st2 = make_with_stage2(kind, N, Xoshiro(dseed), st)
             a = analyse(U, T, v, st.groups)
-            j = judge(kind, a, truth, st)
+            j = judge(kind, a, truth, st, st2)
             N == 836 && push!(gated, j.pass)
             report(io, kind, N, a, truth, st, j)
             flush(io)
@@ -139,14 +154,17 @@ function pilot(resdir, R)
     st = setup(resdir)
     five = sparse_idx(st)
     est, ses, passes, top3 = zeros(R, 5), zeros(R, 5), falses(R), zeros(R)
-    cs = zeros(R)
+    cs, ks, ties, exact, within = zeros(R), zeros(Int, R), falses(R), falses(R), falses(R)
     for r in 1:R
-        U, T, v, truth, _ = make_case(:sparse, 836, Xoshiro(20261200 + r), st)
+        U, T, v, truth, st2 = make_with_stage2(:sparse, 836, Xoshiro(20261200 + r), st; boot = 200)
         a = analyse(U, T, v, st.groups; boot = 200, perms = 200)
-        j = judge(:sparse, a, truth, st)
+        j = judge(:sparse, a, truth, st, st2)
         est[r, :] .= a.S[five]; ses[r, :] .= a.se[five]; passes[r] = j.pass
-        top3[r] = sum(a.S[five[1:3]]); cs[r] = a.c
-        println("pilot $r: pass $(j.pass), S $(round.(a.S[five]; digits = 4)), c $(round(a.c; digits = 4))")
+        top3[r] = sum(a.S[five[1:3]]); cs[r] = a.c; ks[r] = length(j.blk.block)
+        ties[r] = j.blk.tie.tested && j.blk.tie.tied
+        exact[r] = j.detail.inside && j.detail.exact; within[r] = all(j.detail.within)
+        println("pilot $r: pass $(j.pass), block $(st.ids[j.blk.block]), tie $(ties[r]), S $(round.(a.S[five]; digits = 4)), SE $(round.(a.se[five]; digits = 4)), c $(round(a.c; digits = 4))")
+        flush(stdout)
     end
     out = joinpath(resdir, "synthetic_pilot.md")
     open(out, "w") do io
@@ -157,7 +175,10 @@ function pilot(resdir, R)
                     mean(abs.(est[:, k] .- SPARSE_S[k]) .<= 2 .* ses[:, k]))
         end
         @printf(io, "\n- top-3 sum: mean %.4f, SD %.4f (truth 0.85; distance from 0.80 in SDs: %.1f)\n", mean(top3), std(top3), (0.85 - 0.80) / std(top3))
-        @printf(io, "- threshold c: mean %.4f\n- full sparse criterion passed in %d of %d\n", mean(cs), count(passes), R)
+        @printf(io, "- threshold c: mean %.4f\n", mean(cs))
+        @printf(io, "- block size: %s (counts of 1:6)\n- tie at the edge in %d of %d\n", string([count(==(k), ks) for k in 1:6]), count(ties), R)
+        @printf(io, "- block exactly the top 3: %d of %d; all 5 within 2 SE: %d of %d\n", count(exact), R, count(within), R)
+        @printf(io, "- full sparse criterion passed in %d of %d\n", count(passes), R)
     end
     println("-> ", out)
 end

@@ -53,6 +53,28 @@ end
 
 normal_interval(x, se) = (x - Z90 * se, x + Z90 * se)
 
+# The tie rule's second stage (Amendment 1 item 5) for select_block: the mean of S at
+# the half and double widths, `point`, and its replicates, `boot`. One Xoshiro(seed)
+# stream resamples the half design's rows and then the double's in each replicate.
+# h and d are (U, T, v).
+function stage2(h, d; reps = BOOT, seed = SEED)
+    rng = Xoshiro(seed)
+    Nh, Nd = length(h[2]), length(d[2])
+    mh, md = zeros(Int, Nh, reps), zeros(Int, Nd, reps)
+    for r in 1:reps
+        for _ in 1:Nh
+            mh[rand(rng, 1:Nh), r] += 1
+        end
+        for _ in 1:Nd
+            md[rand(rng, 1:Nd), r] += 1
+        end
+    end
+    bh = first_order_bootstrap(h...; bins = BINS, mults = mh)
+    bd = first_order_bootstrap(d...; bins = BINS, mults = md)
+    point = (first_order_indices(h...; bins = BINS).S .+ first_order_indices(d...; bins = BINS).S) ./ 2
+    return (; point, boot = (bh.S .+ bd.S) ./ 2)
+end
+
 # Everything §4 computes on one design, plus the module shares (Tom's calls of
 # 2026-11-30): the sum of binned S_i and the sum of linear indices L_i per module,
 # each with a bootstrap SE on §4.2's replicates and a 90% normal interval.

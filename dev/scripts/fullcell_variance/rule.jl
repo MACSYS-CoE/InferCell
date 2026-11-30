@@ -29,25 +29,6 @@ function collapse_ranking(x)
     return (; N = length(c), S = pt.S, V = pt.V, se = vec(std(bs.S; dims = 1)), c = pm.c)
 end
 
-# The tie rule's second stage (Amendment 1 item 5): one stream, seed 20261128; each
-# replicate resamples the half width's ranked draws and then the double width's.
-function stage2_boot(h, d; reps = BOOT)
-    rng = Xoshiro(SEED)
-    Nh, Nd = length(h.vd.T), length(d.vd.T)
-    mh, md = zeros(Int, Nh, reps), zeros(Int, Nd, reps)
-    for r in 1:reps
-        for _ in 1:Nh
-            mh[rand(rng, 1:Nh), r] += 1
-        end
-        for _ in 1:Nd
-            md[rand(rng, 1:Nd), r] += 1
-        end
-    end
-    bh = first_order_bootstrap(h.U, h.vd.T, h.vd.v; bins = BINS, mults = mh)
-    bd = first_order_bootstrap(d.U, d.vd.T, d.vd.v; bins = BINS, mults = md)
-    return (bh.S .+ bd.S) ./ 2
-end
-
 function main()
     outdir, resdir = ARGS
     check = read(joinpath(resdir, "synthetic_check.md"), String)
@@ -63,7 +44,9 @@ function main()
     end
     a, h, d = res["default"], res["half"], res["double"]
     col = collapse_ranking(data["default"])
-    st2 = (; point = (h.S .+ d.S) ./ 2, boot = stage2_boot(data["half"], data["double"]))
+    tri(x) = (x.U, x.vd.T, x.vd.v)
+    st2 = stage2(tri(data["half"]), tri(data["double"]))
+    st2.point == (h.S .+ d.S) ./ 2 || error("stage 2's point differs from the analysed widths")
     blk = select_block(a.S, a.c; target = TARGET, cap = CAP, boot = a.Sboot, stage2 = st2)
 
     # Per constant, all three widths.
