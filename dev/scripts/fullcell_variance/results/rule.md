@@ -33,13 +33,13 @@ The share with an interval is ΣL, the sum of the debiased linear indices L_i: t
 
 ## §6: per width
 
-| width | draws | ranked | ranked with T = 180 | mean collapse share, all draws |
-|---|---|---|---|---|
-| default | 1000 | 836 | 5 | 0.514 |
-| half | 1000 | 989 | 0 | 0.275 |
-| double | 1000 | 417 | 46 | 0.816 |
+| width | draws | ranked | ranked with T = 180 | censored (KIM-58's flag) | censored share | mean collapse share, all draws |
+|---|---|---|---|---|---|---|
+| default | 1000 | 836 | 5 | 4 | 0.005 | 0.514 |
+| half | 1000 | 989 | 0 | 0 | 0.000 | 0.275 |
+| double | 1000 | 417 | 46 | 46 | 0.110 | 0.816 |
 
-A censored draw has T = 180; KIM-58 counts 4, 0 and 46 censored at default, half and double. T at the 120-min cut and the cost of KIM-58's run are in KIM-58's `result.md`.
+A censored draw has T = 180; a ranked draw can also reach T = 180 uncensored, when its median healthy cell reaches SA2 at the window's end. §3's rank fallback is judged at the default width only (more than 10% censored), and does not apply. T at the 120-min cut and the cost of KIM-58's run are in KIM-58's `result.md`.
 
 ### The collapse share's own ranking (default width, all 1000 draws; not used)
 
