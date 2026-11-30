@@ -8,6 +8,8 @@
 include(joinpath(@__DIR__, "common.jl"))
 
 const WIDTHS = ("default", "half", "double")
+# KIM-58's committed per-draw table: its `censored` flag, for §3's rank fallback.
+kim58_draws(w) = joinpath(@__DIR__, "..", "fullcell_prior_predictive", "results", "production", "draws_$w.csv")
 
 function load(outdir, resdir, w, ids)
     vd = read_vd(joinpath(resdir, "vd_$w.csv"))
@@ -15,8 +17,14 @@ function load(outdir, resdir, w, ids)
     draws, uids, U = read_u(joinpath(outdir, "draws", w, "u.csv"))
     uids == ids || error("$w: u.csv's columns are not modules.tsv's constants in order")
     row = Dict(d => k for (k, d) in enumerate(draws))
+    h, rows = read_table(kim58_draws(w))
+    col(n) = findfirst(==(n), h)
+    ranked = filter(r -> isempty(r[col("dropped")]), rows)
+    parse.(Int, getindex.(ranked, col("draw"))) == vd.draw ||
+        error("$w: KIM-58's ranked draws are not vd_$w.csv's")
+    censored = count(r -> r[col("censored")] == "True", ranked)
     return (; vd, U = U[[row[d] for d in vd.draw], :], all = alld,
-            Uall = U[[row[d] for d in alld.draw], :])
+            Uall = U[[row[d] for d in alld.draw], :], censored)
 end
 
 # §6: the collapse share's own ranking, over every draw at the width (a dropped draw's
@@ -36,6 +44,11 @@ function main()
         error("the synthetic check has not passed; §4 is not read (prereg §5)")
     ids, groups = read_modules(joinpath(resdir, "modules.tsv"))
     data = Dict(w => load(outdir, resdir, w, ids) for w in WIDTHS)
+    # §3: more than 10% of the default width's ranked draws censored sends §4 to ranks,
+    # which this script does not implement.
+    d0 = data["default"]
+    d0.censored / length(d0.vd.T) <= 0.10 ||
+        error("§3's rank fallback applies at the default width ($(d0.censored) of $(length(d0.vd.T)) censored)")
     res = Dict{String, Any}()
     for w in WIDTHS
         x = data[w]
@@ -84,12 +97,13 @@ function main()
         r1, r2 = normal_interval(a.resid, a.resid_se)
         @printf(io, "\n- Residual, 1 − ΣL over all 838 (interactions, non-linear effects and what L misses): %.3f, SE %.3f, 90%% (%.3f, %.3f)\n", a.resid, a.resid_se, r1, r2)
         println(io, "\n## §6: per width\n")
-        println(io, "| width | draws | ranked | ranked with T = 180 | mean collapse share, all draws |\n|---|---|---|---|---|")
+        println(io, "| width | draws | ranked | ranked with T = 180 | censored (KIM-58's flag) | censored share | mean collapse share, all draws |\n|---|---|---|---|---|---|---|")
         for w in WIDTHS
             x = data[w]
-            @printf(io, "| %s | %d | %d | %d | %.3f |\n", w, length(x.all.draw), length(x.vd.T), count(==(180.0), x.vd.T), mean(x.all.collapse))
+            @printf(io, "| %s | %d | %d | %d | %d | %.3f | %.3f |\n", w, length(x.all.draw), length(x.vd.T), count(==(180.0), x.vd.T),
+                    x.censored, x.censored / length(x.vd.T), mean(x.all.collapse))
         end
-        println(io, "\nA censored draw has T = 180; KIM-58 counts 4, 0 and 46 censored at default, half and double. T at the 120-min cut and the cost of KIM-58's run are in KIM-58's `result.md`.\n")
+        println(io, "\nA censored draw has T = 180; a ranked draw can also reach T = 180 uncensored, when its median healthy cell reaches SA2 at the window's end. §3's rank fallback is judged at the default width only (more than 10% censored), and does not apply. T at the 120-min cut and the cost of KIM-58's run are in KIM-58's `result.md`.\n")
         @printf(io, "### The collapse share's own ranking (default width, all %d draws; not used)\n\nV = %.4f, threshold c = %.4f, eligible %d.\n\n| rank | constant | module | S | SE |\n|---|---|---|---|---|\n",
                 col.N, col.V, col.c, count(>(col.c), col.S))
         for (k, i) in enumerate(sortperm(col.S; rev = true)[1:50])
