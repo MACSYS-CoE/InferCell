@@ -121,7 +121,7 @@ def recount(chk, width):
                         healthy=s["healthy"], completing=s["completing"],
                         completion=s["completing"] / s["returned"], viable=s["healthy"] >= 1,
                         T=None if T is None else (WINDOW if T == math.inf else T),
-                        censored=T == math.inf))
+                        censored=None if T is None else T == math.inf))
     return out
 
 
