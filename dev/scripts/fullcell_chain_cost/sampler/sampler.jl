@@ -46,7 +46,7 @@ using ForwardDiff
 using Printf
 using Random
 using LinearAlgebra
-using Statistics: median, std, mean, quantile
+using Statistics: median, std, mean, quantile, middle
 using Distributions: MvNormal, logpdf
 using Turing
 using Turing: NUTS
@@ -205,16 +205,21 @@ hamiltonian(metric, ldf) = AHMC.Hamiltonian(metric, Base.Fix1(LDP.logdensity, ld
 # Arm A's warm-up state, after KIM-92's `warm_state`: the dense metric in place of the
 # diagonal one, and in place of Stan's windowed adaptor the step-size adaptor alone, so
 # the metric is never renewed (AdvancedHMC's `update(h, ::StepSizeAdaptor)` returns h).
+# The initial step-size search spends gradients that no iteration's `n_steps` records,
+# so it runs on a copy of the Hamiltonian that counts them: `search` is (; grads, seconds).
 function dense_state(rng, model, spl, x0, Σ)
     vi, theta, ldf = start_vi(rng, model, spl, x0)
     h = hamiltonian(AHMC.DenseEuclideanMetric(copy(Σ)), ldf)
     z = AHMC.phasepoint(rng, theta, h)
-    ϵ = AHMC.find_good_stepsize(rng, h, theta)
+    ngrad = Ref(0)
+    counted = AHMC.Hamiltonian(h.metric, Base.Fix1(LDP.logdensity, ldf),
+                               x -> (ngrad[] += 1; LDP.logdensity_and_gradient(ldf, x)))
+    t = @elapsed ϵ = AHMC.find_good_stepsize(rng, counted, theta)
     kernel = Turing.Inference.make_ahmc_kernel(spl.alg, ϵ)
     adaptor = AHMC.StepSizeAdaptor(TARGET_ACCEPT, ϵ)
     adaptor isa AHMC.Adaptation.NesterovDualAveraging ||
         error("expected the dual-averaging step-size adaptor, got $(typeof(adaptor))")
-    return Turing.Inference.HMCState(vi, 0, kernel, h, z, adaptor), ϵ
+    return Turing.Inference.HMCState(vi, 0, kernel, h, z, adaptor), ϵ, (; grads = ngrad[], seconds = t)
 end
 
 # A short chain's state: `base`'s metric, kernel (so its adapted step size) and
@@ -304,17 +309,18 @@ function run_warmup(out)
     model, spl = mixed_model(f.s), DPPL.Sampler(nuts(NADAPT_A))
     init = function ()
         rng = Xoshiro(SEED_WARMUP)
-        state, eps0 = dense_state(rng, model, spl, st.x_warm, st.Σ)
-        say(@sprintf("warmup: seed %d, log density %.4f at the start; dense Laplace metric, initial step size %.3g",
-                     SEED_WARMUP, mixed_logdensity(f.s, st.x_warm), eps0))
-        return state, rng, (; eps0)
+        state, eps0, search = dense_state(rng, model, spl, st.x_warm, st.Σ)
+        say(@sprintf("warmup: seed %d, log density %.4f at the start; dense Laplace metric, initial step size %.3g after a search of %d gradients (%.0f s)",
+                     SEED_WARMUP, mixed_logdensity(f.s, st.x_warm), eps0, search.grads, search.seconds))
+        return state, rng, (; eps0, search)
     end
     chain, state, seconds, meta = run_segments(out, "warmup_ckpt", "warmup", model, spl, NADAPT_A,
                                                NADAPT_A, init)
     eps = kernel_eps(state)
     eps == AHMC.getϵ(state.adaptor) || error("the kernel's step size $eps is not the adaptor's final $(AHMC.getϵ(state.adaptor))")
     state.hamiltonian.metric.M⁻¹ == st.Σ || error("the warm-up renewed the metric")
-    save(out, "warmup", (; chain, state, seconds, eps0 = meta.eps0, eps, nadapt = NADAPT_A); stage = "warmup")
+    save(out, "warmup", (; chain, state, seconds, eps0 = meta.eps0, search = meta.search, eps, nadapt = NADAPT_A);
+         stage = "warmup")
     say(@sprintf("warmup: %d iterations in %.1f h, %d leapfrog steps; adapted step size %.4g",
                  NADAPT_A, seconds / 3600, sum(chain[:n_steps]), eps))
 end
@@ -454,6 +460,26 @@ first_reaching(rows, k; rhat = false) =
 
 # ---------------------------------------------------------------- arm 0
 
+# The gradients KIM-92's initial step-size search spent, which no iteration's `n_steps`
+# records, deduced from where it ended. AdvancedHMC 0.8.3's `find_good_stepsize` doubles ϵ
+# from 0.1 and stops at the first ϵ whose ratio is below ½, then bisects [ϵ, 2ϵ]; both ends
+# are then below the bisection's floor of ¼, so each midpoint replaces the upper end and the
+# search returns ϵ = 0.1·2ʲ unchanged. A start of exactly 0.1·2ʲ therefore cost 1 gradient
+# for the phase point, 1 for the direction, j + 1 crossing steps and a bisection of 100
+# steps, or fewer only if it stopped once the midpoint rounded to ϵ itself (`nmin`).
+# Arm A's own search is counted directly (`dense_state`).
+function search_bounds(eps0)
+    j = round(Int, log2(eps0 / 0.1))
+    eps0 == 0.1 * 2.0^j || return (; lo = missing, hi = missing)
+    lo, hi, nmin = eps0, 2eps0, 100
+    for n in 1:100
+        m = middle(lo, hi)
+        m == lo && (nmin = n; break)
+        hi = m
+    end
+    return (; lo = 3 + j + nmin, hi = 3 + j + 100)
+end
+
 function run_baseline(out)
     has(out, "baseline") && return
     names, Xref = read_reference()
@@ -462,9 +488,11 @@ function run_baseline(out)
                                  Matrix{Int}(undef, 600, 4), Matrix{Bool}(undef, 600, 4),
                                  Array{Float64}(undef, 400, P, 4)
     jobs = String[]
+    eps0 = Float64[]
     for c in 1:KIM92_NCHAIN
         r, e = raw(KIM92, "chain_$c"), raw(KIM92, "extend_$c")
         r.result.nadapt == KIM92_NADAPT || error("chain $c's nadapt is $(r.result.nadapt)")
+        push!(eps0, r.result.eps0)
         push!(jobs, "$(r.job)+$(e.job)")
         # The extension's iterations restart at 1, so the stats are joined, not the Chains.
         both(sym) = vcat(vec(r.result.chain[sym]), vec(e.result.chain[sym]))
@@ -489,7 +517,8 @@ function run_baseline(out)
                      serial = maximum(cs), cpu = sum(cs)))
     end
     rh, es = diagnostics(X)
-    save(out, "baseline", (; names, steps, eps, depth, nerr, warm, rows, rhat = rh, ess = es,
+    search = search_bounds.(eps0)
+    save(out, "baseline", (; names, steps, eps, depth, nerr, warm, eps0, search, rows, rhat = rh, ess = es,
                            ref_mean = vec(mean(Xref; dims = 1)), ref_sd = vec(std(Xref; dims = 1)), jobs);
          stage = "baseline")
     io = IOBuffer()
@@ -506,6 +535,10 @@ function run_baseline(out)
         p(@sprintf("| %d | %d | %d | %d | %.4g | %.2f |", c, warm[c], count(nerr[1:KIM92_NADAPT, c]),
                    maximum(depth[1:KIM92_NADAPT, c]), eps[end, c], mean(kept[:, c])))
     end
+    p("\nThe initial step-size search spent gradients no iteration records. Each chain started at ",
+      join((@sprintf("%.4g", e) for e in eps0), ", "), ", exactly 0.1·2ʲ, which means AdvancedHMC 0.8.3's ",
+      "bisection never moved (see `search_bounds`): ", join(("$(x.lo)–$(x.hi)" for x in search), ", "),
+      " gradients per chain, deduced, not counted below.")
     i0 = first_reaching(rows, 4)
     i1 = first_reaching(rows, 4; rhat = true)
     p("\nBy truncation of the kept draws (4 chains): serial steps = max over chains of (warm-up + kept to n).\n")
@@ -568,12 +601,14 @@ function run_merge(out)
     replay_err = abs(wbar[end] / w.eps - 1)
     replay_err <= 1e-10 || error("the dual-averaging replay ends at $(wbar[end]), not the adapted $(w.eps)")
     wsettle = settle_iter(wbar)
-    wsettle_steps = sum(w.chain[:n_steps][1:wsettle])
+    wsettle_steps = w.search.grads + sum(w.chain[:n_steps][1:wsettle])
     arms = Dict{String, Any}()
     for arm in ("A", "B")
         c = arm_chains(out, arm, P)
-        warm = arm == "A" ? wsteps : maximum(b.warm)
-        warm_cpu = arm == "A" ? wsteps : b.warm[1]
+        # Arm A's warm-up counts its step-size search (counted); arm 0's and B's tables
+        # count leapfrog steps only, and their search is stated as a deduced range.
+        warm = arm == "A" ? wsteps + w.search.grads : maximum(b.warm)
+        warm_cpu = arm == "A" ? wsteps + w.search.grads : b.warm[1]
         ns = vcat(5:5:NDRAW)
         rows = truncation(c.X, c.S, ns; warm, warm_cpu)
         rows_d = NDRAW > 10 ? truncation(c.X[11:end, :, :], c.S[11:end, :], 5:5:(NDRAW - 10);
@@ -627,7 +662,10 @@ function run_merge(out)
     i0, i1 = first_reaching(b.rows, 4), first_reaching(b.rows, 4; rhat = true)
     p(@sprintf("Warm-up: %s leapfrog steps per chain over Stan's 200-iteration schedule (max %d). ",
                join(b.warm, ", "), maximum(b.warm)),
-      "Kept: ", @sprintf("%.2f", mean(b.steps[201:end, :])), " steps per draw.")
+      "Kept: ", @sprintf("%.2f", mean(b.steps[201:end, :])), " steps per draw. ",
+      "Not counted in these steps: the initial step-size search, ", join(("$(x.lo)–$(x.hi)" for x in b.search), ", "),
+      " gradients per chain (deduced from its start step sizes ", join((@sprintf("%.4g", e) for e in b.eps0), ", "),
+      "; baseline.md).")
     reach(rows, i) = i == 0 ? "not reached" :
                      @sprintf("n = %d per chain, %d serial steps (%.1f h at %.1f s), %d total", rows[i].n,
                               rows[i].serial, rows[i].serial * g / 3600, g, rows[i].cpu)
@@ -639,13 +677,13 @@ function run_merge(out)
         p("## Arm ", arm, arm == "A" ? ": dense Laplace metric, step size adapted alone, K short chains" :
                                        ": KIM-92's adapted state (chain 1), K short chains", "\n")
         if arm == "A"
-            p(@sprintf("Warm-up (job %s): %d iterations, %d leapfrog steps, %d numerical errors, max depth %d; ",
-                       raw(out, "warmup").job, NADAPT_A, wsteps, count(vec(w.chain[:numerical_error]) .> 0),
-                       maximum(w.chain[:tree_depth])),
-              @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d steps: what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
+            p(@sprintf("Warm-up (job %s): a step-size search of %d gradients (%.0f s, counted), then %d iterations, %d leapfrog steps, %d numerical errors, max depth %d; the tables count both. ",
+                       raw(out, "warmup").job, w.search.grads, w.search.seconds, NADAPT_A, wsteps,
+                       count(vec(w.chain[:numerical_error]) .> 0), maximum(w.chain[:tree_depth])),
+              @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d gradients with the search: what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
                        w.eps0, w.eps, replay_err, wsettle, wsettle_steps))
         else
-            p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d steps; the K chains' serial warm-up is counted as the slowest KIM-92 warm-up, %d steps. Step size %.4g.",
+            p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d steps; the K chains' serial warm-up is counted as the slowest KIM-92 warm-up, %d steps, without its step-size search (as arm 0). Step size %.4g.",
                        b.warm[1], maximum(b.warm), a.c.eps))
         end
         p(@sprintf("\nChains: %d × %d draws; %.2f steps per draw (mean), max depth %d, %d numerical errors, mean acceptance %.3f. Hours per chain: %.1f–%.1f.\n",
