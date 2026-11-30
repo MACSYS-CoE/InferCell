@@ -186,7 +186,7 @@ function pilot(resdir, R, kind)
         end
         flush(stdout)
     end
-    out = joinpath(resdir, "synthetic_pilot_$(kind).md")
+    out = joinpath(resdir, "synthetic_pilot_$(kind)_$(get(ENV, "SLURM_JOB_ID", "local")).md")   # one file per job
     open(out, "w") do io
         println(io, "# KIM-186 synthetic pilot: the $kind case at N = 836, $R realisations (seeds $base + r; B = 200, 200 permutations)\n")
         if kind == :sparse
