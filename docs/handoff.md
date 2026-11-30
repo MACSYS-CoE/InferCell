@@ -1,6 +1,56 @@
 # Handoff
 
-## Latest: KIM-59, viability under the priors (2026-11-30)
+## Latest: KIM-186, the variance decomposition and the inferred block (2026-11-30)
+
+**State.** KIM-186's runs are complete and its result note is
+`dev/scripts/fullcell_variance/result.md`.
+- Branch `tomkimpson/kim-186-variance-decomposition-of-doubling-time`, worktree
+  `.claude/worktrees/kim-186`.
+- The archive is `/fred/oz022/tkimpson/infercell-kim186-2026-11-30/`.
+- The check of record is job 21999171 (bfb4b2d).
+- The rule of record is job 22004544 (cf5a59e), a rerun of job 22000171 after /check-PR. It
+  adds §3's censored-share assertion and leaves every index identical.
+- No new simulation was run.
+
+**The block.** `prereg/kim-180` §4, at the default width (gSD 1.3, 836 ranked draws), names
+**6 constants in 3 modules**:
+- riboKcat, the mRNA degradation kcat and the RNAP kcat (CME gene expression);
+- CHOLt.Const1 and FAt.Const1 (transport);
+- FBA.kcatF (central).
+
+Their S sum to 0.755 of V, 0.045 short of 0.80. All 6 eligible constants enter the block.
+- **Module shares.** Summed L as shares of V, with a 90% joint interval:
+  - gene expression 0.526 (0.418, 0.634);
+  - transport 0.201 (0.104, 0.299);
+  - replication 0.052 (0.005, 0.099).
+- **What is resolved.** Only gene expression is resolved as leading. Tom read call 2 this way
+  on 2026-11-30, after seeing the result, so there is no stop.
+  - The other three ODE modules are not resolved from zero.
+  - The residual 1 − ΣL is 0.237 (SE 0.112).
+- **The shares depend on 56 draws.** Those draws, with 3 or fewer healthy cells, supply 91% of
+  mean(v_d). With their v_d at 0, every S_i, L_i and module share would be 0.85 times its
+  value here, and the residual would rise to 0.35. The block would not change.
+- **Width dependence.** At double width, cholesterol transport leads (S 0.365), and RNAP kcat
+  and the mRNA degradation kcat drop out. FBA.kcatF is in the block at the default width
+  only, 0.4 SE above c.
+
+**How the check changed before §4 was read** (two Decision log entries of 2026-11-30, Tom's
+calls).
+- **The sparse clause.** "Each S_i within 2 SE" became 2.576 SE, family-wise over the 5,
+  because a correct estimator failed the 2-SE clause about 20% of the time.
+- **The constants** are (0.40, 0.29, 0.22, 0.07, 0.02).
+- **Module intervals** come from summed L, 90% joint over the 6 modules. Summed L's SE is
+  conservative, 1.1–1.7× its spread in the pilots. Summed binned S's bootstrap SE is about
+  7× too large in big modules.
+
+The gate passed (job 21990473), and its re-run (job 21999171) gave identical estimates.
+
+**Next.**
+- The PR, `/check-PR`, then the story check against F2C on KIM-186.
+- KIM-231 (the viability ranking) waits on KIM-186's merge.
+- M15 infers this block. Its width dependence is worth Tom's eye before M15 is planned.
+
+## KIM-59, viability under the priors (2026-11-30)
 
 **State.** KIM-59 is on branch `tomkimpson/kim-59-viability-under-the-priors-which-draws`, in worktree `.claude/worktrees/kim-59`. The result note is `dev/scripts/fullcell_viability/result.md`, from Slurm job 21999193 at 12c31f2 (it replaced job 21977015 after the review of PR #219 found the histogram bins wrong).
 - KIM-55, the parent of KIM-56, KIM-57 and KIM-58, was closed on 2026-11-30, citing PRs #213, #215 and #217.
