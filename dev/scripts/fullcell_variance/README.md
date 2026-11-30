@@ -3,7 +3,8 @@
 Linear: [KIM-186](https://linear.app/kimpson/issue/KIM-186/variance-decomposition-of-doubling-time-and-the-inferred-block).
 The rule is frozen at `prereg/kim-180` (`spec/prereg/kim-180.md`, with its Amendment 1).
 The readings this code makes of it, and Tom's calls of 2026-11-30 (the modules, the
-module estimator, the check's N), are in the Decision log entry of 2026-11-30.
+module estimator, the check's N, then the sparse clause, its constants and the module
+intervals), are in two Decision log entries of 2026-11-30. The result is `result.md`.
 
 | file | stage | reads | writes |
 |---|---|---|---|

@@ -1,6 +1,45 @@
 # Handoff
 
-## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
+## Latest: KIM-186, the variance decomposition and the inferred block (2026-11-30)
+
+**State.** KIM-186's runs are complete and its result note is
+`dev/scripts/fullcell_variance/result.md`.
+- Branch `tomkimpson/kim-186-variance-decomposition-of-doubling-time`, worktree
+  `.claude/worktrees/kim-186`.
+- The archive is `/fred/oz022/tkimpson/infercell-kim186-2026-11-30/`.
+- The runs of record are at bfb4b2d: the check is job 21999171 and the rule is job 22000171.
+  They cost 1.26 CPU-h in all, with no new simulation.
+
+**The block.** `prereg/kim-180` §4, at the default width (gSD 1.3, 836 ranked draws), names
+**6 constants in 3 modules**:
+- riboKcat, the mRNA degradation kcat and the RNAP kcat (CME gene expression);
+- CHOLt.Const1 and FAt.Const1 (transport);
+- FBA.kcatF (central).
+
+Their S sum to 0.755, 0.045 short of 0.80. All 6 eligible constants enter the block.
+- **Module shares.** Summed L with a 90% joint interval: gene expression 0.526
+  (0.418, 0.634), transport 0.201 (0.104, 0.299) and replication 0.052 (0.005, 0.099). The
+  other three ODE modules are consistent with zero. The residual 1 − ΣL is 0.237.
+- **Width dependence.** At double width, cholesterol transport leads (S 0.365), and RNAP kcat
+  and the mRNA degradation kcat drop out. FBA.kcatF is in the block at the default width
+  only, 0.4 SE above c.
+
+**How the check changed before §4 was read** (two Decision log entries of 2026-11-30, Tom's
+calls).
+- **The sparse clause.** "Each S_i within 2 SE" became 2.576 SE, family-wise over the 5,
+  because a calibrated estimator failed the 2-SE clause about 20% of the time.
+- **The constants** are (0.40, 0.29, 0.22, 0.07, 0.02).
+- **Module intervals** come from summed L, 90% joint over the 6 modules. Summed binned S's
+  bootstrap SE is about 7× too large in big modules.
+
+The gate passed (job 21990473) and re-ran identically (job 21999171).
+
+**Next.**
+- The PR, `/check-PR`, then the story check against F2C on KIM-186.
+- KIM-231 (the viability ranking) waits on KIM-186's merge.
+- M15 infers this block. Its width dependence is worth Tom's eye before M15 is planned.
+
+## KIM-58, the full cell's prior predictive, run (2026-11-29)
 
 **State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
 - The result note is `dev/scripts/fullcell_prior_predictive/result.md`.
