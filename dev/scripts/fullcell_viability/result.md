@@ -14,7 +14,7 @@ Linear: [KIM-59](https://linear.app/kimpson/issue/KIM-59/viability-under-the-pri
 - **Slurm job** 21977015 at InferCell `6951562`, on one core. The job log is in `/fred/oz022/tkimpson/infercell-kim59-2026-11-30/logs/`.
 - **Input.** KIM-58's archive, `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, read-only. `viability.py` hashes each of the 3,006 files it reads (3,000 per-draw cell files, 3 draw lists, 3 per-draw summaries) and stops if any is missing from `SHA256SUMS` or does not match. All 3,006 matched. `results/meta.txt` records the SHA-256 of `SHA256SUMS` itself.
 - **The recount.** Cells and draws are recounted from the cell rows by `prereg/kim-180` §1 and §3, with Amendment 1 item 4. The script then compares every draw with KIM-58's `summary/draws_<width>.csv`: returned, healthy and completing cells, whether the draw is ranked, T and censoring. **All 3,000 draws agree.** This is the checklist item's check.
-- **Intervals.** The completing-cell and healthy-cell shares have 95% percentile intervals from a bootstrap that resamples whole draws (B = 10,000, seed 59), because a draw's cells share its constants. The draw shares have 95% Wilson intervals. numpy 2.2.6, Python 3.10.16.
+- **Intervals.** The completing-cell and healthy-cell shares have 95% percentile intervals from a bootstrap that resamples whole draws (B = 10,000, seed 59), because a draw's cells share its constants. The draw shares have 95% Wilson intervals. numpy 2.2.6, matplotlib 3.10.5, Python 3.10.16 (`/fred/oz022/tkimpson/miniconda3/bin/python3`).
 - **Outputs**, in `results/`: `summary.md` and `summary.tsv` (the table below), `draws_viability.csv` (one row per width and draw, for KIM-231), and `viability.pdf`/`.png` (a diagnostic figure, not F2B).
 
 ## 2. Definitions
@@ -65,8 +65,8 @@ From a clean checkout of this PR's merge commit:
 
 ```bash
 sbatch -o <logdir>/%j.out dev/scripts/fullcell_viability/viability.slurm
-# or, on the login node (about 12 s):
-python3 -I dev/scripts/fullcell_viability/viability.py /fred/oz022/tkimpson/infercell-kim58-2026-11-29 <results dir>
+# or, on the login node (numpy and matplotlib come from miniconda):
+/fred/oz022/tkimpson/miniconda3/bin/python3 -I dev/scripts/fullcell_viability/viability.py /fred/oz022/tkimpson/infercell-kim58-2026-11-29 <results dir>
 ```
 
 The output is deterministic. `summary.md`, `summary.tsv` and `draws_viability.csv` reproduce byte for byte. `meta.txt` and the figures carry dates and differ.
