@@ -218,8 +218,8 @@ d_r = (mean − mean_V7) / sd_V7, paired by replicate (merge, job 22008621).
   In those units, m0_v6's move (R4 − AV6 in §5) is:
   - 3.4 SD on S_0779, and no replicate moves as far;
   - 2.2 on σ_b (4 of 50 move as far);
-  - 1.5 on krnadeg (2 of 50). Both movers, r24 (−2.16) and r15 (−0.54), are R4
-    correcting a positive AV6 error (d +1.61 and +0.50), as on m0_v6;
+  - 1.5 on krnadeg (2 of 50). They are r24, whose d goes from +1.61 under AV6 to
+    −0.55 under R4, and r15, from +0.50 to −0.04 (V7 SD);
   - 1.3 on S_0607 (5 of 50).
 
   The units differ: m0_v6's move is in V6 SD, the replicates' in V7 SD. S_0779 and

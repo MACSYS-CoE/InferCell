@@ -34,8 +34,8 @@
   difference is within 1.4 SE except on σ_b (−0.041 ± 0.015, a smaller mean d but
   the same mean |d|), and the |d| > 3 MCSE counts are 91 and 91. Against the 50,
   m0_v6's move is 3.4 paired SD on S_0779 (0 of 50 move as far), 2.2 on σ_b (4),
-  1.5 on krnadeg (2) and 1.3 on S_0607 (5). The units differ and regression to the
-  mean may play a part (result §6).
+  1.5 on krnadeg (2) and 1.3 on S_0607 (5). The units differ, and on S_0779 and
+  krnadeg regression to the mean may play a part (result §6).
 - **Cost:** 346.8 CPU-h, of which the design is 125.4 and the 51 posteriors' chains
   213.0. With the design spread over them, that is 6.5 CPU-h at the median posterior
   and 6.6 on average.
