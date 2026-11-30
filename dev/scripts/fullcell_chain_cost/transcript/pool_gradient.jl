@@ -259,14 +259,16 @@ end
 function run_pg_data(out)
     run_data(out)
     d = load(out, "data")
-    cmp = try
-        r = deserialize(joinpath(KIM185_RUN, "data.jls")).result
-        fields = (:y, :y0, :k, :μ, :pools, :times, :logS, :lens, :kmax, :μmin, :caps)
-        (; loaded = true, equal = SMOKE ? missing : all(getproperty(d, s) == getproperty(r, s) for s in fields),
-         fields = collect(fields), err = "")
+    fields = (:y, :y0, :k, :μ, :pools, :times, :logS, :lens, :kmax, :μmin, :caps)
+    r = try
+        deserialize(joinpath(KIM185_RUN, "data.jls")).result
     catch e
-        (; loaded = false, equal = missing, fields = Symbol[], err = sprint(showerror, e))
+        e
     end
+    # Only the deserialisation is caught: a missing field below raises.
+    cmp = r isa Exception ? (; loaded = false, equal = missing, fields = Symbol[], err = sprint(showerror, r)) :
+          (; loaded = true, equal = SMOKE ? missing : all(getproperty(d, s) == getproperty(r, s) for s in fields),
+           fields = collect(fields), err = "")
     say("KIM-185's data.jls: loaded ", cmp.loaded, ", equal ", cmp.equal, cmp.loaded ? "" : " ($(first(cmp.err, 200)))")
     cmp.equal === false && error("this commit's data differ from KIM-185's data.jls")
     save(out, "pg_data", cmp; stage = "data")
