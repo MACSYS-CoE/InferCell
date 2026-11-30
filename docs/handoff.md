@@ -7,8 +7,10 @@
 - Branch `tomkimpson/kim-186-variance-decomposition-of-doubling-time`, worktree
   `.claude/worktrees/kim-186`.
 - The archive is `/fred/oz022/tkimpson/infercell-kim186-2026-11-30/`.
-- The runs of record are at bfb4b2d: the check is job 21999171 and the rule is job 22000171.
-  They cost 1.26 CPU-h in all, with no new simulation.
+- The check of record is job 21999171 (bfb4b2d).
+- The rule of record is job 22004544 (cf5a59e), a rerun of job 22000171 after /check-PR. It
+  adds §3's censored-share assertion and leaves every index identical.
+- No new simulation was run.
 
 **The block.** `prereg/kim-180` §4, at the default width (gSD 1.3, 836 ranked draws), names
 **6 constants in 3 modules**:
@@ -16,10 +18,18 @@
 - CHOLt.Const1 and FAt.Const1 (transport);
 - FBA.kcatF (central).
 
-Their S sum to 0.755, 0.045 short of 0.80. All 6 eligible constants enter the block.
-- **Module shares.** Summed L with a 90% joint interval: gene expression 0.526
-  (0.418, 0.634), transport 0.201 (0.104, 0.299) and replication 0.052 (0.005, 0.099). The
-  other three ODE modules are consistent with zero. The residual 1 − ΣL is 0.237.
+Their S sum to 0.755 of V, 0.045 short of 0.80. All 6 eligible constants enter the block.
+- **Module shares.** Summed L as shares of V, with a 90% joint interval:
+  - gene expression 0.526 (0.418, 0.634);
+  - transport 0.201 (0.104, 0.299);
+  - replication 0.052 (0.005, 0.099).
+- **What is resolved.** Only gene expression is resolved as leading. Tom read call 2 this way
+  on 2026-11-30, after seeing the result, so there is no stop.
+  - The other three ODE modules are not resolved from zero.
+  - The residual 1 − ΣL is 0.237 (SE 0.112).
+- **The shares depend on 56 draws.** Those draws, with 3 or fewer healthy cells, supply 91% of
+  mean(v_d). With their v_d at 0, every share would be 0.85 times its value here. The block
+  would not change.
 - **Width dependence.** At double width, cholesterol transport leads (S 0.365), and RNAP kcat
   and the mRNA degradation kcat drop out. FBA.kcatF is in the block at the default width
   only, 0.4 SE above c.
@@ -27,12 +37,13 @@ Their S sum to 0.755, 0.045 short of 0.80. All 6 eligible constants enter the bl
 **How the check changed before §4 was read** (two Decision log entries of 2026-11-30, Tom's
 calls).
 - **The sparse clause.** "Each S_i within 2 SE" became 2.576 SE, family-wise over the 5,
-  because a calibrated estimator failed the 2-SE clause about 20% of the time.
+  because a correct estimator failed the 2-SE clause about 20% of the time.
 - **The constants** are (0.40, 0.29, 0.22, 0.07, 0.02).
-- **Module intervals** come from summed L, 90% joint over the 6 modules. Summed binned S's
-  bootstrap SE is about 7× too large in big modules.
+- **Module intervals** come from summed L, 90% joint over the 6 modules. Summed L's SE is
+  conservative, 1.1–1.7× its spread in the pilots. Summed binned S's bootstrap SE is about
+  7× too large in big modules.
 
-The gate passed (job 21990473) and re-ran identically (job 21999171).
+The gate passed (job 21990473), and its re-run (job 21999171) gave identical estimates.
 
 **Next.**
 - The PR, `/check-PR`, then the story check against F2C on KIM-186.

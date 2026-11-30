@@ -5,9 +5,15 @@ The rule is `prereg/kim-180` §4 with Amendment 1. The readings and calls fixed 
 read are in two Decision log entries of 2026-11-30. The design is in `README.md`.
 
 **Verdict.** The rule names a block of **6 constants in 3 modules**.
-- Their first-order indices sum to **0.755** of doubling time's parameter variance. That is
-  short of the 0.80 target by 0.045, so §4.4 takes every eligible constant.
+- Their first-order indices sum to **0.755** of doubling time's parameter variance V. That
+  is short of the 0.80 target by 0.045, so §4.4 takes every eligible constant.
+  - The shortfall is under one SD of a three-constant sum in the pilots (0.056, job 21983662).
 - No tie arose at the block's edge, and the cap of 25 was not reached.
+  - `rule.md`'s "capped true" means only that 0.80 was not reached.
+- **The block does not depend on V; the shares do.**
+  - 91% of mean(v_d) comes from 56 draws whose v_d is inflated (§2).
+  - If their v_d were 0, every share would be 0.85 times what is reported here.
+  - The block would not change: each S_i and the threshold c scale together.
 
 | rank | constant | module | what it is | S | SE |
 |---|---|---|---|---|---|
@@ -18,23 +24,38 @@ read are in two Decision log entries of 2026-11-30. The design is in `README.md`
 | 5 | FAt.Const1 | ode_transport_other | fatty-acid transport rate | 0.059 | 0.022 |
 | 6 | FBA.kcatF | ode_central_aa | aldolase forward kcat | 0.055 | 0.021 |
 
-- **What carries the variance.** Gene expression's module carries about half of the linear
-  share, transport about a fifth, and replication a little.
-  - The other three ODE modules are consistent with zero. They hold 698 of the 838 constants.
-- **Why three widths are reported.** The block is read at the default width, gSD 1.3, as frozen.
+- **Module shares.** The linear parts (summed L) of the modules, as shares of V:
+  - gene expression 0.526;
+  - transport 0.201;
+  - replication 0.052.
+- **Only gene expression is resolved as the leading module.** Its interval's lower end
+  (0.418) is above every other module's upper end.
+  - Transport and replication exclude zero.
+  - Neither is resolved against the three other ODE modules, whose intervals reach 0.110–0.147.
+- **Why three widths are reported.** The block is read at the default width, gSD 1.3.
+  - That width replaced prereg §2's gSD 2 in the Decision log entries of 2026-11-29 (KIM-58).
   - Post-hoc, gSD 1.3 would fail its own width rule (KIM-58 `result.md` §3).
   - The ranking moves with width (§4 below).
 
 ## 1. The runs of record
 
-- **Code.** The runs of record are at bfb4b2d: the check is job 21999171 and the rule is job
-  22000171. Each ran from a detached worktree at a pushed commit, and `../launcher_guard.sh`
-  refused a dirty tree.
+- **Code.**
+  - The check of record is job 21999171, at bfb4b2d.
+  - The rule of record is job 22004544, at cf5a59e. It reruns job 22000171 (bfb4b2d) with
+    §3's censored-share assertion added in review. `indices.tsv` is identical, and `rule.md`
+    differs only in its censoring table.
+  - Each ran from a detached worktree at a pushed commit, and `../launcher_guard.sh` refused
+    a dirty tree.
 - **Inputs.** KIM-58's archive, `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`.
   - The per-cell rows give T and v_d (stage `vd`).
   - `draws/<width>/u.csv` gives the 838 log-multipliers (stage `rule`).
 - **Archive.** `/fred/oz022/tkimpson/infercell-kim186-2026-11-30/` holds the results, the logs,
-  `jobs.tsv` and `COMMIT`. Its `SHA256SUMS` covers every file outside `logs/`.
+  `jobs.tsv` and `COMMIT`.
+  - Its `SHA256SUMS` covers every file outside `logs/`, except itself.
+  - Its paths are archive-relative: check it with `sha256sum -c SHA256SUMS` from the archive
+    root.
+  - The first rule run's outputs are kept there as `rule_22000171.md` and
+    `indices_22000171.tsv`.
 - **In the repo.** `results/` holds the small outputs, together with `jobs.tsv`, `COMMIT` and
   `SHA256SUMS`.
 
@@ -50,8 +71,9 @@ read are in two Decision log entries of 2026-11-30. The design is in `README.md`
 | check (the gate) | 21990473 | d933d51 | COMPLETED, PASS | 3:24 |
 | check, re-run with joint module intervals | 21999171 | bfb4b2d | COMPLETED, PASS | 3:08 |
 | rule (§4 on KIM-58's draws) | 22000171 | bfb4b2d | COMPLETED | 1:53 |
+| rule, rerun with §3's assertion (of record) | 22004544 | cf5a59e | COMPLETED | 2:33 |
 
-- **Cost.** Every job used one CPU, so KIM-186's jobs total **1.26 CPU-h**. No new simulation
+- **Cost.** Every job used one CPU, so KIM-186's jobs total **1.30 CPU-h**. No new simulation
   was run.
 - **Lost output.** Jobs 21983574 and 21983662 wrote the same summary file, and the later
   finisher overwrote the earlier. 21983662's summary was rebuilt from its log
@@ -74,6 +96,17 @@ T matches KIM-58's `results/production/draws_<width>.csv` on every draw at all t
 At the default width this gives **V = Var(T) − mean(v_d) = 277.686** min². Monte Carlo noise
 is 16% of Var(T).
 
+**What sets mean(v_d).**
+- 49.169 of mean(v_d) = 53.908 (91%) comes from the 56 ranked draws with 3 or fewer healthy
+  cells. Amendment 1 item 1 says their v_d is inflated.
+- With their v_d at 0, V would be 326.855, and every S_i, L_i and share would be 0.850 times
+  its value here:
+  - the block sum 0.64, the shortfall 0.16;
+  - gene expression 0.45;
+  - the residual 0.35.
+- The block would not change, because the permutation threshold scales with V too.
+- This is a bound, not an estimate.
+
 ## 3. The synthetic check (prereg §5), before §4 was read
 
 **The gate passes** (job 21990473; its re-run, job 21999171, gives identical estimates). The
@@ -84,33 +117,44 @@ constants, their true S and the margins were fixed in a KIM-186 comment before t
   - All 5 estimates lie within 2.576 SE of their truth.
 - **Diffuse, N = 836.**
   - No constant whose true S is 0 is eligible.
-  - The block is the 5 constants at 0.1. It reaches only 0.539 of the target, so the
-    shortfall is 0.261.
-- **N = 10³.** Both cases pass.
+  - The block is the 5 constants at 0.1. Its sum is 0.539, so the shortfall is 0.261.
+  - The case adds 0.30 of V in a pure interaction of two constants. That is beyond §5's text
+    ("the rest zero"), and was fixed before any run (acd1fa9).
+- **N = 10³**, the pre-registered N. Both cases pass.
 - **Module shares.** At the joint 90% level, every summed-L interval covers its known share in
   all 4 cases.
 
 **What the pilots changed before the gate** (Decision log 2026-11-30, "the sparse check
 judges each S_i family-wise…"; Tom's calls).
-- **The estimator is calibrated.**
-  - The bootstrap SE of each S_i matches its spread across realisations (0.019–0.034), and
-    2-SE coverage is 94–99%.
+- **The per-constant SE is right for large S and conservative near zero.**
+  - Bootstrap SE over the spread across realisations (job 21983574): 0.94–1.13 for S ≥ 0.08,
+    and 1.32 at S = 0.02.
+  - 2-SE coverage is 94–99%.
   - Estimates run 1.7% low. That is the attenuation of 20-bin binning on a normal input,
     which keeps 98.33% of a linear effect's variance.
 - **The sparse clause.** Requiring all five estimates within 2 SE failed a correct
   estimator in about 20 of 100 realisations. It became 2.576 SE, family-wise 95% over the 5.
 - **The drafted constants.** The drafted set had margins far below 2 SE: the SE of a
-  nonzero index is about 2√(S(1−S)/N), not the null SE of 0.011. With the measured SEs,
-  Amendment 1 item 6 can be met only at its limit.
+  nonzero index is about 2√(S(1−S)/N), not the null SE of 0.011.
+  - With the measured spreads, Amendment 1 item 6 cannot be met in full (job 21983662): the
+    0.29 − 0.22 gap is 1.7 SD of its spread, and the top-3 sum sits 2.0 SD above 0.80.
+  - The gate does not judge order inside the block.
 - **Summed binned S cannot carry a module interval.**
   - Its bootstrap SE overstates its spread about 7× in the largest modules. A bootstrap copy
     shares a bin with its original, and the resulting bias is correlated across constants.
-  - So module intervals come from summed L, which is unbiased and calibrated.
-- **Joint module intervals.** The gate's first run (job 21990473) showed one narrow
-  per-module 90% miss in 3 of its 4 cases. Module intervals were then made 90% joint over the
-  6 modules (z = 2.394), before §4 was read.
+  - So module intervals come from summed L. In the pilots summed L is unbiased, and its SE is
+    conservative: 1.09–1.73 times its spread, with 90% coverage of 94–100% (jobs 21983574 and
+    21983575).
+- **Joint module intervals.**
+  - The gate's first run (job 21990473) had 4 per-module 90% misses in 3 of its 4 cases, each
+    by 0.001–0.011.
+  - At the pilots' rates that has about a 1–2% chance. It is not explained.
+  - Module intervals were then made 90% joint over the 6 modules (z = 2.394), before §4 was
+    read.
+  - The re-run (job 21999171) judges the same four realisations, so it is not independent
+    evidence.
 
-## 4. §4 on KIM-58's draws (job 22000171)
+## 4. §4 on KIM-58's draws (job 22004544)
 
 **The rule at the default width** (N = 836).
 - The permutation threshold is **c = 0.0466**, the 95th percentile of the maximum S over
@@ -134,10 +178,18 @@ judges each S_i family-wise…"; Tom's calls).
 - **The residual.** 1 − ΣL over all 838 constants is 0.237, SE 0.112, 90% interval
   (0.053, 0.422). It is the share outside the linear part: interactions and non-linear
   effects.
-- **FBA.kcatF is mostly non-linear.** Its S is 0.055 but its L is only 0.015. The other five
-  block constants have S ≈ L.
-- **The three leading modules can be named.** Their joint intervals exclude zero. That
-  satisfies Tom's call 2, so no extra design is needed.
+- **FBA.kcatF.** S is 0.055 (SE 0.021) and L is 0.015 (SE 0.011), at the default width only.
+  - The gap is not resolved. The constants just below c show the same pattern, selection
+    near c inflates S, and at half and double width its S ≈ L.
+  - The other five block constants have S ≈ L.
+- **Tom's call 2.** Call 2 says the work stops if the module intervals are too wide to name
+  the leading modules. Tom read it after seeing these intervals (2026-11-30):
+  - the leading module is named: gene expression;
+  - transport and replication are reported as nonzero, but not ranked against the ODE
+    modules;
+  - there is no stop and no extra design.
+- **The modules are bookkeeping groups from the prior table** (`modules.py`).
+  ode_transport_other is every ODE constant without an SBtab row, which is mostly transport.
 
 **Leading parameters inside the leading modules.** Reported only: §4.3's threshold decides
 eligibility.
@@ -145,7 +197,8 @@ eligibility.
   90% intervals are (0.152, 0.260), (0.110, 0.202) and (0.090, 0.177). The next is
   rrnaPolKcat, S 0.035 (SE 0.021), below c.
 - ode_transport_other: CHOLt.Const1 (0.103, 0.189) and FAt.Const1 (0.023, 0.095) are in the
-  block. The next are PUNP5.KmSub1 at 0.041 and SMuptake.Kcat_R at 0.025, both below c.
+  block. The next are PUNP5.KmSub1 at 0.041, R_THR4abc.KmProd1 at 0.030 and SMuptake.Kcat_R
+  at 0.025, all below c.
 - cme_replication: rep_restart.py:41:11, S 0.038 (SE 0.021), is below c. Its L of 0.036
   is most of the module's ΣL of 0.052.
 
@@ -179,9 +232,11 @@ eligibility.
 - **Default-width quantities.** V = 277.686 and mean v_d = 53.908. c = 0.0466, the eligible
   sum is 0.755 and the block sum is 0.755.
 - **Censoring.** 5 ranked draws have T = 180 at the default width, 0 at half and 46 at double.
-  - KIM-58 counts 4, 0 and 46 censored.
+  - KIM-58's flag counts 4, 0 and 46 censored: shares of 0.005, 0.000 and 0.110.
   - The fifth at default, draw 566, is not censored: its median healthy cell reached SA2 at
     the window's end.
+  - §3's rank fallback is judged at the default width (more than 10%), and does not apply.
+    `rule.jl` asserts this.
 - **Collapse share.** Over all 1,000 draws, the mean collapse share is 0.514 at default,
   0.275 at half and 0.816 at double.
 - **The collapse share's own ranking** (default width, all 1,000 draws; not used for the block).
