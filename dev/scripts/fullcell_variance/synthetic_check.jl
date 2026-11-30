@@ -20,8 +20,8 @@
 # - diffuse: 5 constants at 0.1, 50 at 0.004 and 0.30 in a pure interaction of two
 #   constants with no first-order effect. At most 1 constant whose true S_i is 0 may be
 #   eligible, and the shortfall is recorded.
-# Module shares: the 90% interval of summed L carries the check (a miss is a divergence
-# for Tom); summed S is reported, not judged, as its bootstrap SE overstates its spread
+# Module shares: summed L's interval, 90% joint over the 6 modules (Z_JOINT), carries the
+# check (a miss is a divergence for Tom); summed S is reported, not judged, as its bootstrap SE overstates its spread
 # (pilots 21983574, 21983575; Tom's call of 2026-11-30).
 #
 # With `pilot R [sparse|diffuse]`, it instead runs R independent realisations of one case
@@ -93,7 +93,7 @@ function judge(kind, a, truth, st, st2)
     for m in a.mods
         t = sum(truth[findall(==(m.name), st.groups)])
         for (lab, x, se) in (("sum S", m.S, m.S_se), ("sum L", m.L, m.L_se))
-            lo, hi = normal_interval(x, se)
+            lo, hi = normal_interval(x, se; z = Z_JOINT)
             ok = lo <= t <= hi
             judged = lab == "sum L"
             judged && (mod_ok &= ok)
@@ -131,7 +131,7 @@ function report(io, kind, N, a, truth, st, j)
     println(io, "- tie at the edge: ", j.blk.tie)
     @printf(io, "- linear residual 1 − ΣL: %.3f (SE %.3f)\n", a.resid, a.resid_se)
     println(io, "- **$(j.pass ? "PASS" : "FAIL")**; summed-L module intervals all cover: $(j.mod_ok)\n")
-    println(io, "| module | estimator | truth | estimate | SE (90% interval) | covers |\n|---|---|---|---|---|---|")
+    println(io, "| module | estimator | truth | estimate | SE (90% joint interval) | covers |\n|---|---|---|---|---|---|")
     foreach(l -> println(io, l), j.lines)
     println(io)
 end
@@ -221,7 +221,8 @@ function pilot(resdir, R, kind)
                     mean(mL[:, m]), std(mL[:, m]), mean(mLse[:, m]), cov(mL[:, m], mLse[:, m], mtruth[m]))
         end
         allcov = [all(abs.(mL[r, :] .- mtruth) .<= Z90 .* mLse[r, :]) for r in 1:R]
-        @printf(io, "\n- all 6 summed-L intervals (the judged ones) cover in %d of %d\n", count(allcov), R)
+        jcov = [all(abs.(mL[r, :] .- mtruth) .<= Z_JOINT .* mLse[r, :]) for r in 1:R]
+        @printf(io, "\n- all 6 summed-L intervals cover in %d of %d at 90%% each, and in %d of %d at 90%% joint (the judged ones)\n", count(allcov), R, count(jcov), R)
     end
     println("-> ", out)
 end

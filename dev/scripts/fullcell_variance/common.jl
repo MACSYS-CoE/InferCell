@@ -8,6 +8,9 @@ const PERMS = 1000             # §4.3
 const BINS = 20                # §4.2
 const TARGET, CAP = 0.80, 25   # §4.4
 const Z90 = 1.6448536269514722 # a 90% normal interval: point ± Z90·SE
+# Module shares: 90% joint over the 6 modules, Bonferroni (Tom's call of 2026-11-30,
+# after the gate's module check, job 21990473, and before §4 was read).
+const Z_JOINT = 2.3939797998185104
 const MODULES = ["ode_central_aa", "ode_nucleotide", "ode_lipid", "ode_transport_other",
                  "cme_gene_expression", "cme_replication"]
 
@@ -51,7 +54,7 @@ function read_u(path)
     return draws, String.(h[2:end]), U
 end
 
-normal_interval(x, se) = (x - Z90 * se, x + Z90 * se)
+normal_interval(x, se; z = Z90) = (x - z * se, x + z * se)
 
 # The tie rule's second stage (Amendment 1 item 5) for select_block: the mean of S at
 # the half and double widths, `point`, and its replicates, `boot`. One Xoshiro(seed)
