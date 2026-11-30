@@ -27,7 +27,7 @@
 # before the gate.
 include(joinpath(@__DIR__, "common.jl"))
 
-const SPARSE_S = [0.36, 0.30, 0.24, 0.08, 0.02]
+const SPARSE_S = [0.40, 0.29, 0.22, 0.07, 0.02]
 const S_DEFAULT = log(1.3)
 # The expected block: the smallest top k of the 5 whose true S reaches TARGET.
 const K_SPARSE = findfirst(>=(TARGET), cumsum(SPARSE_S))
