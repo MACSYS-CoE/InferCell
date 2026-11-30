@@ -11,7 +11,7 @@ Linear: [KIM-59](https://linear.app/kimpson/issue/KIM-59/viability-under-the-pri
 
 ## 1. The run of record
 
-- **Slurm job** 21977015 at InferCell `6951562`, on one core. The job log is in `/fred/oz022/tkimpson/infercell-kim59-2026-11-30/logs/`.
+- **Slurm job** 21999193 at InferCell `12c31f2`, on one core. It replaces job 21977015 at `6951562`, whose histogram put draws at exactly 30, 60 and 70 of 100 completing cells one bin low; every other number is the same in both runs. The job log is in `/fred/oz022/tkimpson/infercell-kim59-2026-11-30/logs/`.
 - **Input.** KIM-58's archive, `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, read-only. `viability.py` hashes each of the 3,006 files it reads (3,000 per-draw cell files, 3 draw lists, 3 per-draw summaries) and stops if any is missing from `SHA256SUMS` or does not match. All 3,006 matched. `results/meta.txt` records the SHA-256 of `SHA256SUMS` itself.
 - **The recount.** Cells and draws are recounted from the cell rows by `prereg/kim-180` §1 and §3, with Amendment 1 item 4. The script then compares every draw with KIM-58's `summary/draws_<width>.csv`: returned, healthy and completing cells, whether the draw is ranked, T and censoring. **All 3,000 draws agree.** This is the checklist item's check.
 - **Intervals.** The completing-cell and healthy-cell shares have 95% percentile intervals from a bootstrap that resamples whole draws (B = 10,000, seed 59), because a draw's cells share its constants. The draw shares have 95% Wilson intervals. numpy 2.2.6, matplotlib 3.10.5, Python 3.10.16 (`/fred/oz022/tkimpson/miniconda3/bin/python3`).
@@ -40,9 +40,9 @@ F2B moved from draws to cells on 2026-11-27 because a draw-level "never complete
 The published-value interval is a Wilson interval on 84 of 100. Its cells share one set of constants, so it holds cell-to-cell noise only.
 
 **Draws per bin of the completion fraction** (0–0.1, 0.1–0.2, …, 0.9–1.0):
-- gSD 1.140: 39, 18, 27, 29, 47, 72, 102, 146, 255, 265
-- gSD 1.3: 277, 60, 47, 60, 54, 65, 47, 69, 110, 211
-- gSD 1.690: 723, 39, 39, 10, 26, 31, 21, 15, 23, 73
+- gSD 1.140: 39, 18, 24, 32, 47, 65, 99, 156, 255, 265
+- gSD 1.3: 277, 60, 43, 64, 54, 53, 50, 78, 110, 211
+- gSD 1.690: 723, 39, 37, 12, 26, 27, 21, 19, 23, 73
 
 **What the table shows.**
 - **Viability is mostly a property of the draw.** At the default width the completion fraction piles up at both ends: 277 draws below 0.1 and 211 at 0.9 or above. At the double width 723 of 1,000 draws are below 0.1. A draw's constants decide whether its cells live more than the cells' own noise does. That is what KIM-231 will rank.
@@ -69,4 +69,4 @@ sbatch -o <logdir>/%j.out dev/scripts/fullcell_viability/viability.slurm
 /fred/oz022/tkimpson/miniconda3/bin/python3 -I dev/scripts/fullcell_viability/viability.py /fred/oz022/tkimpson/infercell-kim58-2026-11-29 <results dir>
 ```
 
-The output is deterministic. `summary.md`, `summary.tsv` and `draws_viability.csv` reproduce byte for byte. `meta.txt` and the figures carry dates and differ.
+The output is deterministic. `summary.md`, `summary.tsv` and `draws_viability.csv` reproduce byte for byte. So do `viability.png` and `viability.pdf`. Only `meta.txt` differs: it records the commit, job, host and date.

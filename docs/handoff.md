@@ -2,7 +2,7 @@
 
 ## Latest: KIM-59, viability under the priors (2026-11-30)
 
-**State.** KIM-59 is on branch `tomkimpson/kim-59-viability-under-the-priors-which-draws`, in worktree `.claude/worktrees/kim-59`. The result note is `dev/scripts/fullcell_viability/result.md`, from Slurm job 21977015 at 6951562.
+**State.** KIM-59 is on branch `tomkimpson/kim-59-viability-under-the-priors-which-draws`, in worktree `.claude/worktrees/kim-59`. The result note is `dev/scripts/fullcell_viability/result.md`, from Slurm job 21999193 at 12c31f2 (it replaced job 21977015 after the review of PR #219 found the histogram bins wrong).
 - KIM-55, the parent of KIM-56, KIM-57 and KIM-58, was closed on 2026-11-30, citing PRs #213, #215 and #217.
 
 **The amendment** (Decision log 2026-11-30).
