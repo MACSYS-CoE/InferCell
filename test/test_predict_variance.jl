@@ -5,7 +5,7 @@
 using Test
 using InferCell
 using Random
-using Statistics: mean, std, var
+using Statistics: mean, std, var, quantile
 
 # A crossed matrix: θ_I = x down the rows, θ_H = y across, both standard normal,
 # μ = a x + b y + g x y, and each μ̂ the mean of n cells with noise sd s. The
@@ -185,6 +185,35 @@ end
         U, T = randn(rng, N, 2), randn(rng, N)
         @test linear_indices(U, T, zeros(N)).L ==
               linear_indices(U, T, zeros(N); mult = ones(Int, N)).L
+    end
+
+    @testset "linear indices: a bootstrap replicate equals the U-statistic over its copies" begin
+        # Expand each row into its mult copies; average x_e x_f over ordered pairs of
+        # copies from different rows, with moments over the copies and V = Var(T) − mean(v).
+        rng = Xoshiro(1864)
+        N = 30
+        U, T, v = randn(rng, N, 2), randn(rng, N), rand(rng, N)
+        mult = zeros(Int, N)
+        for _ in 1:N
+            mult[rand(rng, 1:N)] += 1
+        end
+        src = reduce(vcat, [fill(j, mult[j]) for j in 1:N])
+        Te, ve = T[src], v[src]
+        V = var(Te; corrected = false) - mean(ve)
+        L = linear_indices(U, T, v; mult)
+        @test L.V ≈ V
+        for i in 1:2
+            ue = U[src, i]
+            uv = var(ue; corrected = false)
+            x = (ue .- mean(ue)) .* (Te .- mean(Te)) ./ uv
+            num, cnt = 0.0, 0
+            for e in eachindex(src), f in eachindex(src)
+                src[e] == src[f] && continue
+                num += x[e] * x[f]
+                cnt += 1
+            end
+            @test L.L[i] ≈ uv * (num / cnt) / V rtol = 1e-12
+        end
     end
 
     @testset "select_block: plain, capped, ties and their second stage" begin
