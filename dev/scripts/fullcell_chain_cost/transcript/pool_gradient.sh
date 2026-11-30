@@ -12,7 +12,8 @@
 set -euo pipefail
 mode=${1:?give the mode}
 outdir=$(realpath -m "${2:?give the output directory}")
-source "$(dirname "$0")/../../launcher_guard.sh"
+cd "$(dirname "$(realpath "$0")")/../../../.."   # the repo root, wherever this is run from
+source dev/scripts/launcher_guard.sh
 script=dev/scripts/fullcell_chain_cost/transcript/pool_gradient.jl
 git rev-parse HEAD >> "$outdir/COMMIT"
 smoke=${SMOKE:-0}
