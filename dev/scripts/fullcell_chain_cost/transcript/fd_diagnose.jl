@@ -7,7 +7,7 @@
 # changes no tolerance. It asks why, before any rerun.
 #
 # What the log already shows. At (ATP, 53), D(h) and D(h/2) fall on opposite sides of AD
-# (+7.6e-6, −2.7e-6 relative), so the error is not truncation, which keeps its sign and
+# (−7.6e-6, +2.7e-6 relative, as (D − AD) / |AD|), so the error is not truncation, which keeps its sign and
 # shrinks fourfold. Across the five inputs |FD − AD| · h is 1e-11 to 1e-10: an error in the
 # difference of two ℓ values of that size, roundoff-like. (ATP, 53) has the smallest
 # derivative of the five (k[g, 53] acts only on window 52's last second), so the same noise
@@ -36,23 +36,35 @@
 #         confirms the entries the contraction check (b) mixed together, not the derivative.
 # The pool gradient here must equal job 22002728's gP bit for bit.
 #
+# Added 2026-11-30, after jobs 22009007 and PR #221's review, so not part of the rules above:
+#   - The windows' cache was keyed on (window, start count) in job 22009007. src keys it on
+#     the cap too, and caps differ over cells for 453 of the 455 genes, so 22009007's
+#     "windows" column was not exactly ℓ's window terms. It is keyed on (window, start
+#     count, cap) now, as in src and pool_gradient.jl.
+#   - Check (a) as amended, post-hoc (Tom's call; Decision log 2026-11-30, "KIM-228: check
+#     (a)'s finite differences met on the windows that read the input"): on the windows
+#     alone, one Richardson step on the truncation branch, (9 D(h/3) − D(h)) / 8 with
+#     h / |P_j| = AMEND_STEPS[1] and h / 3 = AMEND_STEPS[2], |FD − AD| / |AD| ≤ FD_REL on
+#     all five inputs. The same step on the full sum is printed for comparison only.
+#
 #   julia --project --threads=16 dev/scripts/fullcell_chain_cost/transcript/fd_diagnose.jl <out>
 # <out> holds job 22002728's data.jls and pg_serial.jls; this writes pg_fd_diag.jls/md there.
 
 include(joinpath(@__DIR__, "pool_gradient.jl"))
 
 const FD_STEPS = [1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5]
+const AMEND_STEPS = (3e-3, 1e-3)   # h and h / 3, both in FD_STEPS
 
 # Gene g's terms from the windows that read k[g, j], at pools P (Float64).
 function gene_window_terms(b::GeneBlock, S, μ, P, j)
     k = gene_rates(b, S, P)
     M = length(k) - 1
     ws = filter(m -> 1 <= m <= M, [j - 1, j])
-    cache = Dict{NTuple{2, Int}, Vector{Float64}}()
+    cache = Dict{NTuple{3, Int}, Vector{Float64}}()
     s = 0.0
     for f in b.fs, m in ws
         a = m == 1 ? f.y0[1] : f.y[1, m - 1]
-        v = get!(() -> _window_distribution(f, 1, a, k[m], k[m + 1], μ), cache, (m, a))
+        v = get!(() -> _window_distribution(f, 1, a, k[m], k[m + 1], μ), cache, (m, a, only(f.caps)))
         s += log(v[f.y[1, m] + 1])
     end
     return s
@@ -98,6 +110,16 @@ function run_fd_diag(out)
             push!(rows, row)
         end
     end
+    # Check (a) as amended, post-hoc: (9 D(h/3) − D(h)) / 8 on the windows alone.
+    amended = map(sw) do (sp, j)
+        at(r) = only(filter(x -> x.pool == sp && x.switch == j && x.step == r, rows))
+        a, b = at(AMEND_STEPS[1]), at(AMEND_STEPS[2])
+        win, full = (9b.win - a.win) / 8, (9b.full - a.full) / 8
+        rel_win, rel_full = abs(win - a.ad) / abs(a.ad), abs(full - a.ad) / abs(a.ad)
+        say(@sprintf("check (a) as amended, %s %d: AD %.12e, windows %.12e, rel. %.2e (full sum %.2e)", sp, j, a.ad, win, rel_win, rel_full))
+        (; pool = sp, switch = j, ad = a.ad, win, full, rel_win, rel_full, pass = rel_win <= FD_REL)
+    end
+    say("check (a) as amended: ", all(c.pass for c in amended) ? "PASS" : "FAIL")
     # (iii) unit seeds through src's public call
     fs = whole_factors(d)
     E = zeros(4 * length(P), length(FD_INPUTS))
@@ -113,7 +135,7 @@ function run_fd_diag(out)
     for u in unit
         say(@sprintf("unit seed %s %d: src %.12e, pool gradient %.12e, rel. %.2e", u.pool, u.switch, u.src, u.ad, u.rel))
     end
-    s = (; env, same_gP, rows, unit)
+    s = (; env, same_gP, rows, amended, unit)
     save(out, "pg_fd_diag", s; stage = "fd_diag")
     write_fd_diag_md(out, s)
 end
@@ -135,6 +157,16 @@ function write_fd_diag_md(out, s)
         p(@sprintf("| %s | %d | %.0e | %+.2e | %+.2e | %s |", r.pool, r.switch, r.step, r.rel_full, r.rel_win,
                    r.same_as_job === missing ? "" : string(r.same_as_job)))
     end
+    p("\n## Check (a) as amended, post-hoc\n")
+    p("On the windows alone, (9 D(h/3) − D(h)) / 8 with h / |P_j| = ", AMEND_STEPS[1], " and h / 3 = ", AMEND_STEPS[2],
+      "; tolerance ", FD_REL, " relative. Chosen after reading jobs 22002728 and 22009007 (Decision log 2026-11-30). ",
+      "The full-sum column is for comparison only.\n")
+    p("| pool | switch | ∂ℓ/∂P (AD) | windows, Richardson | rel. diff | full sum, rel. diff | verdict |")
+    p("|---|---|---|---|---|---|---|")
+    for c in s.amended
+        p(@sprintf("| %s | %d | %.12e | %.12e | %.2e | %.2e | %s |", c.pool, c.switch, c.ad, c.win, c.rel_win, c.rel_full, c.pass ? "PASS" : "FAIL"))
+    end
+    p("\n**", all(c.pass for c in s.amended) ? "PASS" : "FAIL", "** on all five inputs.")
     p("\n## (iii): unit seeds through src's public call\n")
     p("| pool | switch | src, Dual width 5 | pool gradient | rel. diff |")
     p("|---|---|---|---|---|")
