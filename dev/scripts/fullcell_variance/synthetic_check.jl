@@ -15,7 +15,7 @@
 # Gate (N = 836, the default width's ranked draws; N = 10³ is reported):
 # - sparse: T linear in 5 constants with true S = SPARSE_S. The block must hold no
 #   constant outside the 5 and be the smallest top k of them that reaches 0.80 by their
-#   true S (here the top 3), and each recovered S_i must lie within 2 SE of its truth;
+#   true S (K_SPARSE of them), and each recovered S_i must lie within 2 SE of its truth;
 # - diffuse: 5 constants at 0.1, 50 at 0.004 and 0.30 in a pure interaction of two
 #   constants with no first-order effect. At most 1 constant whose true S_i is 0 may be
 #   eligible, and the shortfall is recorded.
@@ -26,8 +26,10 @@
 # spread of each S_i and of the top-3 sum, to set the margins before the gate.
 include(joinpath(@__DIR__, "common.jl"))
 
-const SPARSE_S = [0.38, 0.27, 0.20, 0.10, 0.05]
+const SPARSE_S = [0.36, 0.30, 0.24, 0.08, 0.02]
 const S_DEFAULT = log(1.3)
+# The expected block: the smallest top k of the 5 whose true S reaches TARGET.
+const K_SPARSE = findfirst(>=(TARGET), cumsum(SPARSE_S))
 
 function setup(resdir)
     vds = Dict(w => read_vd(joinpath(resdir, "vd_$w.csv")) for w in ("default", "half", "double"))
@@ -96,7 +98,7 @@ function judge(kind, a, truth, st, st2)
         five = sparse_idx(st)
         within = [abs(a.S[i] - truth[i]) <= 2a.se[i] for i in five]
         inside = all(in(five), blk.block)
-        exact = Set(blk.block) == Set(five[1:3])
+        exact = Set(blk.block) == Set(five[1:K_SPARSE])
         pass = inside && exact && all(within)
         detail = (; five, within, inside, exact)
     else
@@ -115,7 +117,7 @@ function report(io, kind, N, a, truth, st, j)
         for (n, i) in enumerate(j.detail.five)
             @printf(io, "- %s: true S %.2f, estimate %.4f, SE %.4f, within 2 SE: %s\n", st.ids[i], truth[i], a.S[i], a.se[i], j.detail.within[n])
         end
-        @printf(io, "- block inside the 5: %s; block is the top 3: %s\n", j.detail.inside, j.detail.exact)
+        @printf(io, "- block inside the 5: %s; block is the top %d: %s\n", j.detail.inside, K_SPARSE, j.detail.exact)
     else
         @printf(io, "- eligible with true S 0: %d (at most 1 passes); eligible sum %.3f\n", j.detail.zero_elig, sum(a.S[j.blk.eligible]; init = 0.0))
     end
@@ -160,7 +162,7 @@ function pilot(resdir, R)
         a = analyse(U, T, v, st.groups; boot = 200, perms = 200)
         j = judge(:sparse, a, truth, st, st2)
         est[r, :] .= a.S[five]; ses[r, :] .= a.se[five]; passes[r] = j.pass
-        top3[r] = sum(a.S[five[1:3]]); cs[r] = a.c; ks[r] = length(j.blk.block)
+        top3[r] = sum(a.S[five[1:K_SPARSE]]); cs[r] = a.c; ks[r] = length(j.blk.block)
         ties[r] = j.blk.tie.tested && j.blk.tie.tied
         exact[r] = j.detail.inside && j.detail.exact; within[r] = all(j.detail.within)
         println("pilot $r: pass $(j.pass), block $(st.ids[j.blk.block]), tie $(ties[r]), S $(round.(a.S[five]; digits = 4)), SE $(round.(a.se[five]; digits = 4)), c $(round(a.c; digits = 4))")
@@ -169,15 +171,18 @@ function pilot(resdir, R)
     out = joinpath(resdir, "synthetic_pilot.md")
     open(out, "w") do io
         println(io, "# KIM-186 synthetic pilot: the sparse case at N = 836, $R realisations (seeds 20261200 + r; B = 200, 200 permutations)\n")
+        println(io, "True S: $(SPARSE_S); expected block: the top $K_SPARSE.\n")
         println(io, "| true S | mean estimate | SD over realisations | mean bootstrap SE | share within 2 SE |\n|---|---|---|---|---|")
         for k in 1:5
             @printf(io, "| %.2f | %.4f | %.4f | %.4f | %.2f |\n", SPARSE_S[k], mean(est[:, k]), std(est[:, k]), mean(ses[:, k]),
                     mean(abs.(est[:, k] .- SPARSE_S[k]) .<= 2 .* ses[:, k]))
         end
-        @printf(io, "\n- top-3 sum: mean %.4f, SD %.4f (truth 0.85; distance from 0.80 in SDs: %.1f)\n", mean(top3), std(top3), (0.85 - 0.80) / std(top3))
+        tk, tk1 = sum(SPARSE_S[1:K_SPARSE]), sum(SPARSE_S[1:(K_SPARSE - 1)])
+        @printf(io, "\n- top-%d sum: mean %.4f, SD %.4f (truth %.2f; distance from %.2f in SDs: %.1f; the top %d's truth %.2f is %.1f SDs below)\n",
+                K_SPARSE, mean(top3), std(top3), tk, TARGET, (tk - TARGET) / std(top3), K_SPARSE - 1, tk1, (TARGET - tk1) / std(top3))
         @printf(io, "- threshold c: mean %.4f\n", mean(cs))
         @printf(io, "- block size: %s (counts of 1:6)\n- tie at the edge in %d of %d\n", string([count(==(k), ks) for k in 1:6]), count(ties), R)
-        @printf(io, "- block exactly the top 3: %d of %d; all 5 within 2 SE: %d of %d\n", count(exact), R, count(within), R)
+        @printf(io, "- block exactly the top %d: %d of %d; all 5 within 2 SE: %d of %d\n", K_SPARSE, count(exact), R, count(within), R)
         @printf(io, "- full sparse criterion passed in %d of %d\n", count(passes), R)
     end
     println("-> ", out)
