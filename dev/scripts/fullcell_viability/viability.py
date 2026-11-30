@@ -175,7 +175,10 @@ def summarise(rows, rng):
         half_plus=half_plus, half_plus_share=half_plus / n, half_plus_ci=wilson(half_plus, n),
         zero=int((fr == 0).sum()), all_cells=int((fr == 1).sum()),
         frac_q=tuple(np.quantile(fr, [0.05, 0.25, 0.5, 0.75, 0.95])),
-        frac_hist=tuple(np.histogram(fr, bins=np.linspace(0, 1, 11))[0]),
+        # Bin k holds draws with k/10 <= completing/returned < (k+1)/10, the last bin also 1.0.
+        # Integer arithmetic: float edges from np.linspace sit above 0.3, 0.6 and 0.7.
+        frac_hist=tuple(np.bincount([min(10 * c // n_, 9) for c, n_ in zip(comp, ret)],
+                                    minlength=10)),
     )
 
 
