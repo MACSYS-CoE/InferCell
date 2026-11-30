@@ -415,9 +415,9 @@ function run_heldout(out)
         "KL for one bootstrap replicate of the archived ensemble: the Monte Carlo yardstick (report only).\n")
     say("| fit | RMS z(δ) | max |z(δ)| | RMS z(log diag S) | median emulator SD / MC SE (δ) | ‖δ_emu − δ_arch‖ | ‖δ_arch(θ_ref) − δ_arch(v6)‖ | KL emulator | KL bootstrap |")
     say("|---|---|---|---|---|---|---|---|---|")
+    v6 = b7prep(:v6)
     σ2 = exp(2 * mixed_prior_median(mixed_setup(v6.ds))[end])
     nexcl = 0; kls = Float64[]; klb = Float64[]
-    v6 = b7prep(:v6)
     zall = Float64[]; zvall = Float64[]
     rows = String[]
     for (k, f) in enumerate(base_fits())
@@ -830,9 +830,14 @@ function run_merge(out)
             "it checks the AV6 archive reproduces. The frozen arm holds the emulator's δ and S at m0_v6's ",
             "θ_ref: R4 − frozen is the part of R4's move due to θ-dependence, frozen − AV6 the part due to ",
             "the design's pooling of Monte Carlo noise (information, prereg §4.2).")
-        dctl = maximum(abs.(X[:ctl] .- X[:av6]))
-        say(@sprintf("Control against AV6's archive, max |draw difference| over every draw and parameter: %.3g", dctl),
-            dctl == 0 ? " (reproduces bitwise)." : " (does not reproduce bitwise: prereg §4.4 applies).")
+        if size(X[:ctl]) == size(X[:av6])
+            dctl = maximum(abs.(X[:ctl] .- X[:av6]))
+            say(@sprintf("Control against AV6's archive, max |draw difference| over every draw and parameter: %.3g", dctl),
+                dctl == 0 ? " (reproduces bitwise)." : " (does not reproduce bitwise: prereg §4.4 applies).")
+        else
+            say("Control against AV6's archive: not compared, the draw counts differ ",
+                "($(size(X[:ctl], 1)) against $(size(X[:av6], 1)); a smoke).")
+        end
 
         # Against V7 over the 50, paired with AV6 (prereg §4.3, information).
         say("\n## Against V7 over the $R (information), paired with AV6\n")
