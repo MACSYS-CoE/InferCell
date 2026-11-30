@@ -196,10 +196,23 @@ d_r = (mean − mean_V7) / sd_V7, paired by replicate (merge, job 22008621).
 | kcatF FBA | −0.037 ± 0.023 | −0.029 ± 0.018 | −0.008 ± 0.016 | 14, 12 | 1.01, 0.93 |
 | σ_b | −0.009 ± 0.018 | +0.032 ± 0.018 | −0.041 ± 0.015 | 11, 13 | 0.99, 1.01 |
 
-- **On average, R4 and AV6 sit the same distance from the exact posterior.** The
-  counts with |d| > 3 MCSE are nearly equal (R4 91, AV6 91).
-- **The difference on m0_v6 is specific to that dataset.** Across the 50 replicates,
-  R4 does not narrow the mixed route's error on average.
+- **Over the 50, R4 is no closer to the exact posterior than AV6.**
+  - The counts with |d| > 3 MCSE are 91 each.
+  - Mean |d| agrees within 0.014 on five parameters. On FBA, R4's is larger, 0.121
+    against 0.093 (`replicates.tsv`).
+  - The one paired difference beyond 1.4 SE is σ_b's (−0.041 ± 0.015, 2.7 SE). There
+    R4's mean d is the smaller (−0.009 against +0.032).
+- **m0_v6's move, set against the 50.** Over the 50, the paired difference
+  d(R4) − d(AV6) has an SD of 0.11–0.34, depending on the parameter (`replicates.tsv`).
+  In those units, m0_v6's move (R4 − AV6 in §5) is:
+  - 3.4 SD on S_0779, and no replicate moves as far;
+  - 2.2 on σ_b (4 of 50 move as far);
+  - 1.5 on krnadeg (2 of 50; r24 moves by −2.16);
+  - 1.3 on S_0607 (5 of 50).
+
+  Only S_0779's move stands out from the replicates. The units differ: m0_v6's move is
+  in V6 SD, the replicates' in V7 SD. m0_v6 was also chosen for its large AV6 gaps, so
+  part of its move toward V6 may be regression to the mean.
 
 ## 7. Cost
 
