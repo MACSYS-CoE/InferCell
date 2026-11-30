@@ -16,12 +16,18 @@ They are archived, with a smoke copy, in `infercell-kim226-archive-2026-11-30`
   - ENO is still resolved. Its shift moves by 0.102, inside KIM-90's floor of 0.105.
 - **R4 opens a gap that AV6 did not have.** S_0607 becomes resolved, W1 0.362 against
   0.137, with its shift going from −0.129 to −0.362. σ_b, already resolved under AV6,
-  goes from 0.091 to 0.185. Over all six marginals, AV6 resolves 5 and R4 resolves 3.
-- **Most of the closing is not θ-dependence.** The frozen arm holds the emulator at
-  m0_v6's θ_ref, and it already moves S_0779 to −0.115 and krnadeg to +0.163. So
-  θ-dependence adds +0.086 and −0.117 on top of that. The step from frozen to R4 is
-  what opens S_0607 (−0.252) and σ_b (−0.122). This run does not separate what moves
-  the frozen arm (§5).
+  goes from W1 0.091 to 0.185. Over all six marginals, AV6 resolves 5 and R4 resolves 3.
+- **Most of the shift toward V6 is already in the frozen arm**, which holds the
+  emulator at m0_v6's θ_ref. It moves S_0779 to −0.115 and krnadeg to +0.163.
+  - By the rule, the frozen arm is still resolved on both, by 0.003 each. So both
+    closures fall in the step from frozen to R4.
+  - That split is not robust. R4 is unresolved on S_0779 by only 0.017, and the
+    step from frozen to R4 there (+0.086) is inside KIM-90's floor and 1.2 SE of
+    chain noise.
+  - The robust moves are the frozen steps on S_0779 and krnadeg (4.7 and 5.6 SE),
+    S_0607's step from frozen to R4 (−0.252, 4.1 SE), and σ_b's total move (−0.236,
+    3.7 SE). The split of σ_b's move between the two steps is not robust.
+  - This run does not separate what moves the frozen arm (§5).
 - **Over V7's 50 replicates, R4 and AV6 are almost the same against the exact
   sampler.** The paired difference is within 1.4 SE on five parameters. On σ_b it is
   −0.041 ± 0.015.
@@ -133,22 +139,28 @@ Merge, job 22008621.
   | frozen_v6 | 1.014 | 304 |
   | AV6's archived v6 | 1.010 | 406 |
 
-**Where R4's move comes from.** Each shift goes from AV6 to frozen to R4:
+**Where R4's move comes from.** Each shift goes from AV6 to frozen to R4. The SE
+treats each fit's mean as having MCSE 1/√ESS in V6 SD, from the bulk ESS above
+(job 22048718), and the fits as independent.
 
-| parameter | frozen − AV6 | R4 − frozen |
-|---|---|---|
-| S_0779 | +0.353 | +0.086 |
-| krnadeg | −0.401 | −0.117 |
-| ENO | −0.114 | +0.012 |
-| S_0607 | +0.019 | −0.252 |
-| σ_b | −0.114 | −0.122 |
+| parameter | frozen − AV6 | R4 − frozen | R4 − AV6 |
+|---|---|---|---|
+| S_0779 | +0.353 ± 0.075 | +0.086 ± 0.072 | +0.439 ± 0.067 |
+| krnadeg | −0.401 ± 0.071 | −0.117 ± 0.070 | −0.517 ± 0.067 |
+| ENO | −0.114 ± 0.066 | +0.012 ± 0.058 | −0.102 ± 0.063 |
+| S_0607 | +0.019 ± 0.060 | −0.252 ± 0.062 | −0.233 ± 0.063 |
+| σ_b | −0.114 ± 0.076 | −0.122 ± 0.071 | −0.236 ± 0.064 |
 
-- **The frozen arm carries most of the closing of S_0779 and krnadeg.** Its
-  emulator's δ and S do not move with θ.
-- **The θ-dependence adds a small further step toward V6 on those two.** It is
-  larger than KIM-90's floor on krnadeg (0.117 against 0.057) but not on S_0779
-  (0.086 against 0.164).
-- **The θ-dependence is also what opens S_0607 and doubles σ_b's W1.**
+- **Most of the shift toward V6 on S_0779 and krnadeg is in the frozen arm**, whose
+  emulator's δ and S do not move with θ. Those steps are 4.7 and 5.6 SE.
+- **By the rule, both closures fall in the step from frozen to R4.** The frozen arm
+  is still resolved on both, by 0.003 each, and R4 is not, by 0.017 on S_0779 and
+  0.077 on krnadeg. On S_0779 that verdict rests on small margins. The step itself
+  is 1.2 SE and inside KIM-90's floor (0.086 against 0.164). On krnadeg it is
+  1.7 SE, though above the floor (0.117 against 0.057).
+- **S_0607 opens in the step from frozen to R4** (−0.252, 4.1 SE).
+- **σ_b's total move is clear (−0.236, 3.7 SE), but its split is not.** Each step is
+  1.5–1.7 SE.
 
 The pre-registration labels frozen − AV6 as "the design pooling the reference's Monte
 Carlo noise". The data do not support that label on their own:
