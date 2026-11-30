@@ -21,9 +21,10 @@
 #   eligible, and the shortfall is recorded.
 # Module shares (reported; a 90% interval that misses its truth is a divergence for Tom).
 #
-# With `pilot R`, it instead runs R independent realisations of the sparse case on seeds
-# 20261200 + r, with 200 bootstrap replicates and 200 permutations, and reports the
-# spread of each S_i and of the top-3 sum, to set the margins before the gate.
+# With `pilot R [sparse|diffuse]`, it instead runs R independent realisations of one case
+# (seeds below), with 200 bootstrap replicates and 200 permutations, and reports the
+# spread and coverage of the S_i, the block and the module shares, to set the margins
+# before the gate.
 include(joinpath(@__DIR__, "common.jl"))
 
 const SPARSE_S = [0.36, 0.30, 0.24, 0.08, 0.02]
@@ -152,45 +153,77 @@ function gate(resdir)
     println("GATE ", all(gated) ? "PASS" : "FAIL", " -> ", out)
 end
 
-function pilot(resdir, R)
+# Seeds 20261200 + r for the sparse pilot and 20261400 + r for the diffuse one; the
+# gate's seeds (20261130–20261133) are never used here.
+function pilot(resdir, R, kind)
     st = setup(resdir)
     five = sparse_idx(st)
+    M = length(MODULES)
     est, ses, passes, top3 = zeros(R, 5), zeros(R, 5), falses(R), zeros(R)
     cs, ks, ties, exact, within = zeros(R), zeros(Int, R), falses(R), falses(R), falses(R)
+    zel = zeros(Int, R)
+    mS, mSse, mL, mLse = zeros(R, M), zeros(R, M), zeros(R, M), zeros(R, M)
+    mtruth = zeros(M)
+    base = kind == :sparse ? 20261200 : 20261400
     for r in 1:R
-        U, T, v, truth, st2 = make_with_stage2(:sparse, 836, Xoshiro(20261200 + r), st; boot = 200)
+        U, T, v, truth, st2 = make_with_stage2(kind, 836, Xoshiro(base + r), st; boot = 200)
         a = analyse(U, T, v, st.groups; boot = 200, perms = 200)
-        j = judge(:sparse, a, truth, st, st2)
-        est[r, :] .= a.S[five]; ses[r, :] .= a.se[five]; passes[r] = j.pass
-        top3[r] = sum(a.S[five[1:K_SPARSE]]); cs[r] = a.c; ks[r] = length(j.blk.block)
+        j = judge(kind, a, truth, st, st2)
+        passes[r] = j.pass; cs[r] = a.c; ks[r] = length(j.blk.block)
         ties[r] = j.blk.tie.tested && j.blk.tie.tied
-        exact[r] = j.detail.inside && j.detail.exact; within[r] = all(j.detail.within)
-        println("pilot $r: pass $(j.pass), block $(st.ids[j.blk.block]), tie $(ties[r]), S $(round.(a.S[five]; digits = 4)), SE $(round.(a.se[five]; digits = 4)), c $(round(a.c; digits = 4))")
+        for (m, x) in enumerate(a.mods)
+            mS[r, m], mSse[r, m], mL[r, m], mLse[r, m] = x.S, x.S_se, x.L, x.L_se
+            mtruth[m] = sum(truth[findall(==(x.name), st.groups)])
+        end
+        if kind == :sparse
+            est[r, :] .= a.S[five]; ses[r, :] .= a.se[five]
+            top3[r] = sum(a.S[five[1:K_SPARSE]])
+            exact[r] = j.detail.inside && j.detail.exact; within[r] = all(j.detail.within)
+            println("pilot $r: pass $(j.pass), block $(st.ids[j.blk.block]), tie $(ties[r]), S $(round.(a.S[five]; digits = 4)), SE $(round.(a.se[five]; digits = 4)), c $(round(a.c; digits = 4))")
+        else
+            zel[r] = j.detail.zero_elig
+            println("pilot $r: pass $(j.pass), eligible $(length(j.blk.eligible)), zero-truth eligible $(zel[r]), block size $(ks[r]), sum $(round(j.blk.sum; digits = 4)), c $(round(a.c; digits = 4))")
+        end
         flush(stdout)
     end
-    out = joinpath(resdir, "synthetic_pilot.md")
+    out = joinpath(resdir, "synthetic_pilot_$(kind).md")
     open(out, "w") do io
-        println(io, "# KIM-186 synthetic pilot: the sparse case at N = 836, $R realisations (seeds 20261200 + r; B = 200, 200 permutations)\n")
-        println(io, "True S: $(SPARSE_S); expected block: the top $K_SPARSE.\n")
-        println(io, "| true S | mean estimate | SD over realisations | mean bootstrap SE | share within 2 SE |\n|---|---|---|---|---|")
-        for k in 1:5
-            @printf(io, "| %.2f | %.4f | %.4f | %.4f | %.2f |\n", SPARSE_S[k], mean(est[:, k]), std(est[:, k]), mean(ses[:, k]),
-                    mean(abs.(est[:, k] .- SPARSE_S[k]) .<= 2 .* ses[:, k]))
+        println(io, "# KIM-186 synthetic pilot: the $kind case at N = 836, $R realisations (seeds $base + r; B = 200, 200 permutations)\n")
+        if kind == :sparse
+            println(io, "True S: $(SPARSE_S); expected block: the top $K_SPARSE.\n")
+            println(io, "| true S | mean estimate | SD over realisations | mean bootstrap SE | share within 2 SE |\n|---|---|---|---|---|")
+            for k in 1:5
+                @printf(io, "| %.2f | %.4f | %.4f | %.4f | %.2f |\n", SPARSE_S[k], mean(est[:, k]), std(est[:, k]), mean(ses[:, k]),
+                        mean(abs.(est[:, k] .- SPARSE_S[k]) .<= 2 .* ses[:, k]))
+            end
+            tk, tk1 = sum(SPARSE_S[1:K_SPARSE]), sum(SPARSE_S[1:(K_SPARSE - 1)])
+            @printf(io, "\n- top-%d sum: mean %.4f, SD %.4f (truth %.2f; distance from %.2f in SDs: %.1f; the top %d's truth %.2f is %.1f SDs below)\n",
+                    K_SPARSE, mean(top3), std(top3), tk, TARGET, (tk - TARGET) / std(top3), K_SPARSE - 1, tk1, (TARGET - tk1) / std(top3))
+            @printf(io, "- block exactly the top %d: %d of %d; all 5 within 2 SE: %d of %d\n", K_SPARSE, count(exact), R, count(within), R)
+        else
+            @printf(io, "- zero-truth constants eligible: %s (counts of 0:10)\n", string([count(==(k), zel) for k in 0:10]))
         end
-        tk, tk1 = sum(SPARSE_S[1:K_SPARSE]), sum(SPARSE_S[1:(K_SPARSE - 1)])
-        @printf(io, "\n- top-%d sum: mean %.4f, SD %.4f (truth %.2f; distance from %.2f in SDs: %.1f; the top %d's truth %.2f is %.1f SDs below)\n",
-                K_SPARSE, mean(top3), std(top3), tk, TARGET, (tk - TARGET) / std(top3), K_SPARSE - 1, tk1, (TARGET - tk1) / std(top3))
         @printf(io, "- threshold c: mean %.4f\n", mean(cs))
-        @printf(io, "- block size: %s (counts of 1:6)\n- tie at the edge in %d of %d\n", string([count(==(k), ks) for k in 1:6]), count(ties), R)
-        @printf(io, "- block exactly the top %d: %d of %d; all 5 within 2 SE: %d of %d\n", K_SPARSE, count(exact), R, count(within), R)
-        @printf(io, "- full sparse criterion passed in %d of %d\n", count(passes), R)
+        @printf(io, "- block size: %s (counts of 1:30)\n- tie at the edge in %d of %d\n", string([count(==(k), ks) for k in 1:30]), count(ties), R)
+        @printf(io, "- %s criterion passed in %d of %d\n\n", kind, count(passes), R)
+        println(io, "Module shares, 90% normal intervals (point ± 1.645 SE):\n")
+        println(io, "| module | truth | sum S: mean | SD | mean SE | 90% covers | sum L: mean | SD | mean SE | 90% covers |\n|---|---|---|---|---|---|---|---|---|---|")
+        cov(x, se, t) = mean(abs.(x .- t) .<= Z90 .* se)
+        for m in 1:M
+            @printf(io, "| %s | %.3f | %.4f | %.4f | %.4f | %.2f | %.4f | %.4f | %.4f | %.2f |\n", MODULES[m], mtruth[m],
+                    mean(mS[:, m]), std(mS[:, m]), mean(mSse[:, m]), cov(mS[:, m], mSse[:, m], mtruth[m]),
+                    mean(mL[:, m]), std(mL[:, m]), mean(mLse[:, m]), cov(mL[:, m], mLse[:, m], mtruth[m]))
+        end
+        allcov = [all(abs.(mS[r, :] .- mtruth) .<= Z90 .* mSse[r, :]) && all(abs.(mL[r, :] .- mtruth) .<= Z90 .* mLse[r, :]) for r in 1:R]
+        @printf(io, "\n- all 12 module intervals cover in %d of %d\n", count(allcov), R)
     end
     println("-> ", out)
 end
 
 function main()
     resdir = ARGS[1]
-    length(ARGS) >= 3 && ARGS[2] == "pilot" ? pilot(resdir, parse(Int, ARGS[3])) : gate(resdir)
+    length(ARGS) >= 3 && ARGS[2] == "pilot" ?
+        pilot(resdir, parse(Int, ARGS[3]), Symbol(get(ARGS, 4, "sparse"))) : gate(resdir)
 end
 
 main()

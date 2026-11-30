@@ -9,7 +9,7 @@ module estimator, the check's N), are in the Decision log entry of 2026-11-30.
 |---|---|---|---|
 | `modules.py` | the module map | the prior table | `results/modules.tsv` (committed) |
 | `vd.py` | 1, draw level | KIM-58's cell rows, never u | `vd_<width>.csv`: T, v_d |
-| `synthetic_check.jl` | 3, prereg §5 | Var(T), the v_d, the module map | `synthetic_check.md`, or `synthetic_pilot.md` |
+| `synthetic_check.jl` | 3, prereg §5 | Var(T), the v_d, the module map | `synthetic_check.md`, or `synthetic_pilot_<kind>.md` |
 | `rule.jl` | 4, prereg §4 | u, T, v_d, the module map | `rule.md`, `indices.tsv` |
 | `common.jl` | shared | | |
 | `run.sh` | the launcher | | |

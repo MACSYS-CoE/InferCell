@@ -3,7 +3,7 @@
 # root, at a pushed commit, in a clean detached worktree:
 #
 #   dev/scripts/fullcell_variance/run.sh <outdir> vd      # stage 1, draw-level only
-#   dev/scripts/fullcell_variance/run.sh <outdir> pilot   # the sparse case's spread (R=50)
+#   dev/scripts/fullcell_variance/run.sh <outdir> pilot   # one case's spread (R=50, KIND=sparse or diffuse)
 #   dev/scripts/fullcell_variance/run.sh <outdir> check   # prereg §5's gate
 #   dev/scripts/fullcell_variance/run.sh <outdir> rule    # §4 on KIM-58's draws
 #
@@ -27,7 +27,7 @@ case $stage in
     vd)    id=$(sub --job-name=kim186-vd --mem=8G --time=02:00:00 \
                     --wrap="python3 -I $here/vd.py $kim58 $res") ;;
     pilot) id=$(sub --job-name=kim186-pilot --mem=8G --time=06:00:00 \
-                    --wrap="$run $here/synthetic_check.jl $res pilot ${R:-50}") ;;
+                    --wrap="$run $here/synthetic_check.jl $res pilot ${R:-50} ${KIND:-sparse}") ;;
     check) id=$(sub --job-name=kim186-check --mem=8G --time=04:00:00 \
                     --wrap="$run $here/synthetic_check.jl $res") ;;
     rule)  id=$(sub --job-name=kim186-rule --mem=16G --time=06:00:00 \
