@@ -6,6 +6,7 @@
 #   serial     item 1, the serial timings and checks (a) and (b) (one CPU), after data.jls
 #   threaded   the timings on W workers (THREADS CPUs, default 32), after data.jls
 #   all        data, then serial and threaded side by side
+#   fd_diag    fd_diagnose.jl on 16 CPUs, after a serial stage has written pg_serial.jls
 # Job ids go to <outdir>/jobs.tsv, logs to <outdir>/logs, each submission's commit to
 # <outdir>/COMMIT. SMOKE=1 and WORKERS pass through to the jobs.
 set -euo pipefail
@@ -30,12 +31,20 @@ submit() {  # name cpus mem time dependency julia-flags stage
 }
 data() { submit data 1 8G 02:00:00 "${1:-}" "" data; }
 serial() { submit serial 1 24G 06:00:00 "${1:-}" "" serial; }
+fd_diag() {
+    local j
+    j=$(sub --cpus-per-task=16 --mem=32G --time=02:00:00 --job-name=kim228_fd_diag "${env[@]}" \
+            --wrap "$jl --threads=16 --gcthreads=8,1 dev/scripts/fullcell_chain_cost/transcript/fd_diagnose.jl $outdir")
+    record fd_diag "$j"
+    echo "$j"
+}
 threaded() { submit threaded "$threads" 48G 04:00:00 "${1:-}" "--threads=$threads --gcthreads=$((threads / 2 > 0 ? threads / 2 : 1)),1" threaded; }
 
 case "$mode" in
     data) data ;;
     serial) serial ;;
     threaded) threaded ;;
+    fd_diag) fd_diag ;;
     all)
         d=$(data)
         serial "$d"
