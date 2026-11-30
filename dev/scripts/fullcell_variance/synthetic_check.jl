@@ -15,11 +15,14 @@
 # Gate (N = 836, the default width's ranked draws; N = 10³ is reported):
 # - sparse: T linear in 5 constants with true S = SPARSE_S. The block must hold no
 #   constant outside the 5 and be the smallest top k of them that reaches 0.80 by their
-#   true S (K_SPARSE of them), and each recovered S_i must lie within 2 SE of its truth;
+#   true S (K_SPARSE of them), and each recovered S_i must lie within Z_FW = 2.576 SE of
+#   its truth, family-wise 95% over the 5 (Decision log 2026-11-30; was 2 SE);
 # - diffuse: 5 constants at 0.1, 50 at 0.004 and 0.30 in a pure interaction of two
 #   constants with no first-order effect. At most 1 constant whose true S_i is 0 may be
 #   eligible, and the shortfall is recorded.
-# Module shares (reported; a 90% interval that misses its truth is a divergence for Tom).
+# Module shares: the 90% interval of summed L carries the check (a miss is a divergence
+# for Tom); summed S is reported, not judged, as its bootstrap SE overstates its spread
+# (pilots 21983574, 21983575; Tom's call of 2026-11-30).
 #
 # With `pilot R [sparse|diffuse]`, it instead runs R independent realisations of one case
 # (seeds below), with 200 bootstrap replicates and 200 permutations, and reports the
@@ -29,6 +32,7 @@ include(joinpath(@__DIR__, "common.jl"))
 
 const SPARSE_S = [0.40, 0.29, 0.22, 0.07, 0.02]
 const S_DEFAULT = log(1.3)
+const Z_FW = 2.5758293035489004   # the 99.5% normal quantile: 95% family-wise over 5
 # The expected block: the smallest top k of the 5 whose true S reaches TARGET.
 const K_SPARSE = findfirst(>=(TARGET), cumsum(SPARSE_S))
 
@@ -91,13 +95,15 @@ function judge(kind, a, truth, st, st2)
         for (lab, x, se) in (("sum S", m.S, m.S_se), ("sum L", m.L, m.L_se))
             lo, hi = normal_interval(x, se)
             ok = lo <= t <= hi
-            mod_ok &= ok
-            push!(lines, @sprintf("| %s | %s | %.3f | %.3f | %.3f (%.3f, %.3f) | %s |", m.name, lab, t, x, se, lo, hi, ok ? "yes" : "**no**"))
+            judged = lab == "sum L"
+            judged && (mod_ok &= ok)
+            push!(lines, @sprintf("| %s | %s | %.3f | %.3f | %.3f (%.3f, %.3f) | %s |", m.name, lab, t, x, se, lo, hi,
+                                  judged ? (ok ? "yes" : "**no**") : (ok ? "yes (not judged)" : "no (not judged)")))
         end
     end
     if kind == :sparse
         five = sparse_idx(st)
-        within = [abs(a.S[i] - truth[i]) <= 2a.se[i] for i in five]
+        within = [abs(a.S[i] - truth[i]) <= Z_FW * a.se[i] for i in five]
         inside = all(in(five), blk.block)
         exact = Set(blk.block) == Set(five[1:K_SPARSE])
         pass = inside && exact && all(within)
@@ -116,7 +122,7 @@ function report(io, kind, N, a, truth, st, j)
             a.V, st.Vsig, a.c, length(j.blk.eligible), string(st.ids[j.blk.block]), j.blk.k, j.blk.capped, j.blk.sum, j.blk.shortfall)
     if kind == :sparse
         for (n, i) in enumerate(j.detail.five)
-            @printf(io, "- %s: true S %.2f, estimate %.4f, SE %.4f, within 2 SE: %s\n", st.ids[i], truth[i], a.S[i], a.se[i], j.detail.within[n])
+            @printf(io, "- %s: true S %.2f, estimate %.4f, SE %.4f, within %.3f SE: %s\n", st.ids[i], truth[i], a.S[i], a.se[i], Z_FW, j.detail.within[n])
         end
         @printf(io, "- block inside the 5: %s; block is the top %d: %s\n", j.detail.inside, K_SPARSE, j.detail.exact)
     else
@@ -124,7 +130,7 @@ function report(io, kind, N, a, truth, st, j)
     end
     println(io, "- tie at the edge: ", j.blk.tie)
     @printf(io, "- linear residual 1 − ΣL: %.3f (SE %.3f)\n", a.resid, a.resid_se)
-    println(io, "- **$(j.pass ? "PASS" : "FAIL")**; module intervals all cover: $(j.mod_ok)\n")
+    println(io, "- **$(j.pass ? "PASS" : "FAIL")**; summed-L module intervals all cover: $(j.mod_ok)\n")
     println(io, "| module | estimator | truth | estimate | SE (90% interval) | covers |\n|---|---|---|---|---|---|")
     foreach(l -> println(io, l), j.lines)
     println(io)
@@ -146,7 +152,7 @@ function gate(resdir)
             N == 836 && push!(gated, j.pass)
             report(io, kind, N, a, truth, st, j)
             flush(io)
-            println("$(kind) N=$N: $(j.pass ? "PASS" : "FAIL"), module intervals cover: $(j.mod_ok)")
+            println("$(kind) N=$N: $(j.pass ? "PASS" : "FAIL"), summed-L module intervals cover: $(j.mod_ok)")
         end
         println(io, "## Gate (N = 836): **$(all(gated) ? "PASS" : "FAIL")**")
     end
@@ -191,15 +197,15 @@ function pilot(resdir, R, kind)
         println(io, "# KIM-186 synthetic pilot: the $kind case at N = 836, $R realisations (seeds $base + r; B = 200, 200 permutations)\n")
         if kind == :sparse
             println(io, "True S: $(SPARSE_S); expected block: the top $K_SPARSE.\n")
-            println(io, "| true S | mean estimate | SD over realisations | mean bootstrap SE | share within 2 SE |\n|---|---|---|---|---|")
+            println(io, "| true S | mean estimate | SD over realisations | mean bootstrap SE | share within 2 SE | share within 2.576 SE |\n|---|---|---|---|---|---|")
             for k in 1:5
-                @printf(io, "| %.2f | %.4f | %.4f | %.4f | %.2f |\n", SPARSE_S[k], mean(est[:, k]), std(est[:, k]), mean(ses[:, k]),
-                        mean(abs.(est[:, k] .- SPARSE_S[k]) .<= 2 .* ses[:, k]))
+                @printf(io, "| %.2f | %.4f | %.4f | %.4f | %.2f | %.2f |\n", SPARSE_S[k], mean(est[:, k]), std(est[:, k]), mean(ses[:, k]),
+                        mean(abs.(est[:, k] .- SPARSE_S[k]) .<= 2 .* ses[:, k]), mean(abs.(est[:, k] .- SPARSE_S[k]) .<= Z_FW .* ses[:, k]))
             end
             tk, tk1 = sum(SPARSE_S[1:K_SPARSE]), sum(SPARSE_S[1:(K_SPARSE - 1)])
             @printf(io, "\n- top-%d sum: mean %.4f, SD %.4f (truth %.2f; distance from %.2f in SDs: %.1f; the top %d's truth %.2f is %.1f SDs below)\n",
                     K_SPARSE, mean(top3), std(top3), tk, TARGET, (tk - TARGET) / std(top3), K_SPARSE - 1, tk1, (TARGET - tk1) / std(top3))
-            @printf(io, "- block exactly the top %d: %d of %d; all 5 within 2 SE: %d of %d\n", K_SPARSE, count(exact), R, count(within), R)
+            @printf(io, "- block exactly the top %d: %d of %d; all 5 within 2.576 SE: %d of %d\n", K_SPARSE, count(exact), R, count(within), R)
         else
             @printf(io, "- zero-truth constants eligible: %s (counts of 0:10)\n", string([count(==(k), zel) for k in 0:10]))
         end
@@ -214,8 +220,8 @@ function pilot(resdir, R, kind)
                     mean(mS[:, m]), std(mS[:, m]), mean(mSse[:, m]), cov(mS[:, m], mSse[:, m], mtruth[m]),
                     mean(mL[:, m]), std(mL[:, m]), mean(mLse[:, m]), cov(mL[:, m], mLse[:, m], mtruth[m]))
         end
-        allcov = [all(abs.(mS[r, :] .- mtruth) .<= Z90 .* mSse[r, :]) && all(abs.(mL[r, :] .- mtruth) .<= Z90 .* mLse[r, :]) for r in 1:R]
-        @printf(io, "\n- all 12 module intervals cover in %d of %d\n", count(allcov), R)
+        allcov = [all(abs.(mL[r, :] .- mtruth) .<= Z90 .* mLse[r, :]) for r in 1:R]
+        @printf(io, "\n- all 6 summed-L intervals (the judged ones) cover in %d of %d\n", count(allcov), R)
     end
     println("-> ", out)
 end
