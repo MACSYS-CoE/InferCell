@@ -84,7 +84,8 @@ The tolerances were fixed in `pool_gradient.jl`'s header before any run.
 | item 1: pool inputs | 212 = 4 NTPs × 53 switch times | — | 22002728 |
 | item 1: `rate_constants` ignores time | rates bitwise equal with switch times moved 17 s | bitwise | 22002728 |
 | item 1: θ through fixed pools (structural) | value unchanged, partials exactly 0 | exact | 22002728 |
-| (a) central differences, 5 inputs | **FAIL**: 4 of 5 pass (1.09e-7 to 5.41e-7); (ATP, switch 53) 6.06e-6 | ≤ 1e-6 | 22002728, 22009008 |
+| (a) central differences, 5 inputs, as frozen | **FAIL**: 4 of 5 pass (1.09e-7 to 5.41e-7); (ATP, switch 53) 6.06e-6 | ≤ 1e-6 | 22002728, 22009008 |
+| (a) as amended, post-hoc: the windows that read the input, Richardson at h/\|P\| = 3e-3 and 1e-3 | **PASS**: worst 4.2e-8; (ATP, 53) 1.40e-9 | ≤ 1e-6 | 22009007 |
 | (b) contraction against width-10, serial | 3.27e-14; worst column 5.59e-13; value 2.69e-15 | ≤ 1e-8; value ≤ 1e-12 | 22002728, 22009008 |
 | (b) on the gene-by-gene pass, 16 workers | 1.80e-14; worst column 2.69e-13; value 2.99e-16 | the same | 22002729 |
 | gene-by-gene width-10 sum against whole factor | 1.87e-14 partials, 2.39e-15 value | < 1e-12, < 1e-13 | 22002729 |
@@ -125,10 +126,14 @@ FAIL.
 - **A kink is ruled out by construction.** `_propagate`'s term count depends on the primal
   Λt, so ℓ is piecewise in the rates. But the dropped tail is below 1e-16, which is far
   under the noise.
-- **Post-hoc, not a frozen check: a Richardson step on the truncation branch.** This is
-  (9 D(h/3) − D(h)) / 8 at h / |P| = 3e-3 and 1e-3, from job 22009007's values.
+- **The amended check (post-hoc; Decision log 2026-11-30, "KIM-228: check (a)'s finite
+  differences met on the windows that read the input"): a Richardson step on the
+  truncation branch.** This is (9 D(h/3) − D(h)) / 8 at h / |P| = 3e-3 and 1e-3, from job
+  22009007's values. It was chosen after reading jobs 22002728 and 22009007. The same
+  1e-6 tolerance applies on the windows alone.
   - On the windows alone: within 4.2e-8 of AD on all five inputs (1.40e-9 at (ATP, 53)).
-  - On the full sum: within 6.5e-7 on all five.
+    PASS.
+  - On the full sum, for comparison: within 6.5e-7 on all five.
 
 ## Divergences from the issue's wording
 
@@ -152,8 +157,9 @@ FAIL.
    (212 × 10, `Xoshiro(22_800_001)`), through `rate_constants` and src's public
    `transcript_loglik`. KIM-185's width-12 pass was re-timed in the same job only to tie
    back: 198.97 s (22009008) against its 194.11 s.
-3. **Check (a) failed as frozen** (above). Whether item 2 counts as verified is Tom's
-   call.
+3. **Check (a) failed as frozen** (above). Tom's call was to amend it post-hoc, to the
+   windows-only Richardson step, which passes at 4.2e-8. The frozen FAIL stays in this
+   record.
 
 ## Files
 
