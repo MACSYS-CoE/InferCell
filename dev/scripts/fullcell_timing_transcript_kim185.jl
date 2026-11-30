@@ -722,4 +722,6 @@ function main()
 end
 
 # Run as a program only, so KIM-228 can include this file (Decision log 2026-11-30).
-abspath(PROGRAM_FILE) == @__FILE__ && main()
+if abspath(PROGRAM_FILE) == @__FILE__
+    main()
+end
