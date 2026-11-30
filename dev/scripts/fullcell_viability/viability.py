@@ -220,7 +220,7 @@ def figure(all_rows, path_stem):
     b.set(xlabel="per-draw doubling time T (min; 180 is censored)",
           ylabel="share of viable draws (ECDF)", xlim=(60, 182), ylim=(0, 1))
     b.legend(frameon=False, loc="upper left", fontsize=7)
-    fig.savefig(path_stem + ".pdf")
+    fig.savefig(path_stem + ".pdf", metadata={"CreationDate": None})
     fig.savefig(path_stem + ".png", dpi=200)
 
 
