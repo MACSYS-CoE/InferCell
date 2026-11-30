@@ -48,7 +48,7 @@ The published-value interval is a Wilson interval on 84 of 100. Its cells share 
 - **Viability is mostly a property of the draw.** At the default width the completion fraction piles up at both ends: 277 draws below 0.1 and 211 at 0.9 or above. At the double width 723 of 1,000 draws are below 0.1. A draw's constants decide whether its cells live more than the cells' own noise does. That is what KIM-231 will rank.
 - **The default width loses about two fifths of the published cell's completing share,** from 84% to 48.4%. The half width loses about a seventh, to 72.5%.
 - **Two counts differ by definition, not by error.** At the default width 166 draws complete no cell but only 164 are not viable: 2 draws keep healthy cells that are all censored. Likewise, healthy cells exceed completing cells by 210 at the default width and by 1,790 at the double width.
-- **The draw-level and cell-level medians agree by construction near 50%.** The default width was chosen by a rule that asked for half of all cells to be healthy (Decision log 2026-11-29), so the median completion fraction of 0.50 is not an independent finding.
+- **The default width's healthy share sits near 50% by selection.** The width rule (Decision log 2026-11-29) picks the largest gSD on its ladder at which, among other tests, at least half of the pilot's cells are healthy. On this run the healthy share at gSD 1.3 is 48.6%.
 
 **The figure** (`results/viability.png`). Left: the distribution over draws of the per-draw completion fraction at each width, with the published values' 0.84 marked. Right: the per-draw doubling time T over viable draws, with the published values' 99 min and Thornburg et al.'s mean of 97 min as reference lines. No draw is conditioned on either.
 
