@@ -1,6 +1,57 @@
 # Handoff
 
-## Latest: KIM-186, the variance decomposition and the inferred block (2026-11-30)
+## Latest: KIM-226, the emulated synthetic likelihood (R4) on M0 (2026-11-30)
+
+**State.** KIM-226's runs are complete and its result note is
+`dev/scripts/m0_emulated_sl/result.md`.
+- Branch `tomkimpson/kim-226-m0-pilot-of-the-emulated-synthetic`, worktree
+  `.claude/worktrees/kim-226`.
+- The design, the emulator and the reading rules were frozen at tag `prereg/kim-226`
+  (dbe98dc) before any design point ran. Every stage ran at the tag except the
+  preflight (6362e71, before the freeze) and the m0_v6 convergence read (18e8161,
+  after the merge).
+- The outdir is `/fred/oz022/tkimpson/infercell-kim226-run-2026-11-30`. It is archived,
+  with the smoke, in `infercell-kim226-archive-2026-11-30` (SHA256SUMS).
+- Merge of record: job 22008621. The m0_v6 convergence read is job 22048718.
+
+**The result.**
+- **SBC passes 6 of 6** over V7's 50 datasets, as AV6's did.
+- **On m0_v6, R4 closes two of KIM-90's three gaps.**
+  - S_0779 goes from −0.468 to −0.029 V6 SD, and krnadeg from +0.564 to +0.046.
+  - ENO is still resolved, at +0.317.
+- **R4 opens a gap on S_0607** (−0.362, resolved), and σ_b's W1 doubles. Of the six
+  marginals, AV6 resolves 5 and R4 resolves 3.
+- **Most of the shift toward V6 is already in the frozen arm**, which holds the
+  emulator at θ_ref. By the rule the frozen arm is still resolved on S_0779 and
+  krnadeg, but by about 0.003 each, too little to say which step closes either gap.
+- **Moves clear of chain noise:** R4's total moves from AV6 on S_0779, krnadeg,
+  S_0607 and σ_b (6.6, 7.8, 3.7 and 3.7 SE), the frozen steps on S_0779 and krnadeg
+  (4.7 and 5.6 SE), and S_0607's step from frozen to R4 (4.1 SE).
+- **What moves the frozen arm is open.** It could be the emulator's S, the direction
+  of its δ change, or less Monte Carlo noise. This run does not separate them
+  (result §5).
+- **Over V7's 50, R4 is no closer to the exact posterior than AV6.** The paired
+  difference is within 1.4 SE except on σ_b (−0.041 ± 0.015, a smaller mean d but
+  the same mean |d|), and the |d| > 3 MCSE counts are 91 and 91. Against the 50,
+  m0_v6's move is 3.4 paired SD on S_0779 (0 of 50 move as far), 2.2 on σ_b (4),
+  1.5 on krnadeg (2) and 1.3 on S_0607 (5). The units differ, and on S_0779 and
+  krnadeg regression to the mean may play a part (result §6).
+- **Cost:** 346.8 CPU-h, of which the design is 125.4 and the 51 posteriors' chains
+  213.0. With the design spread over them, that is 6.5 CPU-h at the median posterior
+  and 6.6 on average.
+
+**Next.**
+- PR #222 and its `/check-PR` fix round, then the story check on KIM-226 against the
+  KIM-187 fallback.
+- The smoke merge 21979673 is still queued and can never run. Cancel it with
+  `scancel 21979673`.
+- Whether R4 changes the route is Tom's call. By the rule it closes m0_v6's two
+  largest gaps (S_0779 by a margin of 0.017), but it opens S_0607 and is no better
+  on the 50.
+- A follow-up that could separate the frozen step, not filed: hold δ at the emulator
+  and S at the archive, and the reverse.
+
+## Earlier: KIM-186, the variance decomposition and the inferred block (2026-11-30)
 
 **State.** KIM-186's runs are complete and its result note is
 `dev/scripts/fullcell_variance/result.md`.
