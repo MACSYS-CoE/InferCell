@@ -176,6 +176,9 @@ end
 
 partials_vec(w) = collect(ForwardDiff.partials(w))
 
+# Bitwise equality of two duals, value and partials. ForwardDiff's == compares values only.
+same_dual(a, b) = ForwardDiff.value(a) == ForwardDiff.value(b) && partials_vec(a) == partials_vec(b)
+
 # Check (b): the contraction against a wide pass's partials.
 function contraction_check(pg, J, w)
     gw = partials_vec(w)
@@ -413,17 +416,18 @@ function run_pg_threaded(out)
         pool_gradient(bs, d, x, P; workers = w, order); wide_pergene(bs, x, Pd; workers = w, order)
         pgw = pool_gradient(bs, d, x, P; workers = w, order)
         ww_ = wide_pergene(bs, x, Pd; workers = w, order)
-        (pgw.value == pg1.value && pgw.gP == pg1.gP && pgw.Gk == pg1.Gk && ww_ == w1) ||
+        (pgw.value == pg1.value && pgw.gP == pg1.gP && pgw.Gk == pg1.Gk && same_dual(ww_, w1)) ||
             error("$w workers do not give one worker's results bit for bit")
+        cb = contraction_check(pgw, J, ww_)   # check (b) on this W's results
+        say(@sprintf("%d workers: check (c) bit for bit (value, ∂ℓ/∂k, ∂ℓ/∂P, width-%d value and partials); check (b) %.2e, worst column %.2e, value %.2e: %s",
+                     w, J_COLS, cb.rel, cb.col, cb.vrel, cb.pass ? "PASS" : "FAIL"))
         tp = reps(() -> pool_gradient(bs, d, x, P; workers = w, order), NREP)
         tw = reps(() -> wide_pergene(bs, x, Pd; workers = w, order), NREP_WIDE)
         say(@sprintf("%d workers: pool gradient %s s (median %.2f); width-%d pass %s s (median %.2f)", w, fmt(tp), med(tp), J_COLS, fmt(tw), med(tw)))
-        (; workers = w, pool = strip_(tp), wide = strip_(tw))
+        (; workers = w, pool = strip_(tp), wide = strip_(tw), check_b = Base.structdiff(cb, (; gw = 0, gc = 0)))
     end
-    cb = contraction_check(pg1, J, w1)
-    say(@sprintf("check (b) on the per-gene width-%d pass: %.2e, worst column %.2e, value %.2e: %s", J_COLS, cb.rel, cb.col, cb.vrel,
-                 cb.pass ? "PASS" : "FAIL"))
-    t = (; env, rows, G = length(bs), prel, pvrel, check_b = Base.structdiff(cb, (; gw = 0, gc = 0)))
+    cb = rows[end].check_b
+    t = (; env, rows, G = length(bs), prel, pvrel, check_b = cb)
     save(out, "pg_threaded", t; stage = "threaded")
     write_pg_threaded_md(out, t)
     cb.pass || SMOKE || error("check (b) failed on the threaded pass")
@@ -441,7 +445,9 @@ function write_pg_threaded_md(out, t)
     p(@sprintf("The width-%d pass runs gene by gene here; its sum equals the whole factor's pass to %.2e (partials, max |Δ| / max |g|) and %.2e (value).",
                J_COLS, t.prel, t.pvrel))
     c = t.check_b
-    p(@sprintf("Check (b) on it: %.2e, worst column %.2e, value %.2e: **%s**.\n", c.rel, c.col, c.vrel, c.pass ? "PASS" : "FAIL"))
+    p(@sprintf("Check (b) on it at %d workers: %.2e, worst column %.2e, value %.2e: **%s**. ", t.rows[end].workers, c.rel, c.col, c.vrel,
+               c.pass ? "PASS" : "FAIL"),
+      "Check (c) compares the width-", J_COLS, " pass's value and partials, not only the value (ForwardDiff's `==` compares values).\n")
     b = t.rows[1]
     p("| workers | pool gradient, each s | median s | speed-up | width-", J_COLS, " pass, each s | median s | speed-up | ratio wide / pool | GC s pool (median) |")
     p("|---|---|---|---|---|---|---|---|---|")

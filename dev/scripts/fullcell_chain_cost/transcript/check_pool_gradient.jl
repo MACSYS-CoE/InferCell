@@ -77,7 +77,7 @@ function check_toy()
     if W > 1
         pgw = pool_gradient(bs, d, x, P; workers = W)
         (pgw.value == pg.value && pgw.gP == pg.gP && pgw.Gk == pg.Gk) || error("threaded pool gradient differs")
-        wide_pergene(bs, x, Pd; workers = W) == w1 || error("threaded width pass differs")
+        same_dual(wide_pergene(bs, x, Pd; workers = W), w1) || error("threaded width pass differs")
         say("check (c): $W workers equal one worker's bit for bit")
     else
         say("check (c): skipped, 1 thread")
