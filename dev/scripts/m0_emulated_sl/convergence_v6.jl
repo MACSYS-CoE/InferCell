@@ -1,7 +1,7 @@
 # KIM-226, read after the merge (job 22008621): R̂ and bulk ESS of the fits the m0_v6
 # table rests on (v6, control_v6, frozen_v6, and AV6's archived v6). The merge's own
 # convergence line covers the 50 replicates only. Uses esl.jl's helpers unchanged.
-#   julia --project dev/scripts/m0_emulated_sl dev/scripts/m0_emulated_sl/convergence_v6.jl <outdir>
+#   julia --project dev/scripts/m0_emulated_sl/convergence_v6.jl <outdir> > <outdir>/convergence_v6.md
 include(joinpath(@__DIR__, "esl.jl"))
 
 function convergence_v6(out)
