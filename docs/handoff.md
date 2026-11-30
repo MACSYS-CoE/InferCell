@@ -1,5 +1,45 @@
 # Handoff
 
+## KIM-227: the mean-field gradient levers (2026-11-30)
+
+KIM-194 was split into three sub-issues on 2026-11-29 (Decision log). Its wall-clock target
+is 7 days a chain, with no core cap and no preset fidelity rule. This branch is KIM-227, the
+mean-field levers; KIM-228 (the transcript factor) and KIM-229 (the sampler) run in their
+own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.md`.
+
+- **Best combination.** The segment adjoint (`adjoint.jl`, hand-written) with the
+  coloured flux Jacobian, at abstol 1e-6 and reltol 1e-8.
+  - 21–28 s a gradient on one core, roughly flat over B = 10–40, against 305–360 s for
+    KIM-195's at B = 20 on a clean node (12–16×). In the same job, where KIM-195's ran
+    slower on a shared node: 18–25× at B = 20 and 35–49× at B = 40.
+  - Gradient error at B = 20 against a tight reference: 1.35e-6 (GE) and 5.4e-6 (MET)
+    of max|g|, the worst of four points. KIM-195's duals give 1.4e-6 and 1.0e-7. Point by
+    point that is 0.6–3.1× theirs on GE and 6–1,000× on MET. Its effect on NUTS is not
+    measured. The fallback, if abstol 1e-6 fails on the chain's path, is the adjoint at
+    the working tolerances (28–36 s).
+  - The MET gap is tolerance error: at 1e-12/1e-10 the adjoint's MET error is 4.0e-8
+    (job 21939354), 0.6–480× the duals' point by point. It costs 2.3–2.7× the working
+    pair: about 73–82 s a gradient off shared nodes, or 7.6–8.5 days a chain.
+  - Faster, looser pairs also hold: 1e-7/1e-6 takes 12–14 s at errors of 9.5e-4 (GE)
+    and 2.9e-3 (MET). 1e-6/1e-8 was taken by a rule chosen after the results: the
+    fastest pair whose error is no larger than working's, within the adjoint's run-to-run
+    spread.
+- **The other levers.**
+  - The coloured Jacobian alone: 1.8–2.0×.
+  - The value-only error norm: no gain.
+  - Passes on separate processes: about 4× faster than KIM-195's threads, at B cores.
+- **The tolerances.** On the adjoint's path (primal step control), 1e-6/1e-6 sends the
+  primal onto another trajectory at one GE point, 1e-5/1e-5 at θ = 0 and further points
+  on both blocks, and abstol 1e-3 does so at three MET points. Pairs 2–4 (to 1e-7/1e-6) and abstol 1e-6 with
+  reltol 1e-8 hold all five points. The dATP pool sets 59% of the primal's error
+  estimates, so no structural split was built.
+- **Not reproducible.** The adjoint's backward step count varies between identical calls
+  in one job, and its gradient between jobs by up to about 1e-6 of max|g|; the forward
+  step counts do not vary. Cause
+  not found (result.md §4). KIM-229 should know before running NUTS on it.
+- **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
+  KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
+
 ## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
 
 **State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
