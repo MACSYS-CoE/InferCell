@@ -34,6 +34,12 @@ nothing can change a gene's copy number, and seventeen constant states would be
 seventeen wasted dimensions in every stored trajectory. The published model
 carries them as species because it has `rep_start.py`; adding replication later
 must promote them, which `reduction_notes` records.
+
+**M13 promotes them (KIM-241).** With `copy_number = true` each gene's copy number
+is a state another module owns ([`gene_state`](@ref)), read through `inputs`, and
+the propensity is `k_g · G_g`, as the full cell's transcription reactions are
+(`dev/notes/2026-11-26-kim177-nonclosure/README.md` §3). The default keeps genes
+fixed, and builds exactly the reactions it did before.
 """
 
 # ---------------------------------------------------------------------------
@@ -258,6 +264,16 @@ collide with a registry species name, and keyed on the locus so phases 11 and
 transcript_state(locus::Symbol) = Symbol("mRNA_", locus)
 
 """
+    gene_state(locus) -> Symbol
+
+The state carrying one gene's copy number, for a composition in which replication
+copies it (M13, KIM-241). Prefixed like [`transcript_state`](@ref), so it cannot
+collide with a registry species. The module that replicates the gene owns it;
+transcription reads it through `inputs` when built with `copy_number = true`.
+"""
+gene_state(locus::Symbol) = Symbol("gene_", locus)
+
+"""
     promoter_param(locus) / rate_param(locus) -> Symbol
 
 Names of a gene's two free parameters: the promoter strength, which is the
@@ -268,9 +284,14 @@ rate_param(locus::Symbol) = Symbol("k_tx_", locus)
 @doc (@doc promoter_param) rate_param
 
 """
-    CoreATranscription(; base_mapping = :corrected, seed = nothing, ...)
+    CoreATranscription(; base_mapping = :corrected, seed = nothing, copy_number = false, ...)
 
 Seventeen constitutive transcription reactions.
+
+`copy_number = true` (M13, KIM-241) reads each gene's copy number,
+[`gene_state`](@ref), from the module that owns it, and multiplies the propensity
+by it: `k_g · G_g`. The default keeps genes a fixed quantity, so a composition that
+does not replicate builds exactly the reactions it did before.
 
 `base_mapping` selects the corrected mapping (the default, and the labelled
 one) or the published permutation. `seed`, when given, draws each transcript's
@@ -290,6 +311,7 @@ struct CoreATranscription <: AbstractSubModel
     conc::NamedTuple{(:M_atp_c, :M_ctp_c, :M_gtp_c, :M_utp_c), NTuple{4, Float64}}
     rnap_conc::Float64
     counters::Tuple   # the configured cost counters, in state order
+    copy_number::Bool # read each gene's copy number through `inputs` (M13)
 end
 
 """
@@ -318,7 +340,8 @@ function CoreATranscription(; genes = read_transcription_genes(),
                             clip = :clamped_deficit_carried,
                             smoothing = nothing,
                             edges = nothing,
-                            rebuilt = nothing)
+                            rebuilt = nothing,
+                            copy_number::Bool = false)
     haskey(BASE_MAPPINGS, base_mapping) || throw(ArgumentError(
         "base_mapping must be :corrected or :published, got :$base_mapping. " *
         ":corrected charges each base against the nucleotide it is polymerised " *
@@ -446,7 +469,7 @@ function CoreATranscription(; genes = read_transcription_genes(),
         collect(CouplingEdge, edges === nothing ? default : edges),
         collect(Symbol, rebuilt === nothing ?
                 [rate_param(g.locus) for g in genes] : rebuilt),
-        base_mapping, conc, rnap_conc, counters)
+        base_mapping, conc, rnap_conc, counters, copy_number)
 end
 
 """
@@ -504,6 +527,10 @@ formalism(::CoreATranscription) = :jump
 inference_mode(::CoreATranscription) = :simulation
 coupling(m::CoreATranscription) = m.edges
 rebuilt_params(m::CoreATranscription) = m.rebuilt
+# Each gene's copy number, when a replicating module owns it (M13). Otherwise
+# none, as the default: genes are then a fixed quantity, not a state.
+inputs(m::CoreATranscription) =
+    m.copy_number ? [gene_state(g.locus) for g in m.genes] : Symbol[]
 
 """
     rate_constants(p, t, m::CoreATranscription, pools) -> SVector{17}
@@ -552,6 +579,10 @@ gene -> gene + mRNA + n·ATP_trsc + #A·ATP_mRNA + #C·CTP_mRNA
 The gene is reactant and product, so its count is invariant and the propensity
 is the rate constant alone — transcription is zeroth order, which is part of
 what makes the stochastic block's conditional likelihood closed form (§3).
+
+With `copy_number = true` the propensity is `k_g · G_g`, the gene's copy number
+read through `inputs`. The gene is still reactant and product, so transcription
+never changes it; replication does (M13, KIM-241).
 """
 function reactions(m::CoreATranscription)
     n = length(m.genes)
@@ -561,8 +592,12 @@ function reactions(m::CoreATranscription)
     rxns = Reaction[]
     for (i, g) in enumerate(m.genes)
         incs = ntuple(k -> COUNTER_INCREMENTS[m.counters[k].counter](g), nc)
+        # Two closures rather than one with a branch, so a composition that keeps
+        # genes fixed runs exactly the propensity it did before M13.
+        rate = m.copy_number ? ((u, p, t, w) -> p[n + i] * w[i]) :
+                               ((u, p, t, _) -> p[n + i])
         push!(rxns, Reaction(
-            (u, p, t, _) -> p[n + i],
+            rate,
             (u, _) -> begin
                 u[i] += 1
                 for k in 1:nc
@@ -622,9 +657,14 @@ function reduction_notes(m::CoreATranscription)
 
         double_debit...,
 
-        "Genes are carried as a fixed quantity rather than as states, because " *
-        "Core A′ cuts replication and nothing can change them. The published " *
-        "model carries them as species; adding replication must promote them.",
+        (m.copy_number ?
+         "Each gene's copy number is a state the replicating module owns, read " *
+         "through inputs, and the propensity is k_g·G_g, as in the published " *
+         "model. The replication that copies the genes is the M13 model's own " *
+         "lumped chain (KIM-241), not the published fork's 491 steps." :
+         "Genes are carried as a fixed quantity rather than as states, because " *
+         "Core A′ cuts replication and nothing can change them. The published " *
+         "model carries them as species; adding replication must promote them."),
 
         "Transcription is constitutive: one rate constant per gene, no " *
         "promoter switching. The two-state identifiability result does not " *
@@ -710,7 +750,7 @@ export CoreATranscription, TranscriptionGene
 export read_transcription_genes, transcription_genes, transcription_rate_constant,
        transcription_rate_constants, promoter_strengths, protein_copy_numbers,
        turnover_headroom, counter_drains, transcript_decay_constant
-export transcript_state, promoter_param, rate_param
+export transcript_state, gene_state, promoter_param, rate_param
 export TRANSCRIPTION_LOCI, TRANSCRIPTION_COUNTERS, TRANSCRIPTION_POOLS,
        TRANSCRIPTION_NTP_SOURCES, TRANSCRIPTION_EXTRACT, BASE_MAPPINGS,
        SETUP_CONSTANTS

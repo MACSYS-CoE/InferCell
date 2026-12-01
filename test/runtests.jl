@@ -153,6 +153,9 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_mean_field_route.jl")
         include("test_block2.jl")
         include("test_m0.jl")
+        include("test_m13_model.jl")   # KIM-241: the M13 exact-check model
+        include("test_m13_exact.jl")   # KIM-242 fills it
+        include("test_m13_route.jl")   # KIM-243 fills it
         include("test_block1.jl")
         include("test_fixed_path_kink.jl")
         include("test_csmc.jl")
