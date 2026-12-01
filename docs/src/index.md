@@ -72,11 +72,14 @@ Pre-release research code.
   The release notes, `NEWS.md` in the repository, list the results behind it,
   and the note each number comes from.
 - **Not claimed:** an all-parameter posterior, calibrated inference on the full
-  reduced model, or a biological finding. Predictions on the reduced model are
-  scored on one synthetic dataset (KIM-95): they cover the exported lactate and the
-  transcripts, and miss 10 of the 17 metabolite pools by about 1–1.4 posterior SD.
-  On ten more truths, the posterior's promoter offsets spread far more than
-  calibration allows (KIM-178).
+  reduced model, or a biological finding. Predictions from the reduced model's
+  joint posterior are scored on one synthetic dataset
+  ([PR #187](https://github.com/MACSYS-CoE/InferCell/pull/187)): they cover the
+  exported lactate and the transcripts, and miss 10 of the 17 metabolite pools by
+  about 1–1.4 posterior SD. On ten more truths, the posterior's promoter offsets
+  spread far more than calibration allows
+  ([PR #210](https://github.com/MACSYS-CoE/InferCell/pull/210)). Predictions that
+  complete held parameters from their priors stay unscored.
 - **Not in scope:** real data. The reduced model does not reproduce syn3A's
   doubling time, metabolite levels or proteome, and is not to be compared with
   them.
