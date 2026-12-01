@@ -2,7 +2,9 @@
 
 Linear: [KIM-231](https://linear.app/kimpson/issue/KIM-231/which-constants-separate-the-draws-that-keep-a-healthy-cell-from-those).
 The design was frozen in `design.md` at 1ca8a93, before any fit (Decision log 2026-12-01).
-Every number here comes from Slurm job 22093964 at that commit.
+The fits, scores and rankings come from Slurm job 22093964 at that commit. The post-hoc
+|β| null and the archived smoke output come from job 22105305 at 20a4840 (§4). KIM-59's
+counts and KIM-186's ranking are those PRs' committed results.
 
 **Verdict.** The constants separate viable from non-viable draws, but only weakly.
 
@@ -41,8 +43,15 @@ Every number here comes from Slurm job 22093964 at that commit.
   - KIM-59's `draws_viability.csv` (PR #219). The viable counts match KIM-59's.
 - **Software.** Python 3.10.16, numpy 2.2.6, scipy 1.15.3 and sklearn 1.7.1
   (`results/versions.txt`).
+- **A gap between the design and the fits, found after the run.** `design.md` sets
+  `intercept_scaling = 10`. sklearn 1.7.1's `LogisticRegressionCV` uses it when it chooses
+  C, but its refit does not pass it on. So every reported β, and every outer fold's
+  predictions, come from a fit at scaling 1 (checked: a plain fit at scaling 1 and C\_
+  reproduces the TSV β to 5e-7). No number here changes, and the AUC null ran the same
+  pipeline, so its p-values stand.
 - **Not fitted on the viable flag before the freeze.** Before 1ca8a93 the pipeline ran
-  only in `smoke.py`, on synthetic labels.
+  only in `smoke.py`, on synthetic labels. The figures below are from the pre-freeze run;
+  job 22105305 reran the smoke on Slurm and archived it in `results/smoke.out`.
   - **A planted pair:** it was ranked 1st and 2nd, at AUC 0.960 against a null 95th
     percentile of 0.548.
   - **Random labels:** they gave AUC 0.496, against 0.559.
@@ -90,10 +99,10 @@ constants. Refit an L2 logistic regression on them, then score it on the held-ou
 - No observed fit sat at an edge of the C grid.
 - No fit raised a convergence warning.
 - At the double width, 736 of the null's 1,000 fits sat at an edge of the C grid. The run
-  does not record which edge.
-  - If it was the lower edge, every coefficient is zero, the fold's predictions are
-    constant, and the fold's AUC is 0.5. That would pull the null toward 0.5 and lower its
-    95th percentile.
+  does not record which edge. The review reran two of them, and both sat at the lower edge
+  (C = 0.001).
+  - At the lower edge every coefficient is zero, the fold's predictions are constant, and
+    the fold's AUC is 0.5. That pulls the null toward 0.5 and lowers its 95th percentile.
   - Because the null is the frozen pipeline run on permuted labels, its 95th percentile is
     still the threshold the design fixed.
 
@@ -121,9 +130,10 @@ constants. Refit an L2 logistic regression on them, then score it on the held-ou
 The full rankings, all 838 constants per width, are in `results/ranking_<width>.tsv`. The
 top 25 per width are in `results/scores.md`.
 
-A flaw in the TSV, found after the run: where the all-draws β is 0, `sign_agreement`
-prints 0.000 when it is undefined. The code compares the folds' signs with a sign of 0.
-Read that column only for selected constants. `ranking.py` is not changed after the fit,
+A flaw in the TSV, found after the run: where the all-draws β is 0, `sign_agreement` is
+undefined. It prints 0.000 where some outer fit selected the constant (the code compares
+the folds' signs with a sign of 0), and a blank where none did (0/0). At the default width
+that is 411 and 197 constants. Read that column only for selected constants. `ranking.py` is not changed after the fit,
 and no other column is affected.
 
 **Default width, top 10:**
@@ -161,8 +171,8 @@ viability more likely.
 
 - **The default and double widths.** FBA.kcatF (+) and riboKcat (−) are in the top 4 at
   both, with the same signs.
-- **The glucose PTS constants.** GLCpts0–4 (Const1 or Const2) take five places in the double
-  width's top 13.
+- **The glucose PTS constants.** Five take places in the double width's top 13:
+  GLCpts0.Const2, GLCpts3.Const1, GLCpts4.Const1, GLCpts0.Const1 and GLCpts2.Const1.
 - **The half width.** Its top constants are different (PGM.kcatF, R_LEU4abc.kcatF,
   NNATr.KmProd2). It rests on 11 non-viable draws and is not read.
 
@@ -224,8 +234,9 @@ outcome from a different estimator.
 
 ## Reproduce
 
-From a clean checkout of the freeze commit, or a later commit with the same
-`ranking.py`:
+From a clean checkout of the freeze commit, or a later commit with the same `ranking.py`
+and the same inputs (KIM-59's `draws_viability.csv`, KIM-186's `modules.tsv`, `indices.tsv`
+and `rule.md`). The launcher checks that these are committed, not that they are unchanged:
 
 ```bash
 mkdir -p <outdir>/logs
