@@ -13,13 +13,16 @@ counts and KIM-186's ranking are those PRs' committed results.
   - At the double width it is **0.635**, against 0.530.
   - No permutation of the 200 reached either (p = 0.005, the floor).
   - The half width has 11 non-viable draws. Its 0.547 is reported, not read.
-- **The ranking is stable even though the score is weak.** At the default and double widths,
-  each of the top 25 constants:
-  - is selected in at least 80% of the 25 outer fits;
-  - keeps its sign in every fit that selects it.
-- **At the default width the top of the ranking is FBA.kcatF.** Its β is +0.49: a faster
-  FBA makes viability more likely. Next come RNDR1.kcatF, riboKcat and URIabc.kcatF, all
-  with negative β.
+- **Few constants stand out on their own.** The fit's penalty keeps 230 constants at the
+  default width, and on permuted labels the same penalty keeps 220 to 278. So a place in
+  the ranking says little by itself. A post-hoc permutation null on |β| (job 22105305, §4)
+  finds:
+  - **Default width:** two constants clear it, FBA.kcatF (β +0.49, p_max 0.005) and
+    RNDR1.kcatF (−0.35, 0.010). Ranks 1 to 7 exceed the null together, without naming
+    which of them carry it.
+  - **Double width:** riboKcat clears it (−0.19, p_max 0.035), and PIabc.kcatF only just
+    (+0.179 against a threshold of 0.178, p_max 0.055). Ranks 1 to 27 exceed the null
+    together.
 - **A few constants score as well as the whole fit.** Refit on each training fold's top 5,
   the held-out AUC is 0.644 at the default width, against 0.604 for the L1 fit's
   190 or so constants. No interval is computed on that difference.
@@ -27,7 +30,11 @@ counts and KIM-186's ranking are those PRs' committed results.
   - **Top 4:** the lists share 2, FBA.kcatF and URIabc.kcatF, where chance gives 0.02.
   - **Top 10:** they share 4, where chance gives 0.12.
   - **Top 50:** they share 5, where chance gives 2.98.
-  - Of doubling time's six-constant block, FBA.kcatF ranks 1st here and riboKcat 3rd.
+  - All four shared constants in the top 10 are this run's ranks 1 to 4, inside the ranks
+    that exceed the null together. Only FBA.kcatF clears it on its own. The top-50 overlap
+    lies at the noise floor and is not read (§5).
+  - Of doubling time's six-constant block, one constant clears the |β| null at each width
+    that is read: FBA.kcatF at the default width, riboKcat at the double width.
 
 ## 1. The run of record
 
@@ -69,7 +76,10 @@ The full design is in `design.md`.
   5 times with seed 231.
 - **Null.** 200 label permutations, each run through the whole nested pipeline.
 - **The reported ranking.** |β| from one fit on all draws, with its sign. Each constant also
-  carries its selection frequency and its sign agreement over the 25 outer fits.
+  carries its selection frequency and its sign agreement over the 25 outer fits. These two
+  are not a stability check: each outer fit shares 80% of its draws with the all-draws
+  fit, and the review found the same high values on permuted labels. They are not read.
+- **Post-hoc, after the review:** a permutation null on the all-draws |β| (§4).
 
 ## 3. Held-out scores
 
@@ -120,9 +130,11 @@ constants. Refit an L2 logistic regression on them, then score it on the held-ou
   - This run does not say what the rest is: interactions, thresholds, or many small effects.
 - **A handful of constants carry what the classifier finds.** At the default width, the top 5
   of each training fold score higher than the whole L1 fit (0.644 against 0.604; no interval
-  is computed on the difference). The penalty, chosen by
-  log loss, keeps about 190 constants. Most of those add noise to the held-out ranking of
-  draws.
+  is computed on the difference). The penalty keeps a median of 191 constants in the
+  outer fits. Most of those add noise to the held-out ranking of draws.
+  - The penalty is chosen mainly through the intercept. With balanced class weights and an
+    unweighted log loss, the inner CV's log loss falls most where the larger C frees the
+    intercept, whatever the labels. Permuted labels keep as many constants (§4).
 - **At the double width the signal is spread wider.** The curve peaks at k = 25 (0.643).
 
 ## 4. The ranking
@@ -151,8 +163,9 @@ and no other column is affected.
 | 9 | CA2abc.kcatF | ode_central_aa | −0.192 | 1.00 | 1.00 |
 | 10 | PGK2.kcatF | ode_nucleotide | −0.175 | 0.96 | 1.00 |
 
-β is per prior SD of the log-constant. A positive β means that a larger constant makes
-viability more likely.
+β is per prior SD of the log-constant. A positive β means that the fit gives draws with a
+larger constant a higher probability of being viable. Signs are reported as fitted, not
+interpreted.
 
 **Double width, top 10:**
 
@@ -170,23 +183,37 @@ viability more likely.
 **What carries across widths.**
 
 - **The default and double widths.** FBA.kcatF (+) and riboKcat (−) are in the top 4 at
-  both, with the same signs.
+  both, with the same signs. Each clears the |β| null below at one width only: FBA.kcatF
+  at the default width, riboKcat at the double width.
 - **The glucose PTS constants.** Five take places in the double width's top 13:
   GLCpts0.Const2, GLCpts3.Const1, GLCpts4.Const1, GLCpts0.Const1 and GLCpts2.Const1.
+  None clears the |β| null on its own (GLCpts0.Const2, the highest, has p_max 0.080).
 - **The half width.** Its top constants are different (PGM.kcatF, R_LEU4abc.kcatF,
   NNATr.KmProd2). It rests on 11 non-viable draws and is not read.
 
-**Modules.** The selected constants spread across the modules roughly in proportion to
-their size. At the default width they are:
+**Which |β| stand above noise (post-hoc).** The review found that a constant's |β| carries
+no reading by itself, so `posthoc_beta_null.py` adds a null after the run (Slurm job
+22105305 at 20a4840; `results/posthoc_beta_null.md`). Its rule was fixed in the script
+before it ran (Decision log 2026-12-01).
+- **The null.** The all-draws fit is refitted at its own C on 200 label permutations. The
+  fit reproduces `ranking_<width>.tsv`'s β (to 5e-7). Each permuted fit keeps 220 to 278
+  constants at the default width (230 on the real labels) and 100 to 140 at the double
+  width (120).
+- **Individual.** A constant clears if its |β| exceeds the 95th percentile of the null's
+  largest |β|, with p_max = (1 + #) / 201. Only this names a constant.
+- **Aggregate.** Rank k exceeds the null if the null's rank-k |β| reaches the observed one
+  in at most 5% of permutations. This names no constant.
 
-| module | selected | constants in the module |
-|---|---|---|
-| ode_central_aa | 95 | 345 |
-| ode_nucleotide | 79 | 264 |
-| ode_transport_other | 24 | 107 |
-| ode_lipid | 20 | 89 |
-| cme_gene_expression | 10 | 25 |
-| cme_replication | 2 | 8 |
+| width | null's largest \|β\|, 95th pct | clear on their own (p_max) | next two (p_max) | top ranks that exceed together |
+|---|---|---|---|---|
+| default | 0.316 | FBA.kcatF +0.492 (0.005), RNDR1.kcatF −0.345 (0.010) | riboKcat (0.104), URIabc.kcatF (0.184) | 1 to 7 |
+| double | 0.178 | riboKcat −0.190 (0.035), PIabc.kcatF +0.179 (0.055) | GLCpts0.Const2 (0.080), FBA.kcatF (0.154) | 1 to 27 |
+
+PIabc.kcatF clears by under 0.002, and its p_max is above 0.05: the percentile interpolates
+between permutations. Read it as on the line.
+
+At the default width, rank 10's p_k is 0.284 and rank 25's is 0.428. The selected
+constants below rank 7 are at the noise floor, so their split across modules is not given.
 
 ## 5. Against KIM-186's collapse-share ranking (default width)
 
@@ -201,33 +228,45 @@ outcome from a different estimator.
 | 10 | 4 | 0.12 | + riboKcat, RNDR1.kcatF |
 | 50 | 5 | 2.98 | + GLCpts3.Const1 |
 
-- **The tops of the two rankings agree far beyond chance.** Down to 50, they agree little
-  more than chance.
+- **The tops of the two rankings agree far beyond chance.** The four shared constants in
+  the top 10 are this run's ranks 1 to 4, which exceed the |β| null together. Only
+  FBA.kcatF clears it on its own. The chance figure k²/838 treats both lists as random.
+- **The top-50 overlap is not read.** Beyond rank 7 this run's ranks do not exceed the
+  null (rank 10: p_k 0.284; rank 50: 0.587).
 - **Collapse's top 4 not in this run's top 10:**
   - PIabc.kcatF, collapse's first, is not selected at the default width. Its β is 0 in the
     all-draws fit, and it is selected in 2 of the 25 outer fits. It is 2nd at the double
-    width.
+    width, where it only just clears the |β| null.
   - GLCpts3.Const1 is 22nd at the default width and 5th at the double width.
-- **Doubling time's block** (KIM-186, 6 constants). The all-draws fit at the default width
-  selects 3 of them:
-  - FBA.kcatF, rank 1;
-  - riboKcat, rank 3;
-  - rnaPolKcat, rank 63.
+- **Doubling time's block** (KIM-186, 6 constants). Selection alone is not evidence here,
+  so each is given with its p_max from the |β| null:
 
-  It does not select CHOLt.Const1, MinCell_restart.py:kcat or FAt.Const1. Each is
-  selected in at most 3 of the 25 outer fits.
+  | constant | default rank (p_max) | double rank (p_max) |
+  |---|---|---|
+  | FBA.kcatF | 1 (0.005) | 4 (0.154) |
+  | riboKcat | 3 (0.104) | 1 (0.035) |
+  | rnaPolKcat | 63 (1.000) | 8 (0.343) |
+  | MinCell_restart.py:kcat | not selected | 81 (1.000) |
+  | FAt.Const1 | not selected | 106 (1.000) |
+  | CHOLt.Const1 | not selected | not selected |
+
+  The fit selects 3 of the 6 at the default width and 5 at the double width. One clears
+  the null at each width.
 
 ## 6. What this gives §3.2
 
 - **What the run supports.**
-  - Under the priors, viability depends on the constants above chance. FBA.kcatF and riboKcat
-    lead at both widths that are read. Both are also in doubling time's block.
+  - Under the priors, viability depends on the constants above chance.
+  - Few constants stand out on their own: FBA.kcatF and RNDR1.kcatF at the default width,
+    riboKcat (and, only just, PIabc.kcatF) at the double width (post-hoc |β| null).
+    FBA.kcatF and riboKcat are also in doubling time's block.
   - No small set of constants, entering additively on the log scale, predicts viability
     well: the held-out AUC is 0.60–0.64.
 - **What it does not support.** It does not say that the inferred block decides viability.
-  Three of the block's six constants are not selected at the default width.
-- **Signs.** They are reported as fitted. riboKcat's negative sign (a faster ribosome, less
-  often viable) is not interpreted here.
+  One of the block's six constants clears the |β| null at each width read. The others are
+  unselected or at the noise floor.
+- **Signs.** They are reported as fitted and not interpreted, neither FBA.kcatF's positive
+  sign nor riboKcat's negative one.
 - **What it leaves open.** Whether a nonlinear classifier would separate the groups much
   better, which would point to interactions or thresholds, is not tested. That would be a
   new design, past this issue.
@@ -245,3 +284,11 @@ sbatch -o <outdir>/logs/%j.out dev/scripts/fullcell_viability_ranking/ranking.sl
 
 The output does not depend on the worker count, because every task seeds itself.
 `meta.txt` records the commit, the job, the host and the date.
+
+The post-hoc null and the smoke rerun, from the same kind of checkout at 20a4840 or later:
+
+```bash
+sbatch -o <outdir>/logs/%j.out dev/scripts/fullcell_viability_ranking/posthoc.slurm
+```
+
+It writes `results/posthoc_beta_null.md`, `results/smoke.out` and `results/posthoc_meta.txt`.
