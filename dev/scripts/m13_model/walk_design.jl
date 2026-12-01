@@ -227,8 +227,10 @@ function prior_sweep(n, kb, ku)
     for z in zs
         k = kb * 2.0^z
         ET = moments(Walk(n, k, ku, D0, KD, 40)).ET
-        P = ET > 1e5 ? 0.0 : p_initiated(Walk(n, k, ku, D0, KD, truncation(KD, 6 * ET)))
-        ET = ET > 1e5 ? ET : moments(Walk(n, k, ku, D0, KD, truncation(KD, 6 * ET))).ET
+        # A passage beyond 1e5 s (or one the solve cannot resolve) has P600 ≈ 0.
+        far = !(isfinite(ET) && 0 < ET < 1e5)
+        P = far ? 0.0 : p_initiated(Walk(n, k, ku, D0, KD, truncation(KD, 6 * ET)))
+        ET = far ? ET : moments(Walk(n, k, ku, D0, KD, truncation(KD, 6 * ET))).ET
         push!(ps, P)
         @printf("| %+.2f | %.5g | %.4g | %.4f |\n", z, k, ET, P)
         flush(stdout)
@@ -236,7 +238,7 @@ function prior_sweep(n, kb, ku)
     φ(z) = exp(-z^2 / 2) / sqrt(2π)
     w = [φ(z) for z in zs]
     w[1] /= 2; w[end] /= 2
-    mass(f) = sum(w[i] for i in eachindex(zs) if f(ps[i])) / sum(w)
+    mass(f) = sum((w[i] for i in eachindex(zs) if f(ps[i])); init = 0.0) / sum(w)
     @printf("\nPrior mass with P600 ≥ 0.8: %.3f; with P600 ≤ 0.2: %.3f; between: %.3f\n",
             mass(≥(0.8)), mass(≤(0.2)), mass(p -> 0.2 < p < 0.8))
 end

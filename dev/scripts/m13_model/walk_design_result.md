@@ -58,3 +58,30 @@ initiation fraction ≥ 0.8.
 
 Fixed, not fitted: k_f1 = 1/60 per s (ptsG, fork CC's 68 steps in 60 s on average)
 and k_f2 = 68/(104·60) per s (GAPD, 104 more steps at the same speed).
+
+## What the k_b prior does to the window (a finding for KIM-244)
+
+`walk_design.jl sweep 26 0.0923243 15.8354` (job 22126391; its last line, the prior
+masses, failed on an empty sum, fixed since; the masses below are the same
+trapezoid over its printed rows). P600 at k_b·2^z, the walk alone at D₀ = 148:
+
+| z | k_b | E[T] (s) | P600 |
+|---|---|---|---|
+| −1.00 | 0.046162 | 1.0e7 | 0.0000 |
+| −0.75 | 0.054896 | 1.7e5 | 0.0000 |
+| −0.50 | 0.065283 | 2,414 | 0.0021 |
+| −0.25 | 0.077635 | 1,190 | 0.0894 |
+| 0.00 | 0.092324 | 317.4 | 0.9000 |
+| +0.25 | 0.10979 | 42.3 | 1.0000 |
+| +0.50 | 0.13057 | 9.9 | 1.0000 |
+| +1.00 | 0.18465 | 2.7 | 1.0000 |
+
+Under the frozen prior (LogNormal, gSD 2 about the fit) a truth's k_b has prior
+mass 0.550 at P600 ≥ 0.8 and 0.450 at P600 ≤ 0.2, on this grid of z in steps of
+0.25. The whole transition lies within a factor 2^0.25 = 1.19 in k_b, between
+z = −0.25 and 0. So about half of the replicate truths a gSD 2 prior draws will
+have almost no initiation inside 600 s, and most of the rest initiate within
+seconds to a minute. That is the steepness the check asks for, read through the
+prior; the prior is Tom's (Decision log 2026-12-01) and is not changed here.
+(Rows beyond |z| = 1 are in the job log; their E[T] past ~1e8 s is beyond the
+solve's conditioning and is not quoted.)
