@@ -15,8 +15,9 @@
 #      bound put back as it was (each must fail for that bound to count as needed);
 #      then the copy without SciMLSensitivity, with nothing freed;
 #   2. the environment of record, written to env/: FREE added, the copy developed,
-#      then InferCell's test-only dependencies, each one already in the Manifest held
-#      at its version;
+#      then what Pkg.test's sandbox puts on the load path besides InferCell: its
+#      direct dependencies and its test target (the suite runs test/runtests.jl in
+#      env/ directly), each one already in the Manifest held at its version;
 #   3. the diff of env/Manifest.toml against the pin's, written to
 #      results/manifest_diff.txt.
 # The registry is not updated (Pkg.UPDATED_REGISTRY_THIS_SESSION), so the run uses the
@@ -38,7 +39,6 @@ const WIDENED = [("SciMLBase", "2, 3", "2"), ("ForwardDiff", "0.10, 1", "0.10"),
 # More Turing probes, for the lowest minor that resolves: the pin's StatsFuns allows
 # Turing >= 0.46.1 only.
 const TURING_EXTRA = ["0.39 - 0.45", "0.46", "0.47"]
-const TEST_DEPS = ["Aqua", "Test", "JumpProcesses", "Distributions", "Serialization", "Statistics"]
 
 Pkg.UPDATED_REGISTRY_THIS_SESSION[] = true
 
@@ -116,8 +116,10 @@ function environment_of_record()
     Pkg.add([PackageSpec(name=n) for n in FREE]; preserve=PRESERVE_ALL)
     Pkg.develop(path=COPY; preserve=PRESERVE_ALL)
     have = manifest_versions(joinpath(ENV_DIR, "Manifest.toml"))
+    proj = TOML.parsefile(joinpath(COPY, "Project.toml"))
+    test_deps = sort(unique(vcat(collect(keys(proj["deps"])), proj["targets"]["test"])))
     specs = [haskey(have, n) && have[n] != "stdlib" ? PackageSpec(name=n, version=VersionNumber(have[n])) :
-             PackageSpec(name=n) for n in TEST_DEPS]
+             PackageSpec(name=n) for n in test_deps]
     Pkg.add(specs; preserve=PRESERVE_ALL)
     Pkg.instantiate()
 end

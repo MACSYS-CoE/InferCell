@@ -7,49 +7,47 @@ FAILS:
 Unsatisfiable requirements detected for package Enzyme [7da242da]:
  Enzyme [7da242da] log:
  ├─possible versions are: 0.1.0 - 0.13.221 or uninstalled
- ├─restricted by compatibility requirements with LogExpFunctions [2ab3a3ac] to versions: [0.1.0 - 0.12.22, 0.13.152 - 0.13.221] or uninstalled
- │ └─LogExpFunctions [2ab3a3ac] log:
- │   ├─possible versions are: 0.2.0 - 1.0.6 or uninstalled
- │   └─restricted to versions 1.0.2 by an explicit requirement, leaving only versions: 1.0.2
- ├─restricted by compatibility requirements with SciMLSensitivity [1ed8b502] to versions: 0.13.62 - 0.13.221, leaving only versions: 0.13.152 - 0.13.221
+ ├─restricted by compatibility requirements with EnzymeCore [f151be2c] to versions: [0.1.0 - 0.10.9, 0.13.81 - 0.13.216] or uninstalled
+ │ └─EnzymeCore [f151be2c] log:
+ │   ├─possible versions are: 0.1.0 - 0.8.28 or uninstalled
+ │   └─restricted to versions 0.8.23 by an explicit requirement, leaving only versions: 0.8.23
+ ├─restricted by compatibility requirements with FunctionWrappersWrappers [77dc65aa] to versions: 0.13.185 - 0.13.221 or uninstalled, leaving only versions: 0.13.185 - 0.13.216 or uninstalled
+ │ └─FunctionWrappersWrappers [77dc65aa] log:
+ │   ├─possible versions are: 0.1.0 - 1.13.0 or uninstalled
+ │   └─restricted to versions 1.13.0 by an explicit requirement, leaving only versions: 1.13.0
+ ├─restricted by compatibility requirements with SciMLSensitivity [1ed8b502] to versions: 0.13.62 - 0.13.221, leaving only versions: 0.13.185 - 0.13.216
  │ └─SciMLSensitivity [1ed8b502] log:
  │   ├─possible versions are: 7.0.0 - 7.119.14 or uninstalled
  │   ├─restricted to versions 7 by InferCell [5faa9da3], leaving only versions: 7.0.0 - 7.119.14
  │   │ └─InferCell [5faa9da3] log:
  │   │   ├─possible versions are: 0.2.0 or uninstalled
  │   │   └─InferCell [5faa9da3] is fixed to version 0.2.0
- │   ├─restricted by compatibility requirements with FastBroadcast [7034ab61] to versions: [7.0.0 - 7.68.0, 7.100.0 - 7.119.14] or uninstalled, leaving only versions: [7.0.0 - 7.68.0, 7.100.0 - 7.119.14]
- │   │ └─FastBroadcast [7034ab61] log:
- │   │   ├─possible versions are: 0.1.0 - 1.5.1 or uninstalled
- │   │   └─restricted to versions 1.4.0 by an explicit requirement, leaving only versions: 1.4.0
  │   ├─restricted by compatibility requirements with RecursiveArrayTools [731186ca] to versions: 7.102.0 - 7.119.14 or uninstalled, leaving only versions: 7.102.0 - 7.119.14
  │   │ └─RecursiveArrayTools [731186ca] log:
  │   │   ├─possible versions are: 0.16.0 - 4.5.6 or uninstalled
  │   │   └─restricted to versions 4.5.3 by an explicit requirement, leaving only versions: 4.5.3
- │   ├─restricted by compatibility requirements with DiffEqBase [2b5f629d] to versions: 7.105.0 - 7.119.14 or uninstalled, leaving only versions: 7.105.0 - 7.119.14
- │   │ └─DiffEqBase [2b5f629d] log:
- │   │   ├─possible versions are: 3.13.2 - 7.22.0 or uninstalled
- │   │   └─restricted to versions 7.21.3 by an explicit requirement, leaving only versions: 7.21.3
- │   └─restricted by compatibility requirements with LinearSolve [7ed4a6bd] to versions: 7.116.1 - 7.119.14 or uninstalled, leaving only versions: 7.116.1 - 7.119.14
- │     └─LinearSolve [7ed4a6bd] log:
- │       ├─possible versions are: 0.1.0 - 5.19.0 or uninstalled
- │       ├─restricted to versions 5.18.2 - 5 by SpeedyCell [b28cbef0], leaving only versions: 5.18.2 - 5.19.0
- │       │ └─SpeedyCell [b28cbef0] log:
- │       │   ├─possible versions are: 0.1.0 or uninstalled
- │       │   ├─restricted to versions * by project [e219eb21], leaving only versions: 0.1.0
- │       │   │ └─project [e219eb21] log:
- │       │   │   ├─possible versions are: 0.0.0 or uninstalled
- │       │   │   └─project [e219eb21] is fixed to version 0.0.0
- │       │   └─SpeedyCell [b28cbef0] is fixed to version 0.1.0
- │       └─restricted to versions 5.18.2 by an explicit requirement, leaving only versions: 5.18.2
- ├─restricted by compatibility requirements with EnzymeCore [f151be2c] to versions: [0.1.0 - 0.10.9, 0.13.81 - 0.13.216] or uninstalled, leaving only versions: 0.13.152 - 0.13.216
- │ └─EnzymeCore [f151be2c] log:
- │   ├─possible versions are: 0.1.0 - 0.8.28 or uninstalled
- │   └─restricted to versions 0.8.23 by an explicit requirement, leaving only versions: 0.8.23
- ├─restricted by compatibility requirements with FunctionWrappersWrappers [77dc65aa] to versions: 0.13.185 - 0.13.221 or uninstalled, leaving only versions: 0.13.185 - 0.13.216
- │ └─FunctionWrappersWrappers [77dc65aa] log:
- │   ├─possible versions are: 0.1.0 - 1.13.0 or uninstalled
- │   └─restricted to versions 1.13.0 by an explicit requirement, leaving only versions: 1.13.0
+ │   ├─restricted by compatibility requirements with OrdinaryDiffEqCore [bbf590c4] to versions: [7.0.0 - 7.77.0, 7.105.0 - 7.119.14] or uninstalled, leaving only versions: 7.105.0 - 7.119.14
+ │   │ └─OrdinaryDiffEqCore [bbf590c4] log:
+ │   │   ├─possible versions are: 1.0.0 - 4.19.1 or uninstalled
+ │   │   └─restricted to versions 4.18.1 by an explicit requirement, leaving only versions: 4.18.1
+ │   ├─restricted by compatibility requirements with SciMLLogging [a6db7da4] to versions: [7.0.0 - 7.91.0, 7.111.0 - 7.119.14] or uninstalled, leaving only versions: 7.111.0 - 7.119.14
+ │   │ └─SciMLLogging [a6db7da4] log:
+ │   │   ├─possible versions are: 1.0.0 - 2.1.0 or uninstalled
+ │   │   └─restricted to versions 2.1.0 by an explicit requirement, leaving only versions: 2.1.0
+ │   ├─restricted by compatibility requirements with LinearSolve [7ed4a6bd] to versions: 7.116.1 - 7.119.14 or uninstalled, leaving only versions: 7.116.1 - 7.119.14
+ │   │ └─LinearSolve [7ed4a6bd] log:
+ │   │   ├─possible versions are: 0.1.0 - 5.19.0 or uninstalled
+ │   │   ├─restricted to versions 5.18.2 - 5 by SpeedyCell [b28cbef0], leaving only versions: 5.18.2 - 5.19.0
+ │   │   │ └─SpeedyCell [b28cbef0] log:
+ │   │   │   ├─possible versions are: 0.1.0 or uninstalled
+ │   │   │   └─SpeedyCell [b28cbef0] is fixed to version 0.1.0
+ │   │   └─restricted to versions 5.18.2 by an explicit requirement, leaving only versions: 5.18.2
+ │   └─restricted by compatibility requirements with SciMLBase [0bca4576] to versions: 7.117.0 - 7.119.14 or uninstalled, leaving only versions: 7.117.0 - 7.119.14
+ │     └─SciMLBase [0bca4576] log:
+ │       ├─possible versions are: 1.0.0 - 3.58.0 or uninstalled
+ │       ├─restricted to versions 3.57.0 - 3 by SpeedyCell [b28cbef0], leaving only versions: 3.57.0 - 3.58.0
+ │       │ └─SpeedyCell [b28cbef0] log: see above
+ │       └─restricted to versions 3.57.0 by an explicit requirement, leaving only versions: 3.57.0
  └─restricted by compatibility requirements with LLVM [929cbde3] to versions: uninstalled — no versions left
    └─LLVM [929cbde3] log:
      ├─possible versions are: 0.9.0 - 10.8.1 or uninstalled
@@ -63,10 +61,6 @@ Unsatisfiable requirements detected for package SciMLBase [0bca4576]:
  ├─restricted to versions 3.57.0 - 3 by SpeedyCell [b28cbef0], leaving only versions: 3.57.0 - 3.58.0
  │ └─SpeedyCell [b28cbef0] log:
  │   ├─possible versions are: 0.1.0 or uninstalled
- │   ├─restricted to versions * by project [3d25f56a], leaving only versions: 0.1.0
- │   │ └─project [3d25f56a] log:
- │   │   ├─possible versions are: 0.0.0 or uninstalled
- │   │   └─project [3d25f56a] is fixed to version 0.0.0
  │   └─SpeedyCell [b28cbef0] is fixed to version 0.1.0
  └─restricted to versions 2 by InferCell [5faa9da3] — no versions left
    └─InferCell [5faa9da3] log:
@@ -97,10 +91,6 @@ Unsatisfiable requirements detected for package OrdinaryDiffEq [1dea7af3]:
  │ └─InferCell [5faa9da3] log:
  │   ├─possible versions are: 0.2.0 or uninstalled
  │   └─InferCell [5faa9da3] is fixed to version 0.2.0
- ├─restricted by compatibility requirements with FastBroadcast [7034ab61] to versions: [4.0.0 - 6.14.2, 6.110.0 - 7.8.1] or uninstalled, leaving only versions: [6.0.0 - 6.14.2, 6.110.0 - 6.111.0]
- │ └─FastBroadcast [7034ab61] log:
- │   ├─possible versions are: 0.1.0 - 1.5.1 or uninstalled
- │   └─restricted to versions 1.4.0 by an explicit requirement, leaving only versions: 1.4.0
  └─restricted by compatibility requirements with RecursiveArrayTools [731186ca] to versions: 7.0.0 - 7.8.1 or uninstalled — no versions left
    └─RecursiveArrayTools [731186ca] log:
      ├─possible versions are: 0.16.0 - 4.5.6 or uninstalled
