@@ -87,7 +87,28 @@ cap's truncation was checked only inside those bounds.
 function transcript_loglik(f::TranscriptFactor, k::AbstractMatrix, μ::AbstractVector)
     _check_rates(f, k, μ)
     T = float(promote_type(eltype(k), eltype(μ)))
-    return _cell_loglik(f, k, μ, nothing, T)
+    return _cell_loglik(f, _pieces(k)..., μ, nothing, T)
+end
+
+# Window m's two pieces from one matrix of constants: `k[:, m]` until the switch and
+# `k[:, m + 1]` after.
+_pieces(k::AbstractMatrix) = (view(k, :, 1:(size(k, 2) - 1)), view(k, :, 2:size(k, 2)))
+
+"""
+    transcript_loglik(f, k0, k1, μ) -> Real
+    transcript_loglik(fs, k0, k1, μ) -> Real
+
+As above, with each window's two pieces given their own birth rates (KIM-243):
+`k0` and `k1` are genes × windows, and window m runs at `k0[:, m]` until `switch`
+before its end and at `k1[:, m]` after. With `k0 = k[:, 1:M]` and
+`k1 = k[:, 2:M+1]` it is the method above. Route R1 on M13 passes rates scaled by
+each piece's mean gene copy number ([`route_dosage`](@ref)).
+"""
+function transcript_loglik(f::TranscriptFactor, k0::AbstractMatrix, k1::AbstractMatrix,
+                           μ::AbstractVector)
+    _check_rates(f, k0, k1, μ)
+    T = float(promote_type(eltype(k0), eltype(k1), eltype(μ)))
+    return _cell_loglik(f, k0, k1, μ, nothing, T)
 end
 
 # The sum over cells, in the order and by the `sum` the single-cell method's callers
@@ -98,16 +119,25 @@ function transcript_loglik(fs::AbstractVector{TranscriptFactor}, k::AbstractMatr
     shared = all(f -> f.τ == first(fs).τ && f.switch == first(fs).switch, fs)
     T = float(promote_type(eltype(k), eltype(μ)))
     cache = shared ? Dict{NTuple{4, Int}, Vector{T}}() : nothing
-    return sum(f -> (_check_rates(f, k, μ); _cell_loglik(f, k, μ, cache, T)), fs)
+    k0, k1 = _pieces(k)
+    return sum(f -> (_check_rates(f, k, μ); _cell_loglik(f, k0, k1, μ, cache, T)), fs)
 end
 
-function _cell_loglik(f::TranscriptFactor, k, μ, cache, ::Type{T}) where {T}
+function transcript_loglik(fs::AbstractVector{TranscriptFactor}, k0::AbstractMatrix,
+                           k1::AbstractMatrix, μ::AbstractVector)
+    shared = all(f -> f.τ == first(fs).τ && f.switch == first(fs).switch, fs)
+    T = float(promote_type(eltype(k0), eltype(k1), eltype(μ)))
+    cache = shared ? Dict{NTuple{4, Int}, Vector{T}}() : nothing
+    return sum(f -> (_check_rates(f, k0, k1, μ); _cell_loglik(f, k0, k1, μ, cache, T)), fs)
+end
+
+function _cell_loglik(f::TranscriptFactor, k0, k1, μ, cache, ::Type{T}) where {T}
     G, M = size(f.y)
     s = zero(T)
     for g in 1:G, m in 1:M
         a = m == 1 ? f.y0[g] : f.y[g, m - 1]
-        v = cache === nothing ? _window_distribution(f, g, a, k[g, m], k[g, m + 1], μ[g]) :
-            get!(() -> _window_distribution(f, g, a, k[g, m], k[g, m + 1], μ[g]), cache,
+        v = cache === nothing ? _window_distribution(f, g, a, k0[g, m], k1[g, m], μ[g]) :
+            get!(() -> _window_distribution(f, g, a, k0[g, m], k1[g, m], μ[g]), cache,
                  (g, m, a, f.caps[g]))
         s += log(v[f.y[g, m] + 1])
     end
@@ -126,6 +156,21 @@ function _check_rates(f::TranscriptFactor, k::AbstractMatrix, μ::AbstractVector
             _primal(k[g, j]) <= f.kmax[g] || throw(ArgumentError(
                 "gene $g's birth rate $(_primal(k[g, j])) is above the kmax $(f.kmax[g]) its cap was sized for"))
         end
+    end
+    return nothing
+end
+
+# The two-piece form's check: the same bounds, on genes × windows for each piece.
+function _check_rates(f::TranscriptFactor, k0::AbstractMatrix, k1::AbstractMatrix,
+                      μ::AbstractVector)
+    G, M = size(f.y)
+    size(k0) == size(k1) == (G, M) || throw(DimensionMismatch(
+        "k0 is $(size(k0)) and k1 $(size(k1)); each needs one row per gene and one " *
+        "column per window, $((G, M))"))
+    _check_rates(f, hcat(k0, k1[:, end]), μ)
+    for g in 1:G, j in 1:M
+        _primal(k1[g, j]) <= f.kmax[g] || throw(ArgumentError(
+            "gene $g's birth rate $(_primal(k1[g, j])) is above the kmax $(f.kmax[g]) its cap was sized for"))
     end
     return nothing
 end
