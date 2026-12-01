@@ -28,18 +28,43 @@ with the same messages. Each departure is declared by
 """
 
 """
-    mean_field_swap(models) -> Vector{AbstractSubModel}
+    mean_field_swap(models; closure = :ca) -> Vector{AbstractSubModel}
 
-`models` with every `:jump` module replaced by one [`MeanField`](@ref) group
-holding all of them, coupling edges kept, placed after the `:ode` modules. A
-module with no reactions, such as `HeldEnzymeCounts`, joins the group and its
-counts are held. A composition with no `:jump` module is returned unchanged.
+`models` with its `:jump` modules replaced by [`MeanField`](@ref) groups, coupling
+edges kept, placed after the `:ode` modules. A module with no reactions, such as
+`HeldEnzymeCounts`, joins a group and its counts are held. A composition with no
+`:jump` module is returned unchanged.
+
+The modules are grouped by the interval of their inbound rate-constant edges,
+since one group rebuilds its constants on one schedule (KIM-243: M13's charging
+reads its pools every 1 s, transcription every 60 s). A module with no such edge
+joins the first group. The first group is `:MeanField`, the next `:MeanField_2`,
+and so on; a composition whose modules share one interval, as the reduced model's
+do, is one group, as before.
+
+Each group carries the closure roles its members declare ([`mean_field_roles`](@ref)),
+with `closure` choosing a site-binding role's arm, `:ca` or `:pm`.
 """
-function mean_field_swap(models::AbstractVector{<:AbstractSubModel})
+function mean_field_swap(models::AbstractVector{<:AbstractSubModel}; closure::Symbol = :ca)
     jumps = AbstractSubModel[m for m in models if formalism(m) === :jump]
     rest = AbstractSubModel[m for m in models if formalism(m) !== :jump]
     isempty(jumps) && return collect(AbstractSubModel, models)
-    return AbstractSubModel[rest..., MeanField(jumps; edges = :declared)]
+    interval(m) = (own = unique(e.interval for e in coupling(m)
+                                if e isa RateConstantEdge && is_consumer(e));
+                   isempty(own) ? nothing : first(own))
+    ivs = unique(filter(!isnothing, map(interval, jumps)))
+    groups = [AbstractSubModel[] for _ in 1:max(length(ivs), 1)]
+    for m in jumps
+        iv = interval(m)
+        push!(groups[iv === nothing ? 1 : findfirst(==(iv), ivs)], m)
+    end
+    out = copy(rest)
+    for (g, ms) in enumerate(groups)
+        roles = reduce(vcat, (mean_field_roles(m; closure) for m in ms); init = MeanFieldRole[])
+        push!(out, MeanField(ms; edges = :declared, roles,
+                             id = g == 1 ? :MeanField : Symbol(:MeanField_, g)))
+    end
+    return out
 end
 
 """
@@ -154,6 +179,8 @@ struct _RouteRHS{M, S, B, R}
     drain_pool::Vector{Int}
     drain_coef::Vector{Float64}
     flagged::Vector{Int}
+    integrand::Vector{Int}
+    integral::Vector{Int}
 end
 
 function (f::_RouteRHS)(du, u, p, t)
@@ -165,6 +192,10 @@ function (f::_RouteRHS)(du, u, p, t)
     # its whole accrual rate.
     for k in eachindex(f.drain_pool)
         du[f.drain_pool[k]] += f.drain_coef[k] * du[f.drain_counter[k]] / geo.factor
+    end
+    # Running integrals, ∫₀ᵗ u dt, of the states `integrate` names.
+    for k in eachindex(f.integral)
+        du[f.integral[k]] = u[f.integrand[k]]
     end
     rt.n_idx == 0 && return nothing
     # Growth. The membrane count changes by the flagged states' reaction terms
@@ -214,9 +245,15 @@ function _route_rebuilt_values(r, p, u, t)
     return vals
 end
 
-# Every rebuild, from the pools in `u` now, into `p`.
-function _route_rebuild!(p, u, t, rt::MeanFieldRoute)
+# A rebuild is due at the switches of its own schedule, `k · interval_r − Δ`.
+_rebuild_due(r, t, Δ) = (q = (t + Δ) / r.interval; isapprox(q, round(q); atol = 1e-9))
+
+# Every rebuild due at `t`, or with `all` every rebuild, from the pools in `u` now,
+# into `p`. On a composition whose rebuilds share one interval every rebuild is due
+# at every switch.
+function _route_rebuild!(p, u, t, rt::MeanFieldRoute; all::Bool = false)
     for r in rt.rebuilds
+        all || _rebuild_due(r, t, rt.interval) || continue
         for (k, v) in zip(r.fill_idxs, _route_rebuilt_values(r, p, u, t))
             p[k] = v
         end
@@ -233,7 +270,7 @@ function _route_callbacks(rt::MeanFieldRoute, debited::Vector{Int})
     rebuild = DiscreteCallback(
         (u, t, integ) -> t in times,
         integ -> (_route_rebuild!(integ.p, integ.u, integ.t, rt); u_modified!(integ, true));
-        initialize = (c, u, t, integ) -> (_route_rebuild!(integ.p, u, t, rt);
+        initialize = (c, u, t, integ) -> (_route_rebuild!(integ.p, u, t, rt; all = true);
                                           u_modified!(integ, true)),
         save_positions = (false, false))
     isempty(debited) && return CallbackSet(rebuild)
@@ -274,13 +311,20 @@ export PoolOverdraw
 """
     build_mean_field_problem(models; tspan = (0.0, 100.0), interval = 1.0,
                              radius_nm = nothing, initial_surface_area_nm2 = nothing,
-                             footprint_nm2 = nothing, complete = false) -> MeanFieldRoute
+                             footprint_nm2 = nothing, complete = false, closure = :ca,
+                             integrate = Symbol[]) -> MeanFieldRoute
 
 Route (ii) of the approximate method: `models` with its `:jump` modules swapped to
-their mean field ([`mean_field_swap`](@ref)), every coupling edge executed inside
-one ODE, as this file's header describes. `interval` is the reference's handshake,
-which sets the rebuild's switch time (`k · interval_r − interval`). The geometry
-keywords and `complete` are the hybrid's.
+their mean field ([`mean_field_swap`](@ref), with `closure` its site-binding arm),
+every coupling edge executed inside one ODE, as this file's header describes.
+`interval` is the reference's handshake, which sets each rebuild's switch times
+(`k · interval_r − interval`, on its own interval). `rebuild_times` holds every
+rebuild's. The geometry keywords and `complete` are the hybrid's.
+
+`integrate` names states whose running integrals ∫₀ᵗ u dt are carried as extra
+states, `:integral_<state>`, after the membrane count (KIM-243: a gene's mean
+dosage over a transcript factor's piece). They are not diluted and nothing reads
+them.
 
 The plain [`build_problem`](@ref) on an all-ODE composition is unchanged, and
 still refuses catalytic edges.
@@ -292,7 +336,9 @@ of `prob.p` are written by the route, not read from it
 function build_mean_field_problem(models::AbstractVector{<:AbstractSubModel};
                                   tspan = (0.0, 100.0), interval = 1.0,
                                   radius_nm = nothing, initial_surface_area_nm2 = nothing,
-                                  footprint_nm2 = nothing, complete = false)
+                                  footprint_nm2 = nothing, complete = false,
+                                  closure::Symbol = :ca,
+                                  integrate::AbstractVector{Symbol} = Symbol[])
     interval > 0 || throw(ArgumentError("The interval must be positive, got $interval"))
     for m in models
         formalism(m) === :jump && !isempty(membrane_protein_states(m)) && throw(ArgumentError(
@@ -301,7 +347,7 @@ function build_mean_field_problem(models::AbstractVector{<:AbstractSubModel};
             "proteins held as concentrations by :ode modules, as the reduced syn3A " *
             "model's are; a flagged count inside a mean-field group is not supported"))
     end
-    ms = mean_field_swap(models)
+    ms = mean_field_swap(models; closure)
     for m in ms
         formalism(m) === :ode || throw(ArgumentError(
             "Route (ii) runs :ode modules and mean-field groups only; " *
@@ -372,6 +418,31 @@ function build_mean_field_problem(models::AbstractVector{<:AbstractSubModel};
         push!(names, :membrane_count)
         n_idx = length(u0)
     end
+    # A site-binding total's offset is right when, at the initial state, it gives
+    # the protein back from the occupied site (SiteBinding).
+    for m in mfs, r in m.roles
+        r isa SiteBinding || continue
+        occ = [u0[findfirst(==(x), names)] for x in r.sites]
+        count(!iszero, occ) == 1 && sum(occ) == 1 || throw(ArgumentError(
+            "the sites of :$(r.protein) are not one-hot at the initial state"))
+        i = findfirst(!iszero, occ)
+        free = site_binding_total(r, names, u0) - r.bound[i]
+        free == u0[findfirst(==(r.protein), names)] || throw(ArgumentError(
+            "the site-binding total of :$(r.protein) gives $free free at the initial " *
+            "state, not $(u0[findfirst(==(r.protein), names)]); check its offset"))
+    end
+    integrand = Int[]
+    for x in integrate
+        i = findfirst(==(x), names)
+        i === nothing && throw(ArgumentError("integrate names :$x, which is not a state"))
+        push!(integrand, i)
+    end
+    integral = Int[]
+    for x in integrate
+        push!(u0, 0.0)
+        push!(names, Symbol(:integral_, x))
+        push!(integral, length(u0))
+    end
 
     tend = Float64(tspan[2])
     times = sort(unique(Float64[k * r.interval - interval for r in rebuilds
@@ -398,7 +469,7 @@ function build_mean_field_problem(models::AbstractVector{<:AbstractSubModel};
     coef(b) = b.sign < 0 ? -1.0 : b.stoich
     f = _RouteRHS(Tuple(ms), slots, subs, rt0, [b.counter_idx for b in live],
                   [b.pool_idx for b in live], [coef(b) for b in live],
-                  [g.idx for g in growth])
+                  [g.idx for g in growth], integrand, integral)
     debited = unique(b.pool_idx for b in live if b.sign < 0)
     # Fully specialised: under the default AutoSpecialize, OrdinaryDiffEq wraps `f`
     # and its Jacobian falls back to one ForwardDiff partial per RHS call (KIM-99).
