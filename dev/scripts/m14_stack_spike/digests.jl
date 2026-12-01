@@ -39,7 +39,7 @@ if LOAD == "infercell"
                 Base.require(Base.PkgId(UUID(uuid), name))
             catch e2
                 push!(failed, name)
-                println("dependency $name did not load: ", sprint(showerror, e2)[1:min(end, 400)])
+                println("dependency $name did not load: ", first(sprint(showerror, e2), 400))
             end
         end
         global loaded_as = "InferCell's direct dependencies" * (isempty(failed) ? "" : " except " * join(failed, ", "))
@@ -75,8 +75,10 @@ function kim56_reference()
     lines = readlines(KIM56)
     h = split(lines[1], ',')
     ip, idg, ine = findfirst(==("procid"), h), findfirst(==("digest_published"), h), findfirst(==("nevents"), h)
-    Dict(parse(Int, f[ip]) => (digest=parse(UInt64, f[idg]; base=16), nevents=parse(Int, f[ine]))
-         for f in (split(l, ',') for l in lines[2:end]))
+    ref = Dict(parse(Int, f[ip]) => (digest=parse(UInt64, f[idg]; base=16), nevents=parse(Int, f[ine]))
+               for f in (split(l, ',') for l in lines[2:end]))
+    sort(collect(keys(ref))) == 1:6 || error("$KIM56 should hold procids 1 to 6")
+    ref
 end
 
 function main()

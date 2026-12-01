@@ -1,11 +1,19 @@
 # KIM-235: resolves one Julia 1.11 environment that holds InferCell (the patched copy
 # made by make_copy.sh, developed by path) and SpeedyCell at the pin (by path, as in
 # KIM-56), holding the versions of KIM-56's Manifest for SpeedyCell's dependencies.
-# Run on the login node (it needs the network the first time), with the depot stack of
-# spike.slurm:
+# Run on the login node (it needs the network the first time) with Julia 1.11.9 and
+# the depot stack of spike.slurm, after make_copy.sh:
 #
-#   JULIA_DEPOT_PATH=<spike depot>:<KIM-183 depot>:<shared depot> JULIA_PKG_PRECOMPILE_AUTO=0 \
-#     julia dev/scripts/m14_stack_spike/resolve.jl > dev/scripts/m14_stack_spike/results/resolve.txt
+#   D=/fred/oz022/tkimpson/infercell-kim235-2026-12-01/depot
+#   JULIA_DEPOT_PATH=$D:/fred/oz022/tkimpson/infercell-kim183-2026-11-26/depot:/fred/oz022/tkimpson/julia_depot \
+#     /fred/oz022/tkimpson/julia-1.11.9/bin/julia dev/scripts/m14_stack_spike/resolve.jl > <a log outside the tree>
+#
+# The run of record wrote results/resolve.txt this way. It needs the General registry
+# in the spike depot ($D/registries, tree 1664958, added on 2026-12-01 by
+# `JULIA_DEPOT_PATH=$D julia -e 'using Pkg; Pkg.Registry.add("General")'`): the shared
+# depot's snapshot of 2026-11-15 has no Enzyme that accepts LLVM 10, so every resolve
+# fails on it. A registry added later than 2026-12-01 may resolve to newer versions of
+# the packages outside the pin.
 #
 # Every resolve starts from KIM-56's Project and Manifest and uses Pkg.PRESERVE_ALL, so
 # a package already in the pin's Manifest keeps its version unless it is named in
@@ -20,8 +28,9 @@
 #      env/ directly), each one already in the Manifest held at its version;
 #   3. the diff of env/Manifest.toml against the pin's, written to
 #      results/manifest_diff.txt.
-# The registry is not updated (Pkg.UPDATED_REGISTRY_THIS_SESSION), so the run uses the
-# snapshot in the first depot; its tree hash is printed.
+# The registry is not updated (Pkg.UPDATED_REGISTRY_THIS_SESSION). Pkg reads every
+# General registry the depot stack holds; the reachable ones and their tree hashes are
+# printed first.
 
 using Pkg, TOML
 
@@ -40,7 +49,9 @@ const WIDENED = [("SciMLBase", "2, 3", "2"), ("ForwardDiff", "0.10, 1", "0.10"),
 # Turing >= 0.46.1 only.
 const TURING_EXTRA = ["0.39 - 0.45", "0.46", "0.47"]
 
+VERSION == v"1.11.9" || error("run resolve.jl with Julia 1.11.9, not $VERSION")
 Pkg.UPDATED_REGISTRY_THIS_SESSION[] = true
+ENV["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
 
 manifest_versions(path) = Dict(k => get(v[1], "version", get(v[1], "path", "stdlib"))
                                for (k, v) in TOML.parsefile(path)["deps"])
