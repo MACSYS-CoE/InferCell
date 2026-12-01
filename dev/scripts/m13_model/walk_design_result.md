@@ -45,7 +45,7 @@ grid's n = 26 fit is k_b = 0.0923747, k_u = 15.8446 (job 22122896). The coarse g
 also misses n = 24 and n = 28, where it never brackets the crossing inside
 k_u ≤ 50/s. The job logs are under `/fred/oz022/tkimpson/infercell-kim241-logs/`
 (`walk_n*`, `walkfine_n*`). These jobs ran the script as it was committed at
-5937a48, before the commit: the fine jobs ended at 23:01:56, the commit is
+5937a48, before the commit: the fine jobs ended by 23:01:56, the commit is
 23:02:56. The coarse jobs ran an earlier draft that printed "no fit in ρ ∈ [0.5,
 2.5]" where the committed script prints "no crossing of el = −11 on the grid".
 
@@ -65,8 +65,8 @@ So the rule is:
 about 5.4 × 10⁴ events in a 600 s M13 cell (an exploratory 2-cell run before the
 rule, not kept: 55,620 and 53,127). At X the walk adds at most about a fifth to that,
 so the walk's design choice is not what sets the exact sampler's event count
-(KIM-242, KIM-244). The ensemble later measured 6.5 × 10⁴ per cell
-(`ensemble_result.md`), so the walk's 8,642 is 13% of charging's.
+(KIM-242, KIM-244). The ensemble later measured 6.7 × 10⁴ per cell (run 3,
+`ensemble_result.md`), so the walk's 8,642 is 13% of charging's.
 
 **Result: n = 26**, k_b = 0.0923243 per DnaA per s, k_u = 15.8354/s, D₀ = 148,
 k_D = 148/6300 per s. These are `M13_WALK`. The forward ensemble then checks the

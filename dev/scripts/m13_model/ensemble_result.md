@@ -1,24 +1,42 @@
 # KIM-241: the M13 forward ensemble, the M0 hashes and the dataset check
 
-2026-12-02. Two runs, both launched by `launch.sh` into directories outside the repo.
-The walk's rule and rates were fixed at 5937a48 before either ran
-(`walk_design_result.md`); nothing was refitted after a result was read.
+2026-12-02. Three runs of the same 1,000 cell seeds, each launched by `launch.sh`
+into a directory outside the repo. The walk's rule and rates were fixed at 5937a48
+before any of them ran (`walk_design_result.md`), and nothing was refitted after a
+result was read. The walk alone is the same chain in all three, and its files are
+byte-identical across them.
 
-- **Run 2, the result of record**, code a6b2a5c (charging composed before
-  translation, 5a51ee5), `/fred/oz022/tkimpson/infercell-kim241-ensemble2-2026-12-02`.
-  Jobs: cells 22126921 (array 1–20 × 50 cells), walk 22126922, merge 22126923,
-  fingerprints 22126924, dataset check 22126925.
-- **Run 1**, code 2904879 (charging composed after translation),
-  `/fred/oz022/tkimpson/infercell-kim241-ensemble-2026-12-01`. Jobs: cells
-  22123688, walk 22123689, merge 22123690, fingerprints 22123691, dataset check
-  22123692. Kept on record; its clamps are why run 2 exists (below).
+| Run | Code | What changed from the run before | Directory | Jobs (cells, walk, merge, fp, data) |
+|---|---|---|---|---|
+| 1 | 2904879 | — | `infercell-kim241-ensemble-2026-12-01` | 22123688, 22123689, 22123690, 22123691, 22123692 |
+| 2 | a6b2a5c | charging's counters drain before translation's (5a51ee5) | `infercell-kim241-ensemble2-2026-12-02` | 22126921, 22126922, 22126923, 22126924, 22126925 |
+| **3, of record** | **0c6bfc4** | charging reads the pools as unrounded counts (6e889c5) | `infercell-kim241-ensemble3-2026-12-02` | 22134130, 22134131, 22134132, 22134133, 22134134 |
+
+Run 3's model is the merged model: after 0c6bfc4, `src/` changes only by
+docstrings, comments and the removal of two unused constructor keywords, and
+`m13_dataset` at seeds 24_100_001 and 24_100_002 (10 cells, 600 s) hashes identically
+at 0c6bfc4 and c53af38 (jobs 22134742 and 22134743, `m13_fingerprint.jl`).
 
 ## Verdicts against the frozen thresholds (Decision log 2026-12-01)
 
-| Check | Run 2 | Run 1 | Threshold | Verdict |
-|---|---|---|---|---|
-| d log E[T] / d log D₀ at D₀ = 148 | −11.41, SE 0.29 | −11.41, SE 0.29 (the walk files are byte-identical) | within ±2 of −11 | pass |
-| In-window initiation fraction, 1,000 full cells | 0.914 (914 / 1,000), SE 0.009 | 0.887 (887 / 1,000), SE 0.010 | ≥ 0.8 | pass |
+| Check | Run 1 | Run 2 | **Run 3** | Threshold | Run 3 |
+|---|---|---|---|---|---|
+| d log E[T] / d log D₀ at D₀ = 148 | −11.41, SE 0.29 | −11.41, SE 0.29 | **−11.41, SE 0.29** | within ±2 of −11 | pass |
+| In-window initiation, 1,000 full cells | 0.887, SE 0.010 | 0.914, SE 0.009 | **0.888, SE 0.010** | ≥ 0.8 | pass |
+
+## Side by side
+
+| | Run 1 | Run 2 | **Run 3** |
+|---|---|---|---|
+| ptsG / GAPD copied by 600 s | 0.823 / 0.718 | 0.865 / 0.746 | **0.821 / 0.706** |
+| Events per cell-second: all / charging / walk / rest | 123.26 / 108.50 / 14.430 / 0.326 | 122.30 / 108.18 / 13.796 / 0.325 | **125.45 / 111.05 / 14.070 / 0.333** |
+| Charging events per cell: mean / max / cells above 1e5 | 65,101 / 159,602 / 65 | 64,906 / 164,926 / 82 | **66,628 / 163,769 / 81** |
+| Lowest uncharged tRNA / ATP at any handshake | 1.000 / 22,459 | 1.000 / 22,591 | **0.000 / 19,199** |
+| Handshakes with a clamped debit; clamped debits by pool | 9; not split (2 traced: charged tRNA) | 1; GTP 1 | **8; charged tRNA 2, GTP 7** |
+| CPU s per 600 s cell, mean | 38.25 | 43.71 | **39.21** (22.5× M0's 1.74 s) |
+
+The lowest uncharged tRNA is 1 in runs 1 and 2 because the floored count read n
+particles as n − 1; with unrounded counts charging can take the last one.
 
 ## Item 1: M0's dataset is unchanged
 
@@ -26,23 +44,29 @@ The walk's rule and rates were fixed at 5937a48 before either ran
 switches off (`m13_dataset(16_200_001; replication = false, charging = :ode)`),
 hash field by field (truth, seeds, noise seed, times, species, latent, genes,
 transcripts, observed, observed species, σ, bulk, bulk seed) identically to main at
-ab92b46 (job 22122194), at 2904879 (job 22123691) and at a6b2a5c (job 22126924)
-(`m0_fingerprint.jl`).
+ab92b46 (job 22122194) at 2904879 (job 22123691), a6b2a5c (22126924), 0c6bfc4
+(22134133) and c53af38 (22134743, `m0` only) (`m0_fingerprint.jl`).
 
 ## Item 4: `m13_dataset` is a function of its seed
 
 `m13_dataset(24_100_001)` (50 cells, 600 s) built twice in one process: every field
-hashes equal (`dataset_check.jl`; run 1 job 22123692). The second build took
-1,472.7 s, 29.45 s per 600 s cell on one milan core, against cost_pilot_kim38's
-1.74 s for M0. That replicate drew k_b = 0.184, twice the fit, so all 50 cells
-copied both genes by 600 s.
+hashes equal in each run (`dataset_check.jl`). Wall seconds per 600 s cell of the
+second build, one milan core, against cost_pilot_kim38's 1.74 s for M0: 30.62
+(run 3, job 22134134); 24.74 (run 2, job 22126925); 29.45 (run 1, job 22123692).
+That replicate drew k_b = 0.184, twice the fit, so all 50 cells copied both genes.
 
-## The clamps, and why run 2 exists
+## The clamps
 
-Run 1 had 9 handshakes with a clamped debit over 1,000 cells, all in cells with
-more than 99,000 charging events. Two were traced (seeds 241000015 at t = 305 s,
-deficit 42, and 241000654): translation's debit on `M_trna_chg_c`. Over the same
-seeds (`/fred/oz022/tkimpson/infercell-kim241-logs/clip_*`):
+The clamp semantics (unchanged code, `src/handshake.jl` `_exchange!`): at each 1 s
+handshake every counter is drained in composition order; a consumer pays
+min(accrued + carried deficit, pool) under `:clamped_deficit_carried`, carries the
+rest as deficit to the next handshake, and its producers are credited what was
+paid, not what was asked. An exact sampler that replays the hook reproduces this.
+
+Run 1's clamps led to run 2. Two of them were traced (`clip_trace.jl`, seeds
+241000015 at t = 305 s with deficit 42, and 241000654; printed to the terminal, not
+kept): translation's debit on `M_trna_chg_c`. Over the same seeds
+(`clip_count.jl`, all at 2904879):
 
 | Composition | Cells | Clamped handshakes | Pools |
 |---|---|---|---|
@@ -50,21 +74,59 @@ seeds (`/fred/oz022/tkimpson/infercell-kim241-logs/clip_*`):
 | copy number on, ODE charging | 1,000 | 9 | GTP 9 (job 22125172) |
 | jump charging, no replication | 100 | 0 | (job 22125173) |
 
-The hook drains deferred counters in composition order, and run 1 composed
-charging after translation, so a second's charged tRNA reached `M_trna_chg_c` only
-after translation's debit for that second: a one-handshake lag M0's ODE charging
-does not have. Run 2 composes charging just before translation. Its one clamp is on
-GTP, the pool M0 itself clamps.
+The hook drains counters in composition order, and run 1 composed charging after
+translation, so a second's charged tRNA reached `M_trna_chg_c` only after
+translation's debit for that second. Run 2 composes charging just before
+translation and had one clamp, on GTP. Run 3 has 8: GTP 7, the pool M0 itself
+clamps, and charged tRNA 2, both in seed 241000015, which fires 142,588 charging
+events, the cell run 1 traced. So translation's charged-tRNA debit still clamps,
+rarely, in the most extreme charging cells (2 handshakes in 600,000).
 
-**The clamp semantics** (unchanged code, `src/handshake.jl` `_exchange!`): at each
-1 s handshake every counter is drained in composition order; a consumer pays
-min(accrued + carried deficit, pool) under `:clamped_deficit_carried`, carries the
-rest as deficit to the next handshake, and its producers are credited what was
-paid, not what was asked. An exact sampler that replays the hook reproduces this.
-
-## Run 2 (ensemble.jl merge, verbatim)
+## Run 3 (ensemble.jl merge, verbatim)
 
 ## M13 forward ensemble at the operating point (KIM-241)
+
+M13_WALK = (sites = 26, D0 = 148, k_D = 0.02349206349206349, k_b = 0.0923243, k_u = 15.8354, k_f1 = 0.016666666666666666, k_f2 = 0.010897435897435897)
+
+Full cells: 1000, 600 s each.
+
+- In-window initiation fraction: 0.8880 (888 of 1000), binomial SE 0.0100. Threshold ≥ 0.8.
+- ptsG copied by 600 s: 0.8210; GAPD copied by 600 s: 0.7060.
+- Initiation time among initiating cells: mean 273.2 s, median 261.0 s.
+- Events per cell-second: all 125.45; charging 111.05; walk (binding, unbinding, initiation, forks) 14.070; the rest 0.333.
+- Charging events per cell: mean 66628, max 163769; cells above 1e5: 81 of 1000.
+- Lowest uncharged tRNA at any handshake: 0.000 particles; lowest ATP: 19199.0.
+- Handshakes with a clamped debit: total 8 over 1000 cells. Clamped debits by pool: charged tRNA 2, uncharged tRNA 0, ATP 0, GTP 7, other 0.
+- CPU s per 600 s cell: mean 39.21, median 36.01 (beside cost_pilot_kim38's 1.74 s for M0).
+
+Charging's product at each save: E[N_trna·N_atp] against E[N_trna]·E[N_atp].
+
+| t (s) | E[N_trna] | E[N_atp] | E[N_trna·N_atp] | relative gap |
+|---|---|---|---|---|
+| 60 | 386.5 | 34843 | 1.37e+07 | 0.0169 |
+| 120 | 435.5 | 33831 | 1.509e+07 | 0.0234 |
+| 180 | 408.7 | 35643 | 1.495e+07 | 0.0256 |
+| 240 | 437.8 | 36488 | 1.631e+07 | 0.0205 |
+| 300 | 460.1 | 36631 | 1.714e+07 | 0.0168 |
+| 360 | 481.0 | 36570 | 1.782e+07 | 0.0127 |
+| 420 | 496.0 | 36345 | 1.824e+07 | 0.0118 |
+| 480 | 547.1 | 36003 | 1.983e+07 | 0.0067 |
+| 540 | 563.1 | 35660 | 2.026e+07 | 0.0088 |
+| 600 | 618.9 | 35418 | 2.204e+07 | 0.0053 |
+
+## Elasticity of initiation time to DnaA (walk alone, to initiation)
+
+| arm | D₀ | cells | mean T (s) | CV | P(T ≤ 600) | walk events per passage |
+|---|---|---|---|---|---|---|
+| -1 | 141 | 1000 | 523.4 | 0.536 | 0.6210 | 13881.7 |
+| +0 | 148 | 1000 | 316.3 | 0.626 | 0.9090 | 8611.9 |
+| +1 | 156 | 1000 | 165.1 | 0.771 | 0.9930 | 4642.8 |
+
+- d log E[T] / d log D₀ = -11.411, SE 0.294 (delta method). Threshold: within ±2 of −11, i.e. [−13, −9].
+- In-window fraction, walk alone at D₀: 0.9090; full cells: 0.8880; difference 0.0210, combined SE 0.0135.
+
+## Run 2 (verbatim; the >1e5 count was added to the merge after it ran)
+
 
 M13_WALK = (sites = 26, D0 = 148, k_D = 0.02349206349206349, k_b = 0.0923243, k_u = 15.8354, k_f1 = 0.016666666666666666, k_f2 = 0.010897435897435897)
 
@@ -105,9 +167,7 @@ Charging's product at each save: E[N_trna·N_atp] against E[N_trna]·E[N_atp].
 - d log E[T] / d log D₀ = -11.411, SE 0.294 (delta method). Threshold: within ±2 of −11, i.e. [−13, −9].
 - In-window fraction, walk alone at D₀: 0.9090; full cells: 0.9140; difference -0.0050, combined SE 0.0127.
 
-82 of 1,000 cells fired more than 1e5 charging events (run 2; run 1: 65).
-
-## Run 1 (ensemble.jl merge, verbatim; clamps counted only in total)
+## Run 1 (verbatim; clamps counted only in total)
 
 
 M13_WALK = (sites = 26, D0 = 148, k_D = 0.02349206349206349, k_b = 0.0923243, k_u = 15.8354, k_f1 = 0.016666666666666666, k_f2 = 0.010897435897435897)
