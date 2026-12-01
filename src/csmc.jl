@@ -35,17 +35,25 @@ because each particle's constants are rebuilt from its own pools
 """
 
 """
-    TranscriptMap(d, states, births, deaths)
+    TranscriptMap(states, births, deaths[, walk])
 
 Which jump states are the observed transcripts, and which composed reactions
 make and remove each one, by index into the driver's jump state and its event
-log. [`transcript_map`](@ref) builds the reduced model's and M0's.
+log. [`transcript_map`](@ref) builds the reduced model's, M0's and M13's.
+
+`walk` (empty unless transcription reads a copy number, as M13's does) is the
+reactions of the module that owns the genes' copy numbers, M13's DnaA walk and
+its fork (KIM-242). That module reads only its own states, so a window's proposal
+simulates its path over the whole window first, and then bridges each gene given
+the copy number that path sets.
 """
 struct TranscriptMap
     states::Vector{Int}
     births::Vector{Int}
     deaths::Vector{Int}
+    walk::Vector{Int}
 end
+TranscriptMap(states, births, deaths) = TranscriptMap(states, births, deaths, Int[])
 
 """
     transcript_map(d, models) -> TranscriptMap
@@ -63,7 +71,27 @@ function transcript_map(d::HandshakeDriver, models::AbstractVector{<:AbstractSub
     jdec = [findfirst(h -> h.locus === g.locus, dec.genes) for g in tx.genes]
     deaths = [findfirst(==(Symbol(:CoreATranscriptDecay_, j)), labels) for j in jdec]
     any(isnothing, vcat(states, births, deaths)) && error("a transcript's state or reaction is missing")
-    return TranscriptMap(states, births, deaths)
+    return TranscriptMap(states, births, deaths, tx.copy_number ? _walk_reactions(d, models, tx) : Int[])
+end
+
+# The composed reactions of the one jump module that owns every transcribed gene's
+# copy number (M13's DnaAOriginWalk). Its path is simulated ahead of the bridges,
+# which is exact only if its propensities read nothing but its own states and
+# constants that no rebuild refreshes, so anything else is refused.
+function _walk_reactions(d::HandshakeDriver, models, tx)
+    owners = unique(m for m in models for g in tx.genes
+                    if formalism(m) === :jump && gene_state(g.locus) in states(m))
+    length(owners) == 1 && all(g -> gene_state(g.locus) in states(only(owners)), tx.genes) ||
+        error("transcription reads copy numbers that one jump module must own, found $(length(owners))")
+    w = only(owners)
+    id = module_id(w)
+    isempty(inputs(w)) || error(
+        "$id reads $(inputs(w)), so its path cannot be simulated ahead of the window's other reactions")
+    any(r -> module_id(r.model) === id, d.rebuilds) && error(
+        "$id's rate constants are rebuilt, so its path cannot be simulated ahead of the window")
+    idx = [findfirst(==(Symbol(id, :_, j)), d.events.labels) for j in eachindex(reactions(w))]
+    any(isnothing, idx) && error("a reaction of $id is missing from the driver's event log")
+    return collect(Int, idx)
 end
 
 """
@@ -149,19 +177,25 @@ end
 _chain(k, μ, τ, a, cap_floor) = TranscriptChain(k, μ, adequate_cap(k, μ, τ, a; floor = cap_floor))
 
 """
-    propose_events(rng, d, spec, imposed, t0, t1; u0 = d.jump.u) -> WindowEvents
+    propose_events(rng, d, spec, imposed, t0, t1; u0 = d.jump.u, free) -> WindowEvents
 
 Every event over `[t0, t1)` given the imposed transcript events: those are
 applied at their times, and every other reaction is simulated exactly from the
 jump state `u0` (by default the driver's live state) and the driver's constants,
 with the composition's own propensities, on a working copy. The driver is not
 changed.
+
+`free` names the simulated reactions; by default every reaction but the
+transcripts' births and deaths.
 """
 function propose_events(rng::AbstractRNG, d::HandshakeDriver, spec::CSMCSpec,
-                        imposed::WindowEvents, t0::Real, t1::Real; u0 = d.jump.u)
+                        imposed::WindowEvents, t0::Real, t1::Real; u0 = d.jump.u,
+                        free::Union{Nothing, AbstractVector{Int}} = nothing)
     tm = spec.tmap
-    fixed = Set(vcat(tm.births, tm.deaths))
-    free = [j for j in eachindex(d.events.rates) if !(j in fixed)]
+    if free === nothing
+        fixed = Set(vcat(tm.births, tm.deaths))
+        free = [j for j in eachindex(d.events.rates) if !(j in fixed)]
+    end
     rates, affects, p = d.events.rates, d.events.affects, d.jump.p
     w = _WorkU(copy(u0))
     times, rxns = Float64[], Int[]
@@ -198,17 +232,70 @@ function propose_events(rng::AbstractRNG, d::HandshakeDriver, spec::CSMCSpec,
     return WindowEvents(times, rxns)
 end
 
+const _NO_EVENTS = WindowEvents(Float64[], Int[])
+
+# Each gene's rates over [t0, t0 + τ) from the jump state `u`, given the copy-number
+# module's events `walk` over that span (absolute times): `(k, μ, s, k2)`, the
+# birth rate `k` before `t0 + s` and `k2` from it, or `s = -1` when it does not
+# change (KIM-242). Each rate is the composition's own propensity on a working
+# state with the walk's events applied, so a fork's copy shows as whatever rate it
+# sets. A gene is copied at most once, so a second change is refused.
+function _birth_pieces(d::HandshakeDriver, tm::TranscriptMap, u, walk::WindowEvents, t0, τ)
+    pieces = map(eachindex(tm.states)) do g
+        k, μ = _birth_death(d, tm, g, u)
+        (k = k, μ = μ, s = -1.0, k2 = k)
+    end
+    isempty(walk.times) && return pieces
+    w = _WorkU(copy(u))
+    rates = d.events.rates
+    for (x, j) in zip(walk.times, walk.reactions)
+        t0 <= x < t0 + τ || error("a walk event at $x lies outside [$t0, $(t0 + τ))")
+        d.events.affects[j](w)
+        for g in eachindex(pieces)
+            kx = rates[tm.births[g]](w.u, d.jump.p, d.jump.t)
+            kx == pieces[g].k2 && continue
+            pieces[g].s < 0 || error("gene $g's birth rate changes twice inside [$t0, $(t0 + τ))")
+            pieces[g] = (; pieces[g]..., s = Float64(x - t0), k2 = kx)
+        end
+    end
+    return pieces
+end
+
+# A gene's chain over τ from count `a`: one chain when its rate is constant, or the
+# two pieces of a rate that steps at `s`, under a common cap. The cap is adequate
+# for the larger rate over the whole span, which bounds the piecewise chain's
+# truncation mass, since a birth-death chain with a lower birth rate stays below it.
+function _gene_chains(pc, τ, a, cap_floor)
+    pc.s < 0 && return _chain(pc.k, pc.μ, τ, a, cap_floor), nothing
+    pc.s == 0 && return _chain(pc.k2, pc.μ, τ, a, cap_floor), nothing
+    cap = adequate_cap(max(pc.k, pc.k2), pc.μ, τ, a; floor = cap_floor)
+    return TranscriptChain(pc.k, pc.μ, cap), TranscriptChain(pc.k2, pc.μ, cap)
+end
+
+function _sample_gene(rng, pc, τ, a, b, cap_floor)
+    c1, c2 = _gene_chains(pc, τ, a, cap_floor)
+    c2 === nothing && return sample_bridge(rng, c1, τ, a, b)
+    return sample_piecewise_bridge(rng, c1, c2, pc.s, τ, a, b)
+end
+
+function _gene_transition(pc, τ, a, b, cap_floor)
+    c1, c2 = _gene_chains(pc, τ, a, cap_floor)
+    c2 === nothing && return transition_probability(c1, τ, a, b)
+    return piecewise_transition_probability(c1, c2, pc.s, τ, a, b)
+end
+
 # Bridge every gene over `τ` from its count in `u` to `yend`, keeping events
 # before `keep`, as absolute times from `t0`. Returns the imposed events and
-# each gene's count at `t0 + keep`.
-function _bridge_genes(rng, d, spec, u, yend, t0, τ, keep)
+# each gene's count at `t0 + keep`. `walk` is the copy-number module's events over
+# the span, which set each gene's birth rate.
+function _bridge_genes(rng, d, spec, u, yend, t0, τ, keep; walk::WindowEvents = _NO_EVENTS)
     tm = spec.tmap
+    pieces = _birth_pieces(d, tm, u, walk, t0, τ)
     ts, rs = Float64[], Int[]
     counts = Int[]
     for g in eachindex(tm.states)
         a = u[tm.states[g]]
-        k, μ = _birth_death(d, tm, g, u)
-        times, deltas = sample_bridge(rng, _chain(k, μ, τ, a, spec.cap_floor), τ, a, yend[g])
+        times, deltas = _sample_gene(rng, pieces[g], τ, a, yend[g], spec.cap_floor)
         c = a
         for (x, δ) in zip(times, deltas)
             x < keep || break
@@ -223,16 +310,69 @@ function _bridge_genes(rng, d, spec, u, yend, t0, τ, keep)
 end
 
 # The log transition probability of every gene from `ystart` to `yend` over τ
-# at the live constants, and each chain, at the counts in `u`.
-function _log_transitions(d, spec, u, ystart, yend, τ)
+# at the live constants, and each chain, at the counts in `u`, given the
+# copy-number module's events `walk` over [t0, t0 + τ).
+function _log_transitions(d, spec, u, ystart, yend, τ; walk::WindowEvents = _NO_EVENTS,
+                          t0 = d.jump.t)
     tm = spec.tmap
+    pieces = _birth_pieces(d, tm, u, walk, t0, τ)
     s = 0.0
     for g in eachindex(tm.states)
-        k, μ = _birth_death(d, tm, g, u)
-        s += log(transition_probability(_chain(k, μ, τ, ystart[g], spec.cap_floor), τ,
-                                        ystart[g], yend[g]))
+        s += log(_gene_transition(pieces[g], τ, ystart[g], yend[g], spec.cap_floor))
     end
     return s
+end
+
+# Whether a window is proposed second by second (KIM-242). The 59 s proposal holds
+# the jump block's constants and counters frozen, which is exact only when no
+# rebuild refreshes a constant inside the window and the transcripts' birth rate
+# is set by the window's constants alone. M13 breaks both: charging's counts are
+# rebuilt at every 1 s handshake, its propensity reads counters each handshake
+# drains, and transcription reads a copy number the walk changes.
+_stepwise(d::HandshakeDriver, spec::CSMCSpec) =
+    !isempty(spec.tmap.walk) || any(r -> r.steps < spec.window, d.rebuilds)
+
+# The events of `ev` in [lo, hi), and those of the reactions in `set`.
+function _between(ev::WindowEvents, lo, hi)
+    r = searchsortedfirst(ev.times, lo):(searchsortedfirst(ev.times, hi) - 1)
+    return WindowEvents(ev.times[r], ev.reactions[r])
+end
+function _only(ev::WindowEvents, set)
+    keep = [k in set for k in ev.reactions]
+    return WindowEvents(ev.times[keep], ev.reactions[keep])
+end
+function _merge(a::WindowEvents, b::WindowEvents)
+    t = vcat(a.times, b.times)
+    o = sortperm(t; alg = MergeSort)
+    return WindowEvents(t[o], vcat(a.reactions, b.reactions)[o])
+end
+
+# Every reaction the window's proposal simulates: all but the bridged transcripts
+# and the walk simulated ahead of them.
+function _free_reactions(d::HandshakeDriver, tm::TranscriptMap)
+    fixed = Set(vcat(tm.births, tm.deaths, tm.walk))
+    return [j for j in eachindex(d.events.rates) if !(j in fixed)]
+end
+
+# The window's first `n` handshakes for a fresh particle, proposed second by
+# second as `_last_step!` runs the last: each handshake's exchange first, which
+# drains the counters and rebuilds at this particle's pools, then that second's
+# events at the fresh constants, `imposed` applied at their times and the rest
+# simulated exactly. Returns the events.
+function _propose_stepwise!(rng, d::HandshakeDriver, spec::CSMCSpec, imposed::WindowEvents,
+                            n::Integer)
+    free = _free_reactions(d, spec.tmap)
+    times, rxns = Float64[], Int[]
+    for _ in 1:n
+        ev = _last_step!(d, e -> begin
+            lo = e.jump.t
+            hi = lo + e.interval
+            propose_events(rng, e, spec, _between(imposed, lo, hi), lo, hi; free)
+        end)
+        append!(times, ev.times)
+        append!(rxns, ev.reactions)
+    end
+    return WindowEvents(times, rxns)
 end
 
 """
@@ -315,6 +455,17 @@ bridge from its count at `s` to `y_end`, the other reactions forward from the
 state at `s`, then the last second as usual. `s` must lie in the window's first
 59 s. This is [`annealed_window`](@ref)'s move. The driver ends at 60m, and its
 transcripts are checked against `y_end`.
+
+**Second by second (M13, KIM-242).** When a rebuild refreshes constants inside
+the window or transcription reads a copy number, a fresh particle's first 59 s are
+proposed one handshake at a time, as the last second always is: the exchange, then
+that second's events at the fresh constants and drained counters. The copy-number
+module's path (M13's walk) is simulated over the whole window first, since it reads
+only its own states, and each gene is bridged given the birth rate it sets, which
+steps at most once ([`sample_piecewise_bridge`](@ref)). The weight is the same
+expression, each transition probability taken under that piecewise rate; the
+walk's proposal is its own law, so it cancels. The reference reads its piecewise
+rates from its own walk events. A head (annealing) is refused here.
 """
 function advance_window!(rng::AbstractRNG, d::HandshakeDriver, spec::CSMCSpec,
                          y_prev::AbstractVector{<:Integer}, y_end::AbstractVector{<:Integer},
@@ -326,14 +477,29 @@ function advance_window!(rng::AbstractRNG, d::HandshakeDriver, spec::CSMCSpec,
     W = spec.window
     t0 = d.jump.t
     tlast = t0 + (W - 1) * d.interval            # 60m − 1
+    tend = t0 + W * d.interval
+    stepwise = _stepwise(d, spec)
+    stepwise && head !== nothing && throw(ArgumentError(
+        "an annealed window's head move holds the constants frozen, which this " *
+        "composition's window, proposed second by second, does not allow (KIM-242)"))
     u0 = copy(d.jump.u)
     [u0[s] for s in tm.states] == y_prev || error("the particle's transcripts are not y_{m−1}")
-    lp60 = _log_transitions(d, spec, u0, y_prev, y_end, W * d.interval)
+    # The copy-number module's path over the whole window: drawn from its own law
+    # for a fresh particle, the reference's own otherwise. Empty without one.
+    walk = isempty(tm.walk) ? _NO_EVENTS :
+           fixed === nothing ? propose_events(rng, d, spec, _NO_EVENTS, t0, tend; free = tm.walk) :
+           _only(fixed, Set(tm.walk))
+    lp60 = _log_transitions(d, spec, u0, y_prev, y_end, W * d.interval; walk, t0)
     # A proposal cannot reach y_end at these constants: its target density is
     # zero, so it gets weight zero and is not advanced. It is never resampled.
     fixed === nothing && lp60 == -Inf && return -Inf, WindowEvents(Float64[], Int[])
 
-    if fixed === nothing && head === nothing
+    if fixed === nothing && head === nothing && stepwise
+        imposed, _ = _bridge_genes(rng, d, spec, u0, y_end, t0, W * d.interval,
+                                   (W - 1) * d.interval; walk)
+        first_part = _propose_stepwise!(rng, d, spec, _merge(_between(walk, t0, tlast), imposed),
+                                        W - 1)
+    elseif fixed === nothing && head === nothing
         imposed, _ = _bridge_genes(rng, d, spec, u0, y_end, t0, W * d.interval,
                                    (W - 1) * d.interval)
         first_part = propose_events(rng, d, spec, imposed, t0, tlast)
@@ -354,15 +520,24 @@ function advance_window!(rng::AbstractRNG, d::HandshakeDriver, spec::CSMCSpec,
         cut = searchsortedfirst(fixed.times, tlast)
         first_part = WindowEvents(fixed.times[1:cut - 1], fixed.reactions[1:cut - 1])
     end
-    _replay_events!(d, first_part, W - 1)
+    # A fresh particle proposed second by second is already at 60m − 1.
+    fixed === nothing && head === nothing && stepwise || _replay_events!(d, first_part, W - 1)
     c = [d.jump.u[s] for s in tm.states]
-    lp1_prev = _log_transitions(d, spec, d.jump.u, c, y_end, d.interval)  # still R_{m−1}
+    lastwalk = _between(walk, tlast, tend)
+    lp1_prev = _log_transitions(d, spec, d.jump.u, c, y_end, d.interval;   # still R_{m−1}
+                                walk = lastwalk, t0 = tlast)
 
     lp1_new = Ref(0.0)
     last = _last_step!(d, e -> begin
-        lp1_new[] = _log_transitions(e, spec, e.jump.u, c, y_end, e.interval)   # R_m
+        lp1_new[] = _log_transitions(e, spec, e.jump.u, c, y_end, e.interval;   # R_m
+                                     walk = lastwalk, t0 = tlast)
         if fixed === nothing && lp1_new[] == -Inf
             WindowEvents(Float64[], Int[])      # weight zero, as above
+        elseif fixed === nothing && stepwise
+            imp, _ = _bridge_genes(rng, e, spec, e.jump.u, y_end, tlast, e.interval, e.interval;
+                                   walk = lastwalk)
+            propose_events(rng, e, spec, _merge(lastwalk, imp), tlast, tlast + e.interval;
+                           free = _free_reactions(e, tm))
         elseif fixed === nothing
             imp, _ = _bridge_genes(rng, e, spec, e.jump.u, y_end, tlast, e.interval, e.interval)
             propose_events(rng, e, spec, imp, tlast, tlast + e.interval)
@@ -589,6 +764,14 @@ function csmc_sweep(rng::AbstractRNG, base::HandshakeDriver, spec::CSMCSpec, dat
     !pinned || length(ref) == T ||
         throw(ArgumentError("the reference has $(length(ref)) windows, not $T"))
     N >= 2 || throw(ArgumentError("need at least two particles"))
+    if _stepwise(base, spec)
+        lag == 0 || throw(ArgumentError(
+            "ancestor sampling is not supported for a composition whose windows are " *
+            "proposed second by second (KIM-242); run particle Gibbs (lag = 0)"))
+        schedule === nothing || throw(ArgumentError(
+            "an annealed window is not supported for a composition whose windows are " *
+            "proposed second by second (KIM-242)"))
+    end
     y0 = [base.jump.u[s] for s in spec.tmap.states]
     particles = [restore(base) for _ in 1:N]
     events = Matrix{WindowEvents}(undef, N, T)
