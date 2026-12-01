@@ -5,7 +5,7 @@
 #   dev/scripts/m13_model/launch.sh <outdir>
 #
 # Jobs (all on milan, one core each):
-#   cells   an array of 20 tasks × 50 full M13 cells, 600 s each (~15 CPU-s a cell);
+#   cells   an array of 20 tasks × 50 full M13 cells, 600 s each (~40 CPU-s a cell);
 #   walk    three arms (D₀·e^{−0.05}, D₀, D₀·e^{+0.05}) × 1,000 walks to initiation;
 #   merge   after both, the summary (ensemble.jl merge) into <outdir>/summary.md;
 #   fp      m0_dataset(16_200_001) and its M13 switches-off build, fingerprinted;
@@ -28,7 +28,7 @@ merge=$(sub --job-name=m13_merge --dependency=afterok:$cells:$walk --mem=4G --ti
         --wrap "$env; $run $s/ensemble.jl merge $outdir > $outdir/summary.md")
 record merge "$merge"
 fp=$(sub --job-name=m13_fp --mem=8G --time=00:40:00 \
-     --wrap "$env; $run $s/m0_fingerprint.jl $outdir/fp_m0_$head.tsv m0 && $run $s/m0_fingerprint.jl $outdir/fp_m13off_$head.tsv m13off")
+     --wrap "$env; ( $run $s/m0_fingerprint.jl $outdir/fp_m0_$head.tsv m0 ) && ( $run $s/m0_fingerprint.jl $outdir/fp_m13off_$head.tsv m13off )")
 record fp "$fp"
 data=$(sub --job-name=m13_data --mem=8G --time=02:30:00 \
        --wrap "$env; $run $s/dataset_check.jl > $outdir/dataset_check.txt")

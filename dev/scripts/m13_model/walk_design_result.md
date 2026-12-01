@@ -1,7 +1,9 @@
 # KIM-241 item 2: the walk's design, and the rule that picks its length
 
 2026-12-01. Computed by `walk_design.jl` (exact first-passage algebra; its header
-states the model and the estimands) before any M13 forward ensemble ran.
+states the model and the estimands). The rule and the table were fixed at 5937a48,
+before any M13 forward ensemble ran. The section on the k_b prior at the end was
+added afterwards (3b89eed, job 22126391), and changes neither.
 
 ## The solver reproduces the PR #204 review
 
@@ -20,7 +22,7 @@ fall as the chain lengthens. Rates are capped at k_u ≤ 50/s in the fit.
 
 | n | ρ = k_b·D₀/k_u | k_b (/DnaA/s) | k_u (/s) | E[T] (s) | CV | P600 | el | walk events per passage | job |
 |---|---|---|---|---|---|---|---|---|---|
-| ≤ 23 | no fit: el = −11 needs k_u > 50/s at P600 = 0.9 (n = 20: −9.84 at 25/s, 11,538 events; n = 22: −9.85 at 11/s, 5,495 events, the last feasible grid points) | | | | | | | | 22122893, 22122894 |
+| 20, 22 | no crossing of el = −11 on the coarse grid with k_u ≤ 50/s (n = 20: −9.84 at 25/s, 11,538 events; n = 22: −9.85 at 11/s, 5,495 events, the last feasible grid points). Not run on the fine grid; n = 21 and 23 not run | | | | | | | | 22122893, 22122894 |
 | 24 | 0.8006 | 0.175202 | 32.3877 | 316.0 | 0.650 | 0.9000 | −11.000 | 16,495 | 22123314 |
 | 25 | 0.8343 | 0.121371 | 21.5310 | 316.6 | 0.647 | 0.9000 | −11.000 | 11,391 | 22123315 |
 | **26** | **0.8629** | **0.0923243** | **15.8354** | **317.4** | **0.644** | **0.9000** | **−11.000** | **8,642** | 22123316 |
@@ -30,24 +32,41 @@ fall as the chain lengthens. Rates are capped at k_u ≤ 50/s in the fit.
 | 30 | 0.9473 | 0.0501666 | 7.83763 | 321.6 | 0.627 | 0.9000 | −11.000 | 4,656 | 22123320 |
 | 34 | 1.0070 | 0.0384843 | 5.65593 | 326.6 | 0.607 | 0.9000 | −11.001 | 3,546 | 22122899 |
 
-The coarse grids (ρ from 0.5 to 2.5) and the fine ones (0.78 to 0.98) are in the
-job logs under `/fred/oz022/tkimpson/infercell-kim241-logs/` (`walk_n*`,
-`walkfine_n*`).
+The rows n = 24 to 30 come from the fine grid, and n = 34 from the coarse one:
+
+```bash
+julia --project dev/scripts/m13_model/walk_design.jl 34                            # coarse: ρ 0.5–2.5, 17 points
+WALK_GRID=0.78:0.98:11 julia --project dev/scripts/m13_model/walk_design.jl 26    # fine: one n per job, 24 … 30
+```
+
+The bisection starts from the grid bracket that crosses −11, so another grid gives
+a fit equal to the bisection tolerance, not to the last printed digit: the coarse
+grid's n = 26 fit is k_b = 0.0923747, k_u = 15.8446 (job 22122896). The coarse grid
+also misses n = 24 and n = 28, where it never brackets the crossing inside
+k_u ≤ 50/s. The job logs are under `/fred/oz022/tkimpson/infercell-kim241-logs/`
+(`walk_n*`, `walkfine_n*`). These jobs ran the script as it was committed at
+5937a48, before the commit: the fine jobs ended at 23:01:56, the commit is
+23:02:56. The coarse jobs ran an earlier draft that printed "no fit in ρ ∈ [0.5,
+2.5]" where the committed script prints "no crossing of el = −11 on the grid".
 
 ## The rule (fixed here, before the ensemble)
 
 The issue asks for "the shortest chain of binding steps whose elasticity … matches".
-Taken literally that is n = 24, at 16,495 walk events per passage and rates of
-32/s, and shorter chains need faster rates still. So the rule is:
+Taken literally that is at most n = 24, at 16,495 walk events per passage and rates
+of 32/s. Events per passage rise as the chain shortens (16,495 at 24, 11,391 at 25,
+8,642 at 26), so a shorter chain, if one fits at all within 50/s, costs more still.
+So the rule is:
 
 > **n is the smallest chain length whose exact fit (el = −11, P600 = 0.9, D₀ = 148,
 > k_D = D₀/6300 s, rates ≤ 50/s) needs at most X = 10,000 walk events per
 > passage.**
 
 **X = 10,000** because charging, which Tom fixed as a jump reaction, already fires
-about 5.4 × 10⁴ events in a 600 s M13 cell (smoke run, 2 cells: 55,620 and 53,127).
-At X the walk adds at most about a fifth to that, so the walk's design choice is not
-what sets the exact sampler's event count (KIM-242, KIM-244).
+about 5.4 × 10⁴ events in a 600 s M13 cell (an exploratory 2-cell run before the
+rule, not kept: 55,620 and 53,127). At X the walk adds at most about a fifth to that,
+so the walk's design choice is not what sets the exact sampler's event count
+(KIM-242, KIM-244). The ensemble later measured 6.5 × 10⁴ per cell
+(`ensemble_result.md`), so the walk's 8,642 is 13% of charging's.
 
 **Result: n = 26**, k_b = 0.0923243 per DnaA per s, k_u = 15.8354/s, D₀ = 148,
 k_D = 148/6300 per s. These are `M13_WALK`. The forward ensemble then checks the

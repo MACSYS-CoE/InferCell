@@ -169,8 +169,8 @@ function summarize(outdir)
     @printf("- Events per cell-second: all %.2f; charging %.2f; walk (binding, unbinding, initiation, forks) %.3f; the rest %.3f.\n",
             sum(c[:ev_total]) / secs, sum(c[:ev_charging]) / secs, sum(c[:ev_walk]) / secs,
             sum(c[:ev_other]) / secs)
-    @printf("- Charging events per cell: mean %.0f, max %.0f.\n", mean(c[:ev_charging]),
-            maximum(c[:ev_charging]))
+    @printf("- Charging events per cell: mean %.0f, max %.0f; cells above 1e5: %d of %d.\n",
+            mean(c[:ev_charging]), maximum(c[:ev_charging]), count(>(1e5), c[:ev_charging]), n)
     @printf("- Lowest uncharged tRNA at any handshake: %.3f particles; lowest ATP: %.1f.\n",
             minimum(c[:min_trna]), minimum(c[:min_atp]))
     @printf("- Handshakes with a clamped debit: total %d over %d cells. Clamped debits by pool: charged tRNA %d, uncharged tRNA %d, ATP %d, GTP %d, other %d.\n",
