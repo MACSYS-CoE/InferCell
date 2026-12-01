@@ -101,43 +101,50 @@ m13_with_walk(w; kw...) = AbstractSubModel[m isa DnaAOriginWalk ? w : m for m in
     x0 = mixed_prior_median(s_ca)
     θ0 = exp.(x0[1:length(s_ca.names)])
 
-    @testset "item 2: charging's flux in the route is M0's at the same pools" begin
+    @testset "item 2: charging's flux in the route is M0's at the same pools, at every t" begin
         rt = s_ca.route
         groups = [m for m in rt.models if m isa MeanField]
-        @test module_id.(groups) == [:MeanField, :MeanField_2]
+        @test module_id.(groups) == [:MeanField, :MeanField_live]
         @test only(groups[2].members) isa TrnaChargingJump
         @test any(m -> m isa DnaAOriginWalk, groups[1].members)
+        # Charging's pools are read live, so only transcription's rebuild switches.
+        @test rt.rebuild_times == [59.0, 119.0, 179.0]
         nm = rt.state_names
         ix(s) = findfirst(==(s), nm)
-        u = copy(rt.prob.u0)
-        u[ix(:M_trna_c)] *= 0.7
-        u[ix(:M_atp_c)] *= 1.3
-        # Counters far from zero: the route reads them as paid, not pending.
-        u[ix(:tRNA_chg)] = 5e3
-        u[ix(:ATP_chg)] = 7e3
         p = mean_field_parameters(rt, InferCell._mixed_writes(s_ca, θ0))
-        _route_rebuild!(p, u, 0.0, rt; all = true)
-        du = similar(u)
-        rt.prob.f.f(du, u, p, 0.0)
+        _route_rebuild!(p, rt.prob.u0, 0.0, rt)
         k = p[findfirst(==(:k_chg), rt.param_names)]
         m0 = TrnaCharging(; k_chg = k * CHARGING_COUNT_FACTOR)
-        flux = charging_flux(SA[u[ix(:M_trna_c)], u[ix(:M_trna_chg_c)]], Float64[], 0.0, m0,
-                             SA[u[ix(:M_atp_c)]])
-        @test du[ix(:tRNA_chg)] ≈ CHARGING_COUNT_FACTOR * flux rtol = 1e-12
-        @test du[ix(:ATP_chg)] == du[ix(:tRNA_chg)]
-        # Each rebuild on its own schedule: at 5 s only charging's, at 59 s both.
-        slots(r) = r.fill_idxs
-        tx = only(r for r in rt.rebuilds if r.interval == 60.0)
-        chg = only(r for r in rt.rebuilds if r.interval == 1.0)
-        u2 = copy(u)
-        u2[ix(:M_trna_c)] *= 0.5
-        u2[ix(:M_atp_c)] *= 0.5
-        q = copy(p)
-        _route_rebuild!(q, u2, 5.0, rt)
-        @test q[slots(tx)] == p[slots(tx)] && q[slots(chg)] != p[slots(chg)]
-        _route_rebuild!(q, u2, 59.0, rt)
-        @test q[slots(tx)] != p[slots(tx)]
-        @test rt.rebuild_times == collect(1.0:179.0)
+        # At states the rebuild never read, between switches, with the counters far
+        # from zero: the route reads them as paid, not pending.
+        for (t, a, b, c) in ((5.3, 0.7, 1.3, 5e3), (37.9, 1.4, 0.6, 2e4))
+            u = copy(rt.prob.u0)
+            u[ix(:M_trna_c)] *= a
+            u[ix(:M_atp_c)] *= b
+            u[ix(:tRNA_chg)] = c
+            u[ix(:ATP_chg)] = 1.5c
+            du = similar(u)
+            rt.prob.f.f(du, u, p, t)
+            flux = charging_flux(SA[u[ix(:M_trna_c)], u[ix(:M_trna_chg_c)]], Float64[], t, m0,
+                                 SA[u[ix(:M_atp_c)]])
+            @test du[ix(:tRNA_chg)] ≈ CHARGING_COUNT_FACTOR * flux rtol = 1e-12
+            @test du[ix(:ATP_chg)] == du[ix(:tRNA_chg)]
+        end
+    end
+
+    # Decision log 2026-12-02, "R1 reads the charging pools live": at a 1 s rebuild
+    # with no pending debits, a 600 s M13 solve overdrew M_trna_c within its first
+    # second from k_chg ≈ 1.8× nominal (job 22151137). Read live, it runs clean.
+    @testset "charging read live: no overdraw at 2× and 4× k_chg" begin
+        rt = build_mean_field_problem(m13_models(); tspan = (0.0, 600.0), complete = true)
+        k0 = rt.prob.p[findfirst(==(:k_chg), rt.param_names)]
+        for f in (2.0, 4.0)
+            sol = solve_mean_field(rt; p = mean_field_parameters(rt, [:k_chg => f * k0]),
+                                   saveat = 0.0:60.0:600.0)
+            @test InferCell.successful_retcode(sol)
+            @test sol.t[end] == 600.0
+            @test all(u -> u[findfirst(==(:M_trna_c), rt.state_names)] > 0, sol.u)
+        end
     end
 
     @testset "item 3: with copy number held at 1, the factor is M0's" begin

@@ -89,10 +89,9 @@ A dataset that records its `targets`, as [`corea_dataset`](@ref) does, must be
 given the same `targets` here, so a fit cannot score a different free set from
 the one its truth was drawn over.
 
-On M13 (`models = m13_models(), targets = M13_TARGETS`; KIM-243, route R1) the
-route has two mean-field groups, and the saves and switches are transcription's
-alone. `closure` picks the DnaA × site closure, `:ca` or `:pm`
-([`SiteBinding`](@ref)); charging is a product of means ([`PendingDebits`](@ref)).
+On M13 (`models = m13_models(), targets = M13_TARGETS`; KIM-243, route R1)
+`closure` picks the DnaA × site closure, `:ca` or `:pm` ([`SiteBinding`](@ref));
+charging is a product of means read from the live pools ([`PendingDebits`](@ref)).
 With `copy_number` transcription the factor scores each piece of a window at
 `k_g · Ḡ_g`, Ḡ_g the route's mean copy number averaged over that piece, and
 `kmax` doubles, since one origin at most doubles a gene.
@@ -130,12 +129,8 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
         length(hits) == 1 || error("route (ii) rebuilds :$name $(length(hits)) times, not once")
         only(hits)
     end
-    # The switches are transcription's rebuild's alone; another group may rebuild on
-    # a shorter schedule (M13's charging, every 1 s).
-    txr = only(unique(rt.rebuilds[i] for (i, _) in tx_slots))
-    switches = filter(t -> _rebuild_due(txr, t, rt.interval), rt.rebuild_times)
-    switches == times .- rt.interval || throw(ArgumentError(
-        "route (ii)'s switches $switches are not one handshake before the saves"))
+    rt.rebuild_times == times .- rt.interval || throw(ArgumentError(
+        "route (ii)'s switches $(rt.rebuild_times) are not one handshake before the saves"))
 
     gi = [findfirst(==(l), ds.genes) for l in loci]
     any(isnothing, gi) && error("the dataset does not record every transcribed gene")
@@ -164,7 +159,7 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
     all(p -> p isa LogNormal, priors) || throw(ArgumentError("every target needs a LogNormal prior"))
     forwards = [r.forward for r in haldane_relations(ms) if r.forward in targets]
     return MixedSetup(ms, rt, factors, loci, lens, tx_slots, rows, times,
-                      vcat(0.0, switches), vec(log.(ds.bulk)), δ, Σ, Float64(floor),
+                      vcat(0.0, rt.rebuild_times), vec(log.(ds.bulk)), δ, Σ, Float64(floor),
                       collect(Symbol, targets), forwards,
                       [Float64(params(p)[1]) for p in priors],
                       [Float64(params(p)[2]) for p in priors],

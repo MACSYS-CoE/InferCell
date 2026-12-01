@@ -16,7 +16,10 @@ right-hand side or a callback:
   where Δ is the reference's 1 s handshake. That is B1's switch time. It reads
   the ODE's own pools at that instant, where the hybrid, whose ODE runs one
   handshake ahead, reads them Δ later. The rebuilt slots are also recomputed at
-  t = 0 from the initial pools and the current parameters.
+  t = 0 from the initial pools and the current parameters. A module that reads
+  its counters as pending debits (M13's jump charging, [`PendingDebits`](@ref)) is
+  in a live group instead, whose constants are recomputed from the pools at every
+  right-hand-side call (KIM-243).
 - **Growth** runs continuously. The membrane count N is an extra state; the
   volume follows from it by the hybrid's own law, and every state the hybrid
   dilutes gets a `−c · dV/dt / V` term.
@@ -35,37 +38,32 @@ edges kept, placed after the `:ode` modules. A module with no reactions, such as
 `HeldEnzymeCounts`, joins a group and its counts are held. A composition with no
 `:jump` module is returned unchanged.
 
-The modules are grouped by the interval of their inbound rate-constant edges,
-since one group rebuilds its constants on one schedule (KIM-243: M13's charging
-reads its pools every 1 s, transcription every 60 s). A module with no such edge
-joins the first group. The first group is `:MeanField`, the next `:MeanField_2`,
-and so on; a composition whose modules share one interval, as the reduced model's
-do, is one group, as before.
-
-Each group carries the closure roles its members declare ([`mean_field_roles`](@ref)),
-with `closure` choosing a site-binding role's arm, `:ca` or `:pm`.
+Each module's closure roles ([`mean_field_roles`](@ref)) come with it, `closure`
+choosing a site-binding role's arm, `:ca` or `:pm`. A module that reads its own
+counters as pending debits ([`PendingDebits`](@ref), M13's jump charging) goes in a
+second group, `:MeanField_live`, whose rebuilt constants route (ii) recomputes from
+the live pools at every right-hand-side call rather than at the rebuild's switches
+(KIM-243; Decision log 2026-12-02, "R1 reads the charging pools live"). Every other
+module is in `:MeanField`, so a composition with no such module, as the reduced
+model, is one group, as before.
 """
 function mean_field_swap(models::AbstractVector{<:AbstractSubModel}; closure::Symbol = :ca)
     jumps = AbstractSubModel[m for m in models if formalism(m) === :jump]
     rest = AbstractSubModel[m for m in models if formalism(m) !== :jump]
     isempty(jumps) && return collect(AbstractSubModel, models)
-    interval(m) = (own = unique(e.interval for e in coupling(m)
-                                if e isa RateConstantEdge && is_consumer(e));
-                   isempty(own) ? nothing : first(own))
-    ivs = unique(filter(!isnothing, map(interval, jumps)))
-    groups = [AbstractSubModel[] for _ in 1:max(length(ivs), 1)]
-    for m in jumps
-        iv = interval(m)
-        push!(groups[iv === nothing ? 1 : findfirst(==(iv), ivs)], m)
-    end
+    roles = [mean_field_roles(m; closure) for m in jumps]
+    live = [any(r -> r isa PendingDebits, rs) for rs in roles]
     out = copy(rest)
-    for (g, ms) in enumerate(groups)
-        roles = reduce(vcat, (mean_field_roles(m; closure) for m in ms); init = MeanFieldRole[])
-        push!(out, MeanField(ms; edges = :declared, roles,
-                             id = g == 1 ? :MeanField : Symbol(:MeanField_, g)))
+    for (sel, id) in ((.!live, :MeanField), (live, :MeanField_live))
+        any(sel) || continue
+        push!(out, MeanField(jumps[sel]; edges = :declared, id,
+                             roles = reduce(vcat, roles[sel]; init = MeanFieldRole[])))
     end
     return out
 end
+
+# A group whose rebuilt constants are read from the live pools (PendingDebits).
+_is_live(m) = m isa MeanField && any(r -> r isa PendingDebits, m.roles)
 
 """
     rate_constants(p, t, m::MeanField, pools)
@@ -151,11 +149,12 @@ end
 # What the right-hand side substitutes into one module's parameters: catalytic
 # counts at local slots `cat_k` from states `cat_u`, and geometric quantities at
 # local slots `geo_k`.
-struct _RouteSubs{C, G}
+struct _RouteSubs{C, G, L}
     cat_k::C
     cat_u::C
     geo_k::G
     geo_q::Vector{Symbol}
+    live::L
 end
 
 _substitute(p::SVector, ::_RouteSubs{SVector{0, Int}, SVector{0, Int}}, u, geo) = p
@@ -166,6 +165,22 @@ function _substitute(p::SVector{N}, s::_RouteSubs, u, geo) where {N}
     end
     for j in eachindex(s.geo_k)
         out = setindex(out, _geometry_quantity(geo, s.geo_q[j]), s.geo_k[j])
+    end
+    return out
+end
+
+# A live group's rebuilt constants, at local slots `l.k`, from the pools in `u` now
+# (`l.pools`, global; 0 for a chemostat, read at `l.held`), by the group's own
+# `rate_constants` (KIM-243). Nothing for every other module.
+_live(p, ::Nothing, m, u, t) = p
+function _live(p::SVector{N}, l, m, u, t) where {N}
+    T = promote_type(eltype(p), eltype(u))
+    pools = SVector(ntuple(j -> l.pools[j] == 0 ? T(l.held[j]) : T(u[l.pools[j]]),
+                           length(l.pools)))
+    vals = rate_constants(p, t, m, pools)
+    out = SVector{N, T}(p)
+    for j in eachindex(l.k)
+        out = setindex(out, vals[j], l.k[j])
     end
     return out
 end
@@ -222,7 +237,7 @@ end
 @inline function _write_parts!(du, u, p, t, geo, models::Tuple, slots::Tuple, subs::Tuple)
     m, sl = first(models), first(slots)
     u_local = u[sl.sidx]
-    p_local = _substitute(p[sl.pidx], first(subs), u, geo)
+    p_local = _live(_substitute(p[sl.pidx], first(subs), u, geo), first(subs).live, m, u, t)
     u_inputs = u[sl.iidx]
     d = dynamics(u_local, p_local, t, m, u_inputs)
     c = contributions(u_local, p_local, t, m, u_inputs)
@@ -245,15 +260,10 @@ function _route_rebuilt_values(r, p, u, t)
     return vals
 end
 
-# A rebuild is due at the switches of its own schedule, `k · interval_r − Δ`.
-_rebuild_due(r, t, Δ) = (q = (t + Δ) / r.interval; isapprox(q, round(q); atol = 1e-9))
-
-# Every rebuild due at `t`, or with `all` every rebuild, from the pools in `u` now,
-# into `p`. On a composition whose rebuilds share one interval every rebuild is due
-# at every switch.
-function _route_rebuild!(p, u, t, rt::MeanFieldRoute; all::Bool = false)
+# Every rebuild, from the pools in `u` now, into `p`. A live group's slots are
+# written too, but its right-hand side recomputes them from the pools it reads.
+function _route_rebuild!(p, u, t, rt::MeanFieldRoute)
     for r in rt.rebuilds
-        all || _rebuild_due(r, t, rt.interval) || continue
         for (k, v) in zip(r.fill_idxs, _route_rebuilt_values(r, p, u, t))
             p[k] = v
         end
@@ -270,7 +280,7 @@ function _route_callbacks(rt::MeanFieldRoute, debited::Vector{Int})
     rebuild = DiscreteCallback(
         (u, t, integ) -> t in times,
         integ -> (_route_rebuild!(integ.p, integ.u, integ.t, rt); u_modified!(integ, true));
-        initialize = (c, u, t, integ) -> (_route_rebuild!(integ.p, u, t, rt; all = true);
+        initialize = (c, u, t, integ) -> (_route_rebuild!(integ.p, u, t, rt);
                                           u_modified!(integ, true)),
         save_positions = (false, false))
     isempty(debited) && return CallbackSet(rebuild)
@@ -317,9 +327,11 @@ export PoolOverdraw
 Route (ii) of the approximate method: `models` with its `:jump` modules swapped to
 their mean field ([`mean_field_swap`](@ref), with `closure` its site-binding arm),
 every coupling edge executed inside one ODE, as this file's header describes.
-`interval` is the reference's handshake, which sets each rebuild's switch times
-(`k · interval_r − interval`, on its own interval). `rebuild_times` holds every
-rebuild's. The geometry keywords and `complete` are the hybrid's.
+`interval` is the reference's handshake, which sets the rebuild's switch time
+(`k · interval_r − interval`). A live group's constants (`:MeanField_live`, see
+[`mean_field_swap`](@ref)) are recomputed from the pools at every right-hand-side
+call instead, so it has no switch. The geometry keywords and `complete` are the
+hybrid's.
 
 `integrate` names states whose running integrals ∫₀ᵗ u dt are carried as extra
 states, `:integral_<state>`, after the membrane count (KIM-243: a gene's mean
@@ -445,7 +457,9 @@ function build_mean_field_problem(models::AbstractVector{<:AbstractSubModel};
     end
 
     tend = Float64(tspan[2])
+    # A live group's constants follow the pools, so its rebuild has no switch.
     times = sort(unique(Float64[k * r.interval - interval for r in rebuilds
+                                if !_is_live(r.model)
                                 for k in 1:floor(Int, (tend + 1e-9) / r.interval)
                                 if k * r.interval - interval > tspan[1]]))
     p0 = _build_p0(ms)
@@ -462,8 +476,13 @@ function build_mean_field_problem(models::AbstractVector{<:AbstractSubModel};
         local_k(c) = findfirst(==(c.param_idx), pidx)
         cs = [c for c in catalytic if c.declared_by === module_id(m)]
         gs = [g for g in geometry if g.declared_by === module_id(m)]
+        lr = [r for r in rebuilds if r.model === m && _is_live(m)]
+        lsub = isempty(lr) ? nothing :
+               (; k = _svec([findfirst(==(j), pidx) for j in only(lr).fill_idxs]),
+                pools = _svec(only(lr).pool_idxs),
+                held = SVector{length(only(lr).pool_held)}(only(lr).pool_held))
         _RouteSubs(_svec([local_k(c) for c in cs]), _svec([c.count_idx for c in cs]),
-                   _svec([local_k(g) for g in gs]), [g.quantity for g in gs])
+                   _svec([local_k(g) for g in gs]), [g.quantity for g in gs], lsub)
     end)
     live = [b for b in debits if b.pool_idx != 0]
     coef(b) = b.sign < 0 ? -1.0 : b.stoich

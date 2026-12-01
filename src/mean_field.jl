@@ -75,7 +75,10 @@ counters, as firings not yet paid, as `TrnaChargingJump`'s propensity does
 (`k · max(N_trna − c_trna, 0) · max(N_atp − c_atp, 0)`). In a mean field the
 counters are cumulative expected drains, debited continuously, so the pools the
 propensity reads are already net of every firing: each reaction of the module that
-owns them reads them as zero. What is left must be affine in the state.
+owns them reads them as zero. What is left must be affine in the state. Route (ii)
+puts such a module in its own group and reads its rebuilt pools live
+([`mean_field_swap`](@ref)), so the propensity is the product of the means at every
+instant (Decision log 2026-12-02, "R1 reads the charging pools live").
 """
 struct PendingDebits
     counters::Vector{Symbol}
@@ -422,8 +425,8 @@ _role_note(r::SiteBinding, id) = r.closure === :ca ?
     "which drops their covariance (KIM-243, route R1)"
 _role_note(r::PendingDebits, id) =
     "$(id): the propensity's pending debits ($(join(string.(r.counters), ", "))) read as " *
-    "zero, since the mean field debits every firing continuously; the pools it reads are " *
-    "rebuilt from the means, a product of means (KIM-243, route R1)"
+    "zero, since the mean field debits every firing continuously; route (ii) reads the " *
+    "pools live, a product of means at every instant (KIM-243, route R1)"
 
 """
     mean_field_roles(m; closure = :ca) -> Vector
