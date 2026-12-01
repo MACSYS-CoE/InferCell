@@ -1,0 +1,4 @@
+planted (FBA.kcatF, GLCpts4.Const1): AUC 0.960, null q95 0.548, top 2 ['GLCpts4.Const1', 'FBA.kcatF'], nonzero 170, C 0.2069, 58 s
+random: AUC 0.496, null q95 0.559, nonzero 161, 62 s
+SMOKE PASS
+smoke exit 0
