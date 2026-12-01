@@ -3,7 +3,7 @@
 #
 # Builds `m13_dataset(24_100_001)` (50 cells, 600 s) twice in one process and
 # hashes every data field of each with SHA-256 (the fingerprint's hashes); all must
-# match. Reports the CPU seconds per 600 s cell of the second build (the first
+# match. Reports the wall seconds per 600 s cell of the second build (the first
 # carries compilation), beside cost_pilot_kim38's 1.74 s for M0.
 #
 #   julia --project dev/scripts/m13_model/dataset_check.jl

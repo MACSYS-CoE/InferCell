@@ -5,11 +5,11 @@
 #   dev/scripts/m13_model/launch.sh <outdir>
 #
 # Jobs (all on milan, one core each):
-#   cells   an array of 20 tasks × 50 full M13 cells, 600 s each (~40 CPU-s a cell);
+#   cells   an array of 20 tasks × 50 full M13 cells, 600 s each (~40 s of wall a cell on one core);
 #   walk    three arms (D₀·e^{−0.05}, D₀, D₀·e^{+0.05}) × 1,000 walks to initiation;
 #   merge   after both, the summary (ensemble.jl merge) into <outdir>/summary.md;
 #   fp      m0_dataset(16_200_001) and its M13 switches-off build, fingerprinted;
-#   data    m13_dataset(24_100_001) twice, hashed, with the CPU per cell.
+#   data    m13_dataset(24_100_001) twice, hashed, with the wall time per cell.
 set -euo pipefail
 outdir=$(realpath -m "$1")
 cd "$(dirname "$0")/../../.."

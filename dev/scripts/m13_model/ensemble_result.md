@@ -34,9 +34,11 @@ at 0c6bfc4 and c53af38 (jobs 22134742 and 22134743, `m13_fingerprint.jl`).
 | Charging events per cell: mean / max / cells above 1e5 | 65,101 / 159,602 / 65 | 64,906 / 164,926 / 82 | **66,628 / 163,769 / 81** |
 | Lowest uncharged tRNA / ATP at any handshake | 1.000 / 22,459 | 1.000 / 22,591 | **0.000 / 19,199** |
 | Handshakes with a clamped debit; clamped debits by pool | 9; not split (2 traced: charged tRNA) | 1; GTP 1 | **8; charged tRNA 2, GTP 7** |
-| CPU s per 600 s cell, mean | 38.25 | 43.71 | **39.21** (22.5× M0's 1.74 s) |
+| Wall s per 600 s cell on one core, warm (each task's compiling first cell excluded; includes the event bookkeeping): mean / median | 36.58 / 35.07 | 42.06 / 40.87 | **37.57 / 35.77** (median 20.6× M0's warm median, 1.74 s) |
 
-The lowest uncharged tRNA is 1 in runs 1 and 2 because the floored count read n
+The verbatim blocks below label the wall time "CPU s" (the merge's old label) and
+include each task's first cell, which compiles. The lowest uncharged tRNA is 1 in
+runs 1 and 2 because the floored count read n
 particles as n − 1; with unrounded counts charging can take the last one.
 
 ## Item 1: M0's dataset is unchanged

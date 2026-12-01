@@ -7,7 +7,8 @@
 #       seeds 241_000_000 + (task−1)·ncells + j. Per cell: the initiation time and
 #       the two fork steps' times (exact, from the event log), the events by module,
 #       the lowest uncharged-tRNA and ATP counts at any handshake, the clamp count,
-#       the charging product's per-save terms and the CPU seconds.
+#       the charging product's per-save terms and the wall seconds of the handshake
+#       loop (with the event bookkeeping; a task's first cell also compiles).
 #
 #   walk <outdir> <arm> <ncells>
 #       The walk module alone (DnaAOriginWalk, its own `reactions`) by Gillespie, run
@@ -176,7 +177,7 @@ function summarize(outdir)
     @printf("- Handshakes with a clamped debit: total %d over %d cells. Clamped debits by pool: charged tRNA %d, uncharged tRNA %d, ATP %d, GTP %d, other %d.\n",
             Int(sum(c[:n_clipped])), n, Int(sum(c[:clip_trna_chg])), Int(sum(c[:clip_trna])),
             Int(sum(c[:clip_atp])), Int(sum(c[:clip_gtp])), Int(sum(c[:clip_other])))
-    @printf("- CPU s per 600 s cell: mean %.2f, median %.2f (beside cost_pilot_kim38's 1.74 s for M0).\n",
+    @printf("- Wall s per 600 s cell, with the event bookkeeping and each task's compiling first cell: mean %.2f, median %.2f (cost_pilot_kim38's M0: 1.74 s warm median).\n",
             mean(c[:cpu_s]), median(c[:cpu_s]))
     println("\nCharging's product at each save: E[N_trna·N_atp] against E[N_trna]·E[N_atp].\n")
     println("| t (s) | E[N_trna] | E[N_atp] | E[N_trna·N_atp] | relative gap |")
