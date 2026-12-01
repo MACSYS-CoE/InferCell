@@ -92,7 +92,10 @@ end
         r0 = replay_at(name, θ0)
         nfire = sum(r0.counts[js])
         A = sum(r0.exposure[js]) / θ0
-        @test nfire > 0
+        # A promoter's gene may not fire in 120 s; its exposure, ∫k·G dt per unit
+        # strength, is what the check below then reads.
+        @test A > 0
+        name in (:krnadeg, :k_b, :k_chg) && @test nfire > 0
         L0 = path_logdensity(r0)
         for f in (0.5, 0.8, 1.25, 1.6, 2.0)
             θ = f * θ0
