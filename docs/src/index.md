@@ -73,7 +73,10 @@ Pre-release research code.
   and the note each number comes from.
 - **Not claimed:** an all-parameter posterior, calibrated inference on the full
   reduced model, or a biological finding. Predictions on the reduced model are
-  unscored demonstrations of the method; only M0 is scored.
+  scored on one synthetic dataset (KIM-95): they cover the exported lactate and the
+  transcripts, and miss 10 of the 17 metabolite pools by about 1–1.4 posterior SD.
+  On ten more truths, the posterior's promoter offsets spread far more than
+  calibration allows (KIM-178).
 - **Not in scope:** real data. The reduced model does not reproduce syn3A's
   doubling time, metabolite levels or proteome, and is not to be compared with
   them.
