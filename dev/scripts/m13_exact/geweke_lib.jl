@@ -62,20 +62,23 @@ geweke_models() = AbstractSubModel[
     for m in m13_models(; walk = GEWEKE_WALK)]
 
 """
-    geweke_setup(; ncells = 2, windows = 2, N = 8, seed = 1) -> GibbsSetup
+    geweke_setup(; ncells = 2, windows = 2, N = 8, seed = 1, control = false) -> GibbsSetup
 
 The chain's fixed ingredients: each cell's pristine driver under its seed, and
-placeholder data of the right shape, which every step replaces.
+placeholder data of the right shape, which every step replaces. `control = true`
+builds M0 instead, at the same scale: M0's sampler passed SBC (V7), so a Geweke
+fail on M0 points at this harness rather than at the M13 sampler. The control is
+not under the rule.
 """
 function geweke_setup(; ncells::Integer = 2, windows::Integer = 2, N::Integer = 8,
-                      seed::Integer = 1)
-    models = geweke_models()
+                      seed::Integer = 1, control::Bool = false)
+    models = control ? m0_models() : geweke_models()
     build = (; tspan) -> InferCell.build_problem(models; tspan, complete = true)
     rng = Xoshiro(seed)
     seeds = Int.(rand(rng, UInt32, ncells))
     ds = (; seeds, genes = M0_GENES, transcripts = zeros(Int, ncells, length(M0_GENES), windows),
           bulk = ones(length(M0_PANEL), windows))
-    return gibbs_setup(ds; models, build, targets = M13_TARGETS, N,
+    return gibbs_setup(ds; models, build, targets = control ? M0_TARGETS : M13_TARGETS, N,
                        horizon = 60.0 * windows)
 end
 
@@ -157,7 +160,7 @@ function geweke_chain(rng::AbstractRNG, g::GibbsSetup, L::Integer)
     forked, windows = 0, 0
     for l in 1:L
         gl, paths, latents, bases = geweke_data(rng, g, cme, u, σ)
-        forks = g.tmap.walk[(end - 1):end]      # the walk's two fork steps, which copy the genes
+        forks = isempty(g.tmap.walk) ? Int[] : g.tmap.walk[(end - 1):end]   # the two fork steps
         for p in paths, w in p
             windows += 1
             forked += any(in(forks), w.reactions)

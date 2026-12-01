@@ -1,8 +1,11 @@
 # KIM-242 item 4: the heavy Geweke run on the scaled-down M13 (geweke_lib.jl says
 # what is tested, how it is scaled and the frozen rule).
 #
-#   julia --project dev/scripts/m13_exact/geweke.jl chains <outdir> <first> <count> <L>
-#   julia --project dev/scripts/m13_exact/geweke.jl merge <outdir> [M]
+#   julia --project dev/scripts/m13_exact/geweke.jl chains <outdir> <first> <count> <L> [control]
+#   julia --project dev/scripts/m13_exact/geweke.jl merge <outdir> [M] [control]
+#
+# `control` runs and merges the M0 control instead (geweke_lib.jl's `geweke_setup`),
+# which is not under the rule: its verdict line is max |z| alone.
 #
 # `chains` runs successive-conditional chains <first> to <first + count − 1>, each
 # L steps from its own seed (GEWEKE_SEED + its index), and writes one file per
@@ -17,10 +20,10 @@ using Serialization
 
 const GEWEKE_SEED = 242_400_000
 
-function run_chains(outdir, first, count, L)
+function run_chains(outdir, first, count, L, mode = "m13")
     first, count, L = parse.(Int, (first, count, L))
     mkpath(outdir)
-    g = geweke_setup()
+    g = geweke_setup(; control = mode == "control")
     for i in first:(first + count - 1)
         t = time()
         draws, diag = geweke_chain(Xoshiro(GEWEKE_SEED + i), g, L)
@@ -33,12 +36,13 @@ function run_chains(outdir, first, count, L)
     end
 end
 
-function merge_chains(outdir, M = "200000")
+function merge_chains(outdir, M = "200000", mode = "m13")
     M = parse(Int, M)
+    control = mode == "control"
     files = filter(f -> startswith(basename(f), "chain_") && endswith(f, ".jls"),
                    readdir(outdir; join = true))
     xs = deserialize.(files)
-    g = geweke_setup()
+    g = geweke_setup(; control)
     names = geweke_names(g)
     all(x -> x.names == names, xs) || error("the chains' parameter names differ from the setup's")
     rng = Xoshiro(GEWEKE_SEED - 1)
@@ -61,8 +65,13 @@ function merge_chains(outdir, M = "200000")
     println("max |z| = ", round(maximum(abs, z); digits = 2), " over ", length(z), " tests")
     println("windows with a fork: $forked / $windows (", round(forked / windows; digits = 3), ")")
     println("seconds per step: ", round(sum(x.seconds for x in xs) / sum(x.L for x in xs); digits = 1))
-    println("VERDICT (frozen rule, every |z| ≤ $GEWEKE_ZMAX over $GEWEKE_NTESTS): ",
-            geweke_pass(z) ? "PASS" : "FAIL")
+    if control
+        println("M0 control (not under the rule): ", count(abs.(z) .> GEWEKE_ZMAX), " of ",
+                length(z), " |z| above $GEWEKE_ZMAX")
+    else
+        println("VERDICT (frozen rule, every |z| ≤ $GEWEKE_ZMAX over $GEWEKE_NTESTS): ",
+                geweke_pass(z) ? "PASS" : "FAIL")
+    end
 end
 
 function main(mode, args...)
