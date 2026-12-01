@@ -178,6 +178,35 @@ their size. At the default width they are:
 | cme_gene_expression | 10 | 25 |
 | cme_replication | 2 | 8 |
 
+## 5. Against KIM-186's collapse-share ranking (default width)
+
+KIM-186's ranking is binned first-order S of the collapse share, over all 1,000 draws
+(`fullcell_variance/results/rule.md`). This ranking is |β| of an L1 logistic regression on
+the viable flag. The estimators differ. So an overlap or a miss cannot separate a different
+outcome from a different estimator.
+
+| k | overlap | chance (k²/838) | shared |
+|---|---|---|---|
+| 4 | 2 | 0.02 | FBA.kcatF, URIabc.kcatF |
+| 10 | 4 | 0.12 | + riboKcat, RNDR1.kcatF |
+| 50 | 5 | 2.98 | + GLCpts3.Const1 |
+
+- **The tops of the two rankings agree far beyond chance.** Down to 50, they agree little
+  more than chance.
+- **Collapse's top 4 not in this run's top 10:**
+  - PIabc.kcatF, collapse's first, is not selected at the default width. Its β is 0 in the
+    all-draws fit, and it is selected in 2 of the 25 outer fits. It is 2nd at the double
+    width.
+  - GLCpts3.Const1 is 22nd at the default width and 5th at the double width.
+- **Doubling time's block** (KIM-186, 6 constants). The all-draws fit at the default width
+  selects 3 of them:
+  - FBA.kcatF, rank 1;
+  - riboKcat, rank 3;
+  - rnaPolKcat, rank 63.
+
+  It does not select CHOLt.Const1, MinCell_restart.py:kcat or FAt.Const1. Each is
+  selected in at most 3 of the 25 outer fits.
+
 ## 6. What this gives §3.2
 
 - **What the run supports.**
