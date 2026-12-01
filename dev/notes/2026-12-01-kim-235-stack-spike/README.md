@@ -13,8 +13,9 @@ gate 4's N cells (N is still to be set), and any CPU but the EPYC 7543.
 
 What it takes:
 - InferCell: four compat bounds widened. SciMLBase 2 → 3, ForwardDiff 0.10 → 1 and
-  OrdinaryDiffEq 6 → 7. For Turing, `compat.patch` admits 0.39 to 0.49, but only 0.47
-  and up resolve, and the resolver picks 0.49.0. The package loads and the unit suite
+  OrdinaryDiffEq 6 → 7. For Turing, `compat.patch` admits 0.39 to 0.49, but 0.46 and
+  below do not resolve. 0.47 and 0.49 do (0.48 was not probed), and the resolver picks
+  0.49.0. The package loads and the unit suite
   runs with no source change. Turing's sampling and MAP paths were not run, and they
   probably do need source changes (§3).
 - The pin: 174 of its 177 package versions hold. LLVM, LLVMExtra_jll and EnzymeCore
@@ -63,8 +64,8 @@ back, with everything else at the final setting, and fails (`results/resolve.txt
 
 The patch widens each bound to a union, so only the versions the resolver can reach
 matter:
-- **Turing:** 0.47 and up. The probes of 0.39 to 0.45 and of 0.46 fail. 0.47 resolves
-  (to 0.47.4). 0.48 was not probed. The resolver picks 0.49.0, the newest.
+- **Turing:** the probes of 0.39 to 0.45 and of 0.46 fail. 0.47 resolves (to 0.47.4),
+  and so does 0.49, which the resolver picks as the newest. 0.48 was not probed.
 - **Stay inside InferCell's bounds:** JumpProcesses (9.33.1), SciMLSensitivity
   (7.119.14), MCMCChains (7.8.1), Distributions (0.25.131), KernelDensity (0.6.13) and
   StaticArrays (1.9.23).
@@ -111,8 +112,9 @@ DiffEqBase 7.21.3's `DiffEqBaseEnzymeExt` and OptimizationBase 5.9.0's
 
 **Size.** env/ holds 287 packages against the pin's 177. InferCell's root Manifest
 (Julia 1.10) has 280 packages with a version. In env/, 78 of them keep their version,
-51 are not there, and 151 move. 12 of the 151 are standard libraries that move only with
-Julia 1.10 → 1.11 (`results/manifest_diff.txt`).
+51 are not there, and 151 move (`results/manifest_diff.txt`). 11 of the 151 are
+standard libraries that move only with Julia 1.10 → 1.11 (counted from the two
+Manifests; Statistics, which also moves, is a registered version held from the pin).
 
 ## 2. The digests
 
@@ -257,10 +259,10 @@ For one environment with SpeedyCell at the pin:
 1. **Julia 1.10 → 1.11.** InferCell's `julia = "1.10"` already admits 1.11. The change
    is the toolchain: CI, `test/run_tests.slurm` (`module load julia/1.10.5`) and the
    root Manifest's `julia_version`.
-2. **Four compat bounds:** SciMLBase 3, ForwardDiff 1, OrdinaryDiffEq 7, and Turing at
-   least 0.47. `compat.patch` writes Turing as "0.39 - 0.49", which still admits
+2. **Four compat bounds:** SciMLBase 3, ForwardDiff 1, OrdinaryDiffEq 7, and Turing
+   0.47 or 0.49 (0.48 was not probed). `compat.patch` writes Turing as "0.39 - 0.49", which still admits
    versions that do not resolve. Only 0.49.0 has been run.
-3. **The root Manifest.** 151 of its 280 versioned packages move (139 without the
+3. **The root Manifest.** 151 of its 280 versioned packages move (140 without the
    standard libraries) and 51 drop out. The largest moves are:
    - Turing 0.39.6 → 0.49.0
    - DynamicPPL 0.36 → 0.42
@@ -293,9 +295,10 @@ For one environment with SpeedyCell at the pin:
      reproducibility tests (`test_corea_mixed.jl`) pass, but they compare two runs
      within one process. So they say nothing about agreement with values recorded on
      the old stack.
-   - The suite's comparison with a recorded reduced-model value does pass: KIM-99's
-     frozen log density, to 1e-8, and its gradient, to rtol 1e-8
-     (`test_corea_mixed.jl`, "the reduced model's density is the frozen one").
+   - Two of the suite's comparisons with values recorded on the old stack do pass:
+     KIM-99's frozen reduced-model log density, to 1e-8, with its gradient, to rtol
+     1e-8 (`test_corea_mixed.jl`, "the reduced model's density is the frozen one"),
+     and KIM-68's predict reference (`test_predict_reference.jl`).
    - The `m0_dataset(16_200_001)` hash is not checked by the suite, so this spike says
      nothing about it.
 7. **Two tolerances to diagnose**, not loosen blind: 7.7's 100-ulp ladder and 14.2's
@@ -351,7 +354,10 @@ JULIA_DEPOT_PATH=$D:/fred/oz022/tkimpson/infercell-kim183-2026-11-26/depot:/fred
 dev/scripts/m14_stack_spike/spike.sh /fred/oz022/tkimpson/infercell-kim235-rerun-$(date +%F)
 ```
 
-`Pkg.instantiate` restores any package a depot has lost. LowPrecSSA comes from a
+`Pkg.instantiate` restores any package a depot has lost. The scripts are as of the
+merge; the runs of record used `digests.jl` at 6291bdf and `resolve.jl` at ad0144e.
+Later commits to them add guards and comments, and move into `resolve.jl` the
+`JULIA_PKG_PRECOMPILE_AUTO=0` that the run of record set from outside. LowPrecSSA comes from a
 private repository over SSH, as in KIM-56.
 
 A rerun writes compile caches into the archive's `depot/`, since `spike.slurm` puts it
@@ -361,7 +367,9 @@ starts, so leave the worktree alone while jobs run.
 **Redoing the resolve.** This needs the registry in the archive's depot.
 - Run `resolve.jl` as its header says: on the login node, with Julia 1.11.9 and the
   same depot stack, and with its log sent outside the tree.
-- It rewrites `env/` and `results/manifest_diff.txt` from KIM-56's Manifest.
+- It rewrites `env/` and `results/manifest_diff.txt` from KIM-56's Manifest. Copy its
+  log to `results/resolve.txt` when committing the new `env/`, so the log and the
+  environment of record stay together.
 - The resolver's conflict messages come out in a different order from run to run.
   `spike.sh` will refuse the dirty tree until the new `env/` is committed.
 - On a fresh registry the resolve may pick newer versions of the packages outside the

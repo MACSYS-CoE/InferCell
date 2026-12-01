@@ -10,7 +10,7 @@
 #
 # The run of record wrote results/resolve.txt this way. It needs the General registry
 # in the spike depot ($D/registries, tree 1664958, added on 2026-12-01 by
-# `JULIA_DEPOT_PATH=$D julia -e 'using Pkg; Pkg.Registry.add("General")'`): the shared
+# `JULIA_DEPOT_PATH=$D /fred/oz022/tkimpson/julia-1.11.9/bin/julia -e 'using Pkg; Pkg.Registry.add("General")'`): the shared
 # depot's snapshot of 2026-11-15 has no Enzyme that accepts LLVM 10, so every resolve
 # fails on it. A registry added later than 2026-12-01 may resolve to newer versions of
 # the packages outside the pin.
