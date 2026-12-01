@@ -56,9 +56,10 @@ stay inside InferCell's bounds. Turing 0.49 brings DynamicPPL 0.42.14 (InferCell
 **The pin is not held exactly.** With only those four bounds moved, the resolve fails:
 
 - SciMLSensitivity 7 needs Enzyme, and no registered Enzyme accepts the pin's LLVM
-  10.1.1. Enzyme up to 0.13.220 needs LLVM 9; 0.13.221, registered between the shared
-  depot's snapshot of 2026-11-15 and today's, needs LLVM ≥ 10.4.3 and a newer EnzymeCore
-  than the pin's 0.8.23.
+  10.1.1 (the first probe in `results/resolve.txt`). The newest, 0.13.221, needs LLVM
+  ≥ 10.4.3. It is not in the shared depot's registry snapshot of 2026-11-15, whose
+  newest Enzyme needs LLVM 9, so the resolve needs today's registry. Under the pin's
+  EnzymeCore 0.8.23 no Enzyme newer than 0.13.216 is allowed.
 - So `resolve.jl` frees three of the pin's 177 packages: LLVM 10.1.1 → 10.8.1,
   LLVMExtra_jll 0.0.52 → 0.0.61, EnzymeCore 0.8.23 → 0.8.28. No other package of the
   pin moves (`results/manifest_diff.txt`).
@@ -85,7 +86,9 @@ move and 51 are not there (`results/manifest_diff.txt`).
 minutes=6)`, from its `test/early_stop.jl`) and KIM-56's six cells
 (`run_cell(m, p; seed=1, minutes=181, ode_failure=:record)`, p = 1 to 6, the published
 path). It compares each digest and event count in code with the golden values and with
-KIM-56's `results/check.csv`. It ran in two arms, both at 6291bdf on dave13:
+KIM-56's `results/check.csv`. It ran in two arms, both at 6291bdf on dave13, with default flags and one thread, as
+KIM-56's check did. (At 6291bdf env/ did not yet list InferCell's direct dependencies;
+ad0144e adds them, and the Manifest is the same apart from its hash.)
 
 - **InferCell loaded first** (job 22122225). `using InferCell` before `import
   SpeedyCell`: 504 modules and 234 extension modules in the process. The extensions
@@ -157,8 +160,12 @@ The 24 failures, by class:
     channel noisy, the old integrator), a moiety's drift must stay within what the
     clamps booked plus 1e-3/Ω, and on one replay it does not. The same bound in the
     partitioned arm (line 205) passes.
-- **API break, 0.** No test errors. Group 2, which holds the mean-field, mixed and
-  full-cell routes, passes in full.
+- **API break, 0.** No test errors. Group 2, which holds the mean-field, mixed-likelihood,
+  M0 and prediction tests, passes in full.
+
+On the old stack all four of these tests pass: the full suite was green at ab92b46 in
+CI run 46571592935 (Julia 1.10, GitHub's runners, not EPYC 7543). The integration tests
+(`INFERCELL_INTEGRATION_TESTS=true`) were not run here.
 
 Deprecations that the new stack prints, which do not fail yet:
 - `u_modified!(integ, bool)` should become `derivative_discontinuity!`. It is imported
@@ -187,7 +194,11 @@ For one environment with SpeedyCell at the pin:
    call sites in `src/inference.jl`, and the gradient tests would have to show the
    replacement gives the same derivatives.
 5. **Two fixtures to regenerate** on the new stack: `txl_reference.jl` and
-   `ssa_reference.jl`, through their `dev/scripts/make_*_reference` scripts.
+   `ssa_reference.jl`, through their `dev/scripts/make_*_reference` scripts. Of the
+   fixtures KIM-236 names, the predict point-mass test (`test_predict_trajectory.jl`)
+   and `corea_dataset`'s reproducibility tests (`test_corea_mixed.jl`) pass here. The
+   `m0_dataset(16_200_001)` hash is not checked by the suite, so this spike says
+   nothing about it.
 6. **Two tolerances to diagnose**, not loosen blind: 7.7's 100-ulp ladder and 14.2's
    drift bound in the mutation arm.
 7. **Two deprecations to clear**: `u_modified!` (three call sites) and the scalar-σ
@@ -198,8 +209,8 @@ on the new stack either passed or failed on a recorded bit pattern or a bound.
 
 ## 5. Recommendation
 
-Go ahead with the stack upgrade (KIM-236) as one environment, on this spike's
-versions. Gate 4's primary check, digest equality with SpeedyCell at the pin, is
+KIM-236, the stack upgrade, can go ahead as planned, after v0.3.0 (KIM-54), on this
+spike's versions. Gate 4's primary check, digest equality with SpeedyCell at the pin, is
 reachable from an environment that also holds InferCell: 7 of 7 digests hold with
 InferCell in the process (job 22122225). The upgrade is small in code and large in
 the Manifest: four bounds, two fixtures, two tolerances and two deprecations, under
@@ -207,29 +218,30 @@ the Manifest: four bounds, two fixtures, two tolerances and two deprecations, un
 
 Within KIM-236:
 - Drop SciMLSensitivity, if the gradient tests allow it. Then the combined Manifest
-  is the pin's exactly, Enzyme leaves the stack, and so do the two extensions that do
-  not compile. If they do not allow it, keep SciMLSensitivity; this spike shows the
-  three moved packages leave the digests unchanged.
+  holds the pin exactly. If they do not allow it, keep SciMLSensitivity; this spike
+  shows the three moved packages leave the digests unchanged.
 - Take Turing 0.49.0, the version this suite ran on, rather than 0.47, which resolves
   but was not run.
-- Regenerate the two bitwise fixtures from a worktree at a pushed commit, and diagnose
-  the two tolerance failures before changing either bound.
+- List the two bitwise fixtures in a Decision log entry before regenerating them, as
+  KIM-236's Done when asks, and regenerate from a worktree at a pushed commit.
+  Diagnose the two tolerance failures before changing either bound.
+- Run the integration tests, which this spike did not.
 - Rerun this spike's `digests` job on the upgraded root environment before the port
   starts, since the digests here ran in a spike environment.
 
 ## Reproduce
 
-From a clean worktree at a pushed commit, at the repo root (the copy's path is fixed
-in `env/Manifest.toml`, so a rerun reuses the archive's copy, which `make_copy.sh`
-checks):
+The jobs use the committed `env/`. From a clean worktree at a pushed commit, at the
+repo root (the copy's path is fixed in `env/Manifest.toml`, so a rerun reuses the
+archive's copy, which `make_copy.sh` checks):
 
 ```bash
 dev/scripts/m14_stack_spike/make_copy.sh
-JULIA_DEPOT_PATH=/fred/oz022/tkimpson/infercell-kim235-2026-12-01/depot:/fred/oz022/tkimpson/infercell-kim183-2026-11-26/depot:/fred/oz022/tkimpson/julia_depot \
-  JULIA_PKG_PRECOMPILE_AUTO=0 /fred/oz022/tkimpson/julia-1.11.9/bin/julia \
-  dev/scripts/m14_stack_spike/resolve.jl > dev/scripts/m14_stack_spike/results/resolve.txt
 dev/scripts/m14_stack_spike/spike.sh /fred/oz022/tkimpson/infercell-kim235-rerun-$(date +%F)
 ```
 
-`resolve.jl` rewrites env/ from KIM-56's Manifest each time; on a later registry it may
-pick newer versions for the packages that are not in the pin.
+To redo the resolve, run `resolve.jl` on the login node with the depot stack of
+`spike.slurm` and send its log outside the tree. It rewrites `env/` from KIM-56's
+Manifest. The resolver's conflict messages come out in a different order from run to
+run, and on a later registry it may pick newer versions of the packages outside the
+pin, so `spike.sh` will then refuse the dirty tree until `env/` is committed.
