@@ -110,8 +110,9 @@ function p_initiated(W::Walk, t = HORIZON_S)
     return 1 - sum(acc)
 end
 
-# Production's tail: six times the DnaA made over the passage's scale, capped. A
-# passage that long (E[T] above 1e5 s) is far outside the window and is not fitted.
+# Production's tail: six times the DnaA made over time T, capped. Every caller
+# passes T = 6·E[T], so the tail is 36·k_D·E[T] DnaA, generous by design. A passage
+# that long (E[T] above 1e5 s) is far outside the window and is not fitted.
 truncation(kD, T) = min(round(Int, kD * 6 * T) + 40, 4000)
 
 function elasticity(n, kb, ku, D0, kD, M)
