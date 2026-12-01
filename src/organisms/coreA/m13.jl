@@ -51,9 +51,14 @@ const M13_FORK_GENES = [:JCVISYN3A_0779, :JCVISYN3A_0607]
 
 "The walk's state names: the free DnaA, the origin's occupancy chain and the forks."
 const M13_DNAA = :DnaA
-# Zero-padded to three digits: an initial condition is named `<state>0`, and the
-# orchestrator matches a state against both `<state>0` and `<state>`, so unpadded,
-# oriC_1's initial condition `:oriC_10` would also match the state oriC_10.
+"""
+    m13_origin_state(i) -> Symbol
+
+The origin state with `i` DnaA bound, `oriC_000` to `oriC_998`. Zero-padded to
+three digits: an initial condition is named `<state>0`, and the orchestrator matches
+a state against both `<state>0` and `<state>`, so unpadded, oriC_1's initial
+condition `:oriC_10` would also match the state oriC_10.
+"""
 m13_origin_state(i::Integer) = Symbol("oriC_", lpad(i, 3, '0'))
 const M13_FORKS = (:fork_1, :fork_2)
 
