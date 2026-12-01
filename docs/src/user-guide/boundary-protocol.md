@@ -19,15 +19,21 @@ NUTS-ODE and ABC-SMC-SSA cannot be jointly composed in a single sampler. InferCe
 ```julia
 using InferCell
 
-# Composed ODE block (e.g. TX/TL + metabolism); composed SSA block (bursty regulator)
+# Composed ODE block (TX/TL + metabolism); SSA block (bursty regulator). The two share
+# k_tl, gamma_mRNA and gamma_protein.
 ode_models = [TranscriptionTranslation(), LightMetabolism()]
 ssa_models = [BurstyGeneExpression()]
 
-# Generate ode_data and ssa_data via the usual `observe()` workflow
+# Synthetic data at the constructors' default parameter values
+ode_sol  = solve(build_problem(ode_models; tspan=(0.0, 50.0)), Tsit5())
+ode_data = observe(ode_sol, 0.0:2.5:50.0, ode_models; sigma=0.3)
+ssa_prob = build_problem(ssa_models; tspan=(0.0, 100.0))
+trajs    = [solve(ssa_prob, SSAStepper(); saveat=0.0:10.0:100.0) for _ in 1:200]
+ssa_data = observe(trajs, 0.0:10.0:100.0, ssa_models)
 
 result = sequential_infer(ode_models, ode_data, ssa_models, ssa_data;
                           ode_kwargs=(; n_samples=1000),
-                          ssa_kwargs=(; n_samples=300, n_populations=5),
+                          ssa_kwargs=(; n_particles=300, n_populations=5),
                           verbose=true)
 
 # result.ode_chain — MCMCChains.Chains
