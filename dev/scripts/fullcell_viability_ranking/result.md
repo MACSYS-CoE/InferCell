@@ -31,7 +31,8 @@ counts and KIM-186's ranking are those PRs' committed results.
   - **Top 10:** they share 4, where chance gives 0.12.
   - **Top 50:** they share 5, where chance gives 2.98.
   - All four shared constants in the top 10 are this run's ranks 1 to 4, inside the ranks
-    that exceed the null together. Only FBA.kcatF clears it on its own. The top-50 overlap
+    that exceed the null together. Two clear it on their own, FBA.kcatF and RNDR1.kcatF;
+    of the top-4 overlap, only FBA.kcatF does. The top-50 overlap
     lies at the noise floor and is not read (§5).
   - Of doubling time's six-constant block, one constant clears the |β| null at each width
     that is read: FBA.kcatF at the default width, riboKcat at the double width.
@@ -52,10 +53,10 @@ counts and KIM-186's ranking are those PRs' committed results.
   (`results/versions.txt`).
 - **A gap between the design and the fits, found after the run.** `design.md` sets
   `intercept_scaling = 10`. sklearn 1.7.1's `LogisticRegressionCV` uses it when it chooses
-  C, but its refit does not pass it on. So every reported β, and every outer fold's
-  predictions, come from a fit at scaling 1 (checked: a plain fit at scaling 1 and C\_
-  reproduces the TSV β to 5e-7). No number here changes, and the AUC null ran the same
-  pipeline, so its p-values stand.
+  C, but its refit does not pass it on: the refit call in `LogisticRegressionCV.fit`
+  names no `intercept_scaling`, and `_logistic_regression_path` defaults it to 1. So every
+  reported β, and every outer fold's predictions, come from a fit at scaling 1. No number
+  here changes, and the AUC null ran the same pipeline, so its p-values stand.
 - **Not fitted on the viable flag before the freeze.** Before 1ca8a93 the pipeline ran
   only in `smoke.py`, on synthetic labels. The figures below are from the pre-freeze run;
   job 22105305 reran the smoke on Slurm and archived it in `results/smoke.out`.
@@ -229,8 +230,8 @@ outcome from a different estimator.
 | 50 | 5 | 2.98 | + GLCpts3.Const1 |
 
 - **The tops of the two rankings agree far beyond chance.** The four shared constants in
-  the top 10 are this run's ranks 1 to 4, which exceed the |β| null together. Only
-  FBA.kcatF clears it on its own. The chance figure k²/838 treats both lists as random.
+  the top 10 are this run's ranks 1 to 4, which exceed the |β| null together. Two clear it
+  on their own: FBA.kcatF, which is also in the top-4 overlap, and RNDR1.kcatF. The chance figure k²/838 treats both lists as random.
 - **The top-50 overlap is not read.** Beyond rank 7 this run's ranks do not exceed the
   null (rank 10: p_k 0.284; rank 50: 0.587).
 - **Collapse's top 4 not in this run's top 10:**
