@@ -1,6 +1,42 @@
 # Handoff
 
-## Latest: KIM-226, the emulated synthetic likelihood (R4) on M0 (2026-11-30)
+## Latest: KIM-231, which constants separate the viable draws (2026-12-01)
+
+**State.** KIM-231's run is complete, and its result note is
+`dev/scripts/fullcell_viability_ranking/result.md`.
+- **Branch.** `tomkimpson/kim-231-which-constants-separate-the-draws-that`, in worktree
+  `.claude/worktrees/kim-231`.
+- **The freeze.** The design was frozen at 1ca8a93 (`design.md`; Decision log
+  2026-12-01), before any fit.
+- **The run.** Slurm job 22093964 ran at the freeze commit, from `.worktrees/kim231-run-1ca8a93`.
+  The outdir, with a `SHA256SUMS`, is `/fred/oz022/tkimpson/infercell-kim231-2026-12-01`.
+
+**The result.**
+- **The constants separate viable from non-viable draws above chance, but weakly.** The
+  held-out AUC of an L1 logistic regression on the 838 log-multipliers is:
+  - 0.604 at the default width, against a null 95th percentile of 0.552;
+  - 0.635 at the double width, against 0.530;
+  - p = 0.005 at both.
+  - The half width, with 11 non-viable draws, gives 0.547 and is not read.
+- **The top constants.** FBA.kcatF (+) and riboKcat (−) are in the top 4 at both widths
+  that are read. At the default width, the top 5 of each training fold score 0.644.
+- **Against KIM-186's collapse-share ranking** (default width):
+  - the top 4 share 2 constants, where chance gives 0.02;
+  - the top 10 share 4, where chance gives 0.12;
+  - the top 50 share 5, where chance gives 2.98.
+  - PIabc.kcatF, the collapse ranking's first, is not selected.
+- **Doubling time's block.** 3 of its 6 constants are selected: FBA.kcatF, riboKcat and
+  rnaPolKcat.
+- **A known flaw.** `ranking_<width>.tsv`'s `sign_agreement` prints 0.000 for unselected
+  constants, where it is undefined. It is stated in the note. The code is not changed after
+  the fit.
+
+**Next.**
+- The PR and its `/check-PR`, then the story check against F2B, F2C and the §3.2 text.
+- Whether a nonlinear classifier would separate the groups better is untested. It would
+  be a new design, and is not filed.
+
+## Earlier: KIM-226, the emulated synthetic likelihood (R4) on M0 (2026-11-30)
 
 **State.** KIM-226's runs are complete and its result note is
 `dev/scripts/m0_emulated_sl/result.md`.
