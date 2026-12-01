@@ -197,11 +197,18 @@ function m13_models(; replication::Bool = true, charging::Symbol = :jump,
             push!(out, TrnaPools())
         elseif m isa CoreATranscription && replication
             push!(out, CoreATranscription(; genes = m.genes, copy_number = true, drain...))
+        elseif m isa CoreATranslation && charging === :jump
+            # Charging before translation: the hook drains counters in composition
+            # order, so the tRNA charged in a second reaches the charged pool before
+            # translation's debit for that second, as M0's ODE charging does by
+            # integrating before the drain. The other order lags charging by one
+            # handshake, and translation's debit then clamps where M0's never does.
+            push!(out, TrnaChargingJump(; drain...))
+            push!(out, m)
         else
             push!(out, m)
         end
     end
-    charging === :jump && push!(out, TrnaChargingJump(; drain...))
     replication && push!(out, DnaAOriginWalk(; walk...))
     return out
 end

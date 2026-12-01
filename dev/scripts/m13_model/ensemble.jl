@@ -41,7 +41,9 @@ function cells(outdir, task, ncells)
     path = joinpath(outdir, @sprintf("cells_%03d.tsv", task))
     io = open(path, "w")
     cols = ["seed", "t_init", "t_fork1", "t_fork2", "ev_total", "ev_charging", "ev_walk",
-            "ev_other", "min_trna", "min_atp", "n_clipped", "cpu_s"]
+            "ev_other", "min_trna", "min_atp", "n_clipped", "clip_trna_chg", "clip_trna",
+            "clip_atp", "clip_gtp", "clip_other", "cpu_s"]
+    clip_pools = (:M_trna_chg_c, :M_trna_c, :M_atp_c, :M_gtp_c)
     append!(cols, ["nt_$s" for s in SAVE:SAVE:HORIZON])
     append!(cols, ["na_$s" for s in SAVE:SAVE:HORIZON])
     println(io, join(cols, '\t'))
@@ -62,6 +64,7 @@ function cells(outdir, task, ncells)
         t_init = t_f1 = t_f2 = NaN
         ev = Dict(:total => 0, :charging => 0, :walk => 0)
         mint, mina = Inf, Inf
+        clips = zeros(Int, length(clip_pools) + 1)
         nt, na = Float64[], Float64[]
         cpu = @elapsed for k in 1:HORIZON
             handshake_step!(d)
@@ -73,6 +76,12 @@ function cells(outdir, task, ncells)
                 r == r_f1 && (t_f1 = t)
                 r == r_f2 && (t_f2 = t)
             end
+            # Which pools a debit clamped at this handshake.
+            for b in d.debits
+                b.clipped || continue
+                pool = b.pool_idx == 0 ? :chemostat : on[b.pool_idx]
+                clips[something(findfirst(==(pool), clip_pools), length(clips))] += 1
+            end
             empty!(d.events.times)
             empty!(d.events.reactions)
             mint = min(mint, d.ode.u[it] * d.factor)
@@ -83,7 +92,8 @@ function cells(outdir, task, ncells)
             end
         end
         row = Any[seed, t_init, t_f1, t_f2, ev[:total], ev[:charging], ev[:walk],
-                  ev[:total] - ev[:charging] - ev[:walk], mint, mina, d.n_clipped, cpu]
+                  ev[:total] - ev[:charging] - ev[:walk], mint, mina, d.n_clipped,
+                  clips..., cpu]
         append!(row, nt)
         append!(row, na)
         println(io, join(row, '\t'))
@@ -163,8 +173,9 @@ function summarize(outdir)
             maximum(c[:ev_charging]))
     @printf("- Lowest uncharged tRNA at any handshake: %.3f particles; lowest ATP: %.1f.\n",
             minimum(c[:min_trna]), minimum(c[:min_atp]))
-    @printf("- Handshakes with a clamped debit: total %d over %d cells.\n",
-            Int(sum(c[:n_clipped])), n)
+    @printf("- Handshakes with a clamped debit: total %d over %d cells. Clamped debits by pool: charged tRNA %d, uncharged tRNA %d, ATP %d, GTP %d, other %d.\n",
+            Int(sum(c[:n_clipped])), n, Int(sum(c[:clip_trna_chg])), Int(sum(c[:clip_trna])),
+            Int(sum(c[:clip_atp])), Int(sum(c[:clip_gtp])), Int(sum(c[:clip_other])))
     @printf("- CPU s per 600 s cell: mean %.2f, median %.2f (beside cost_pilot_kim38's 1.74 s for M0).\n",
             mean(c[:cpu_s]), median(c[:cpu_s]))
     println("\nCharging's product at each save: E[N_trna·N_atp] against E[N_trna]·E[N_atp].\n")
