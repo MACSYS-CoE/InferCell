@@ -22,7 +22,11 @@ case "$script" in "$(pwd)"/dev/scripts/m13_exact/*) ;; *)
     echo "the script must be under this tree's dev/scripts/m13_exact/" >&2; exit 1;; esac
 head=$(git rev-parse --short HEAD)
 phead=$(git -C "$project" rev-parse --short HEAD)
-env='export EBROOTJULIA=/apps/modules/software/Julia/1.10.5; export PATH="$EBROOTJULIA/bin:$PATH"; export JULIA_PKG_OFFLINE=1'
+# A private depot first: the shared one's caches still serve every dependency, and
+# InferCell compiles here, so a job does not wait on another session's compile lock.
+depot="${KIM242_DEPOT:-$outdir/depot-slurm}"
+mkdir -p "$depot"
+env="export EBROOTJULIA=/apps/modules/software/Julia/1.10.5; export PATH=\"\$EBROOTJULIA/bin:\$PATH\"; export JULIA_PKG_OFFLINE=1; export JULIA_DEPOT_PATH=\"$depot:\$HOME/.julia:\""
 job=$(sub --job-name="$name" --cpus-per-task="$threads" --mem="$mem" --time="$time" \
       --wrap "$env; echo script tree $head project $project at $phead; $run=$project --threads=$threads $script $*")
 record "$name" "$job	script@$head	project@$phead"
