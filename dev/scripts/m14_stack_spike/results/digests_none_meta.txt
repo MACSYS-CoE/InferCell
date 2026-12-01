@@ -1,0 +1,37 @@
+date 2026-12-01T22:19:00.818  host dave13  slurm_job 22122226
+infercell_git 6291bdff0e6a0bfcb7d682ffd207919f62e52984
+copy base ab92b464d57465de01e65902eea816d3330edb23 patch c58a854626e377e980e7330a0814158c87c133ac120872a225c70deaa003fd63
+speedycell_path /fred/oz022/tkimpson/syn3a-ensemble/code/SpeedyCell/src/SpeedyCell.jl
+active_project /fred/oz022/tkimpson/InferCell/.claude/worktrees/kim-235/dev/scripts/m14_stack_spike/env/Project.toml
+Julia Version 1.11.9
+Commit 53a02c0720c (2026-02-06 00:27 UTC)
+Build Info:
+  Official https://julialang.org/ release
+Platform Info:
+  OS: Linux (x86_64-linux-gnu)
+  CPU: 64 × AMD EPYC 7543 32-Core Processor
+  WORD_SIZE: 64
+  LLVM: libLLVM-16.0.6 (ORCJIT, znver3)
+Threads: 1 default, 0 interactive, 1 GC (on 64 virtual cores)
+Environment:
+  JULIA_PKG_PRECOMPILE_AUTO = 0
+  JULIA_DEPOT_PATH = /fred/oz022/tkimpson/infercell-kim235-2026-12-01/depot:/fred/oz022/tkimpson/infercell-kim183-2026-11-26/depot:/fred/oz022/tkimpson/julia_depot
+  JULIA_PKG_OFFLINE = true
+  LD_LIBRARY_PATH = /apps/slurm/latest/lib:/apps/slurm/latest/lib/slurm:/opt/nvidia/latest/usr/lib64
+loaded before SpeedyCell: none
+modules loaded: 216
+  SciMLBase           3.57.0
+  DiffEqBase          7.21.3
+  OrdinaryDiffEqCore  4.18.1
+  OrdinaryDiffEqBDF   2.4.12
+  LinearSolve         5.18.2
+  ForwardDiff         1.4.6
+  SparseArrays        1.11.0
+  LowPrecSSA          0.1.0
+  EnzymeCore          0.8.28
+  Enzyme              not loaded
+  LLVM                10.8.1
+  Turing              not loaded
+  InferCell           not loaded
+  SpeedyCell          0.1.0
+extensions loaded (76): ADTypesConstructionBaseExt ADTypesEnzymeCoreExt AdaptExt AdaptSparseArraysExt AdaptStaticArraysExt ArrayInterfaceFillArraysExt ArrayInterfaceGPUArraysCoreExt ArrayInterfaceSparseArraysExt ArrayInterfaceStaticArraysCoreExt BracketingNonlinearSolveForwardDiffExt CompatLinearAlgebraExt CompositionsBaseInverseFunctionsExt ConstructionBaseLinearAlgebraExt ConstructionBaseStaticArraysExt DiffEqBaseForwardDiffExt DiffEqBaseSparseArraysExt DifferentiationInterfaceFiniteDiffExt DifferentiationInterfaceForwardDiffExt DifferentiationInterfaceGPUArraysCoreExt DifferentiationInterfaceSparseArraysExt DifferentiationInterfaceSparseConnectivityTracerExt DifferentiationInterfaceSparseMatrixColoringsExt DifferentiationInterfaceStaticArraysExt DistributionsSparseConnectivityTracerExt EnzymeExt FastPowerForwardDiffExt FillArraysPDMatsExt FillArraysSparseArraysExt FillArraysStaticArraysExt FillArraysStatisticsExt FindFirstFunctionsEnzymeCoreExt FiniteDiffSparseArraysExt FiniteDiffStaticArraysExt ForwardDiffStaticArraysExt InverseFunctionsDatesExt LHLFactorizationSparseExt LinearAlgebraExt LinearAlgebraExt LinearSolveEnzymeExt LinearSolveForwardDiffExt LinearSolveKernelAbstractionsExt LogExpFunctionsInverseFunctionsExt MaybeInplaceSparseArraysExt NonlinearSolveBaseForwardDiffExt NonlinearSolveBaseLineSearchExt NonlinearSolveBaseLinearSolveExt NonlinearSolveBaseSparseArraysExt NonlinearSolveBaseSparseMatrixColoringsExt NonlinearSolveQuasiNewtonForwardDiffExt NonlinearSolveSpectralMethodsForwardDiffExt OrdinaryDiffEqCoreSparseArraysExt OrdinaryDiffEqDifferentiationSparseArraysExt PreallocationToolsEnzymeCoreExt PreallocationToolsForwardDiffExt PureKLUForwardDiffExt RecursiveArrayToolsFastBroadcastExt RecursiveArrayToolsForwardDiffExt RecursiveArrayToolsKernelAbstractionsExt RecursiveArrayToolsSparseArraysExt RecursiveArrayToolsStatisticsExt RootsForwardDiffExt SciMLBaseDifferentiationInterfaceExt SciMLBaseDistributionsExt SciMLBaseForwardDiffExt SciMLBaseStaticArraysExt SciMLOperatorsSparseArraysExt SparseArraysExt SparseArraysExt SparseColumnPivotedQRAMDExt SparseConnectivityTracerLogExpFunctionsExt SparseConnectivityTracerNaNMathExt SparseConnectivityTracerSpecialFunctionsExt StaticArraysExt StaticArraysStatisticsExt StatsBaseExt StatsFunsInverseFunctionsExt

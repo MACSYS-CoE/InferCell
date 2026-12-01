@@ -1,0 +1,5 @@
+# InferCell suite group 2 in env/, Slurm job 22122812 (host dave24), commit ad0144e1d0e033d226aa353ba3bcf7efa98474b7
+# Extracted from /fred/oz022/tkimpson/infercell-kim235-2026-12-01/run2/logs/kim235-suite2_22122812.log: the failures (first two lines each) and the test summary.
+Test Summary: | Pass  Total      Time
+InferCell     | 1957   1957  95m01.3s
+

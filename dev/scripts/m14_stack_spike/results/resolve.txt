@@ -1,0 +1,184 @@
+copy: /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell (base ab92b464d57465de01e65902eea816d3330edb23 patch c58a854626e377e980e7330a0814158c87c133ac120872a225c70deaa003fd63)
+registry /fred/oz022/tkimpson/infercell-kim235-2026-12-01/depot/registries/General.toml  tree 1664958647e83f77e678b276003db0a5366e46b9
+registry /fred/oz022/tkimpson/julia_depot/registries/General.toml  tree f82ac4271f59a4d56601d4bd93d82ffc737e0587
+
+## probe: the copy's compat (compat.patch), nothing freed
+FAILS:
+Unsatisfiable requirements detected for package Enzyme [7da242da]:
+ Enzyme [7da242da] log:
+ ├─possible versions are: 0.1.0 - 0.13.221 or uninstalled
+ ├─restricted by compatibility requirements with EnzymeCore [f151be2c] to versions: [0.1.0 - 0.10.9, 0.13.81 - 0.13.216] or uninstalled
+ │ └─EnzymeCore [f151be2c] log:
+ │   ├─possible versions are: 0.1.0 - 0.8.28 or uninstalled
+ │   └─restricted to versions 0.8.23 by an explicit requirement, leaving only versions: 0.8.23
+ ├─restricted by compatibility requirements with FunctionWrappersWrappers [77dc65aa] to versions: 0.13.185 - 0.13.221 or uninstalled, leaving only versions: 0.13.185 - 0.13.216 or uninstalled
+ │ └─FunctionWrappersWrappers [77dc65aa] log:
+ │   ├─possible versions are: 0.1.0 - 1.13.0 or uninstalled
+ │   └─restricted to versions 1.13.0 by an explicit requirement, leaving only versions: 1.13.0
+ ├─restricted by compatibility requirements with SciMLSensitivity [1ed8b502] to versions: 0.13.62 - 0.13.221, leaving only versions: 0.13.185 - 0.13.216
+ │ └─SciMLSensitivity [1ed8b502] log:
+ │   ├─possible versions are: 7.0.0 - 7.119.14 or uninstalled
+ │   ├─restricted to versions 7 by InferCell [5faa9da3], leaving only versions: 7.0.0 - 7.119.14
+ │   │ └─InferCell [5faa9da3] log:
+ │   │   ├─possible versions are: 0.2.0 or uninstalled
+ │   │   └─InferCell [5faa9da3] is fixed to version 0.2.0
+ │   ├─restricted by compatibility requirements with RecursiveArrayTools [731186ca] to versions: 7.102.0 - 7.119.14 or uninstalled, leaving only versions: 7.102.0 - 7.119.14
+ │   │ └─RecursiveArrayTools [731186ca] log:
+ │   │   ├─possible versions are: 0.16.0 - 4.5.6 or uninstalled
+ │   │   └─restricted to versions 4.5.3 by an explicit requirement, leaving only versions: 4.5.3
+ │   ├─restricted by compatibility requirements with OrdinaryDiffEqCore [bbf590c4] to versions: [7.0.0 - 7.77.0, 7.105.0 - 7.119.14] or uninstalled, leaving only versions: 7.105.0 - 7.119.14
+ │   │ └─OrdinaryDiffEqCore [bbf590c4] log:
+ │   │   ├─possible versions are: 1.0.0 - 4.19.1 or uninstalled
+ │   │   └─restricted to versions 4.18.1 by an explicit requirement, leaving only versions: 4.18.1
+ │   ├─restricted by compatibility requirements with SciMLLogging [a6db7da4] to versions: [7.0.0 - 7.91.0, 7.111.0 - 7.119.14] or uninstalled, leaving only versions: 7.111.0 - 7.119.14
+ │   │ └─SciMLLogging [a6db7da4] log:
+ │   │   ├─possible versions are: 1.0.0 - 2.1.0 or uninstalled
+ │   │   └─restricted to versions 2.1.0 by an explicit requirement, leaving only versions: 2.1.0
+ │   ├─restricted by compatibility requirements with LinearSolve [7ed4a6bd] to versions: 7.116.1 - 7.119.14 or uninstalled, leaving only versions: 7.116.1 - 7.119.14
+ │   │ └─LinearSolve [7ed4a6bd] log:
+ │   │   ├─possible versions are: 0.1.0 - 5.19.0 or uninstalled
+ │   │   ├─restricted to versions 5.18.2 - 5 by SpeedyCell [b28cbef0], leaving only versions: 5.18.2 - 5.19.0
+ │   │   │ └─SpeedyCell [b28cbef0] log:
+ │   │   │   ├─possible versions are: 0.1.0 or uninstalled
+ │   │   │   └─SpeedyCell [b28cbef0] is fixed to version 0.1.0
+ │   │   └─restricted to versions 5.18.2 by an explicit requirement, leaving only versions: 5.18.2
+ │   └─restricted by compatibility requirements with SciMLBase [0bca4576] to versions: 7.117.0 - 7.119.14 or uninstalled, leaving only versions: 7.117.0 - 7.119.14
+ │     └─SciMLBase [0bca4576] log:
+ │       ├─possible versions are: 1.0.0 - 3.58.0 or uninstalled
+ │       ├─restricted to versions 3.57.0 - 3 by SpeedyCell [b28cbef0], leaving only versions: 3.57.0 - 3.58.0
+ │       │ └─SpeedyCell [b28cbef0] log: see above
+ │       └─restricted to versions 3.57.0 by an explicit requirement, leaving only versions: 3.57.0
+ └─restricted by compatibility requirements with LLVM [929cbde3] to versions: uninstalled — no versions left
+   └─LLVM [929cbde3] log:
+     ├─possible versions are: 0.9.0 - 10.8.1 or uninstalled
+     └─restricted to versions 10.1.1 by an explicit requirement, leaving only versions: 10.1.1
+
+## probe: final setting, but SciMLBase = "2" as in InferCell (needed if this fails)
+FAILS:
+Unsatisfiable requirements detected for package SciMLBase [0bca4576]:
+ SciMLBase [0bca4576] log:
+ ├─possible versions are: 1.0.0 - 3.58.0 or uninstalled
+ ├─restricted to versions 3.57.0 - 3 by SpeedyCell [b28cbef0], leaving only versions: 3.57.0 - 3.58.0
+ │ └─SpeedyCell [b28cbef0] log:
+ │   ├─possible versions are: 0.1.0 or uninstalled
+ │   └─SpeedyCell [b28cbef0] is fixed to version 0.1.0
+ └─restricted to versions 2 by InferCell [5faa9da3] — no versions left
+   └─InferCell [5faa9da3] log:
+     ├─possible versions are: 0.2.0 or uninstalled
+     └─InferCell [5faa9da3] is fixed to version 0.2.0
+
+## probe: final setting, but ForwardDiff = "0.10" as in InferCell (needed if this fails)
+FAILS:
+Unsatisfiable requirements detected for package ForwardDiff [f6369f11]:
+ ForwardDiff [f6369f11] log:
+ ├─possible versions are: 0.9.0 - 1.5.0 or uninstalled
+ ├─restricted to versions * by SpeedyCell [b28cbef0], leaving only versions: 0.9.0 - 1.5.0
+ │ └─SpeedyCell [b28cbef0] log:
+ │   ├─possible versions are: 0.1.0 or uninstalled
+ │   └─SpeedyCell [b28cbef0] is fixed to version 0.1.0
+ ├─restricted to versions 0.10 by InferCell [5faa9da3], leaving only versions: 0.10.0 - 0.10.39
+ │ └─InferCell [5faa9da3] log:
+ │   ├─possible versions are: 0.2.0 or uninstalled
+ │   └─InferCell [5faa9da3] is fixed to version 0.2.0
+ └─restricted to versions 1.4.6 by an explicit requirement — no versions left
+
+## probe: final setting, but OrdinaryDiffEq = "6" as in InferCell (needed if this fails)
+FAILS:
+Unsatisfiable requirements detected for package OrdinaryDiffEq [1dea7af3]:
+ OrdinaryDiffEq [1dea7af3] log:
+ ├─possible versions are: 4.0.0 - 7.8.1 or uninstalled
+ ├─restricted to versions 6 by InferCell [5faa9da3], leaving only versions: 6.0.0 - 6.111.0
+ │ └─InferCell [5faa9da3] log:
+ │   ├─possible versions are: 0.2.0 or uninstalled
+ │   └─InferCell [5faa9da3] is fixed to version 0.2.0
+ └─restricted by compatibility requirements with RecursiveArrayTools [731186ca] to versions: 7.0.0 - 7.8.1 or uninstalled — no versions left
+   └─RecursiveArrayTools [731186ca] log:
+     ├─possible versions are: 0.16.0 - 4.5.6 or uninstalled
+     └─restricted to versions 4.5.3 by an explicit requirement, leaving only versions: 4.5.3
+
+## probe: final setting, but Turing = "0.39" as in InferCell (needed if this fails)
+FAILS:
+Unsatisfiable requirements detected for package Turing [fce5fe82]:
+ Turing [fce5fe82] log:
+ ├─possible versions are: 0.5.0 - 0.49.0 or uninstalled
+ ├─restricted to versions 0.39 by InferCell [5faa9da3], leaving only versions: 0.39.0 - 0.39.10
+ │ └─InferCell [5faa9da3] log:
+ │   ├─possible versions are: 0.2.0 or uninstalled
+ │   └─InferCell [5faa9da3] is fixed to version 0.2.0
+ └─restricted by compatibility requirements with StatsFuns [4c63d2b9] to versions: 0.46.1 - 0.49.0 or uninstalled — no versions left
+   └─StatsFuns [4c63d2b9] log:
+     ├─possible versions are: 0.7.0 - 2.3.1 or uninstalled
+     └─restricted to versions 2.2.1 by an explicit requirement, leaving only versions: 2.2.1
+
+## probe: final setting, but Turing = "0.39 - 0.45"
+FAILS:
+Unsatisfiable requirements detected for package Turing [fce5fe82]:
+ Turing [fce5fe82] log:
+ ├─possible versions are: 0.5.0 - 0.49.0 or uninstalled
+ ├─restricted to versions 0.39 - 0.45 by InferCell [5faa9da3], leaving only versions: 0.39.0 - 0.45.0
+ │ └─InferCell [5faa9da3] log:
+ │   ├─possible versions are: 0.2.0 or uninstalled
+ │   └─InferCell [5faa9da3] is fixed to version 0.2.0
+ └─restricted by compatibility requirements with StatsFuns [4c63d2b9] to versions: 0.46.1 - 0.49.0 or uninstalled — no versions left
+   └─StatsFuns [4c63d2b9] log:
+     ├─possible versions are: 0.7.0 - 2.3.1 or uninstalled
+     └─restricted to versions 2.2.1 by an explicit requirement, leaving only versions: 2.2.1
+
+## probe: final setting, but Turing = "0.46"
+FAILS:
+Unsatisfiable requirements detected for package AdvancedPS [576499cb]:
+ AdvancedPS [576499cb] log:
+ ├─possible versions are: 0.1.0 - 0.8.0 or uninstalled
+ ├─restricted by compatibility requirements with StatsFuns [4c63d2b9] to versions: 0.8.0 or uninstalled
+ │ └─StatsFuns [4c63d2b9] log:
+ │   ├─possible versions are: 0.7.0 - 2.3.1 or uninstalled
+ │   └─restricted to versions 2.2.1 by an explicit requirement, leaving only versions: 2.2.1
+ └─restricted by compatibility requirements with Turing [fce5fe82] to versions: 0.7.2 — no versions left
+   └─Turing [fce5fe82] log:
+     ├─possible versions are: 0.5.0 - 0.49.0 or uninstalled
+     ├─restricted to versions 0.46 by InferCell [5faa9da3], leaving only versions: 0.46.0 - 0.46.1
+     │ └─InferCell [5faa9da3] log:
+     │   ├─possible versions are: 0.2.0 or uninstalled
+     │   └─InferCell [5faa9da3] is fixed to version 0.2.0
+     └─restricted by compatibility requirements with StatsFuns [4c63d2b9] to versions: 0.46.1 - 0.49.0 or uninstalled, leaving only versions: 0.46.1
+       └─StatsFuns [4c63d2b9] log: see above
+
+## probe: final setting, but Turing = "0.47"
+RESOLVES; Turing 0.47.4; pin packages moved: EnzymeCore 0.8.23 => 0.8.28, LLVM 10.1.1 => 10.8.1, LLVMExtra_jll 0.0.52+0 => 0.0.61+0
+
+## probe: the copy without SciMLSensitivity (a source change, not made), nothing freed
+RESOLVES; Turing 0.49.0; pin packages moved: none
+
+## environment of record (env/)
+KIM-56 pin Manifest: 177 packages; env/Manifest.toml: 287
+pin packages whose version differs: 3
+  EnzymeCore 0.8.23 => 0.8.28
+  LLVM 10.1.1 => 10.8.1
+  LLVMExtra_jll 0.0.52+0 => 0.0.61+0
+
+InferCell's direct dependencies and others of note: root Manifest (Julia 1.10) => env/
+  Distributions       0.25.123     => 0.25.131
+  ForwardDiff         0.10.39      => 1.4.6
+  JumpProcesses       9.23.2       => 9.33.1
+  KernelDensity       0.6.11       => 0.6.13
+  LinearAlgebra       stdlib       => 1.11.0
+  MCMCChains          7.7.0        => 7.8.1
+  OrdinaryDiffEq      6.107.0      => 7.8.1
+  Random              stdlib       => 1.11.0
+  SciMLBase           2.153.1      => 3.57.0
+  SciMLSensitivity    7.94.0       => 7.119.14
+  Serialization       stdlib       => 1.11.0
+  StaticArrays        1.9.18       => 1.9.23
+  Statistics          1.10.0       => 1.11.5
+  Turing              0.39.6       => 0.49.0
+  DynamicPPL          0.36.14      => 0.42.14
+  AdvancedHMC         0.8.3        => 0.8.8
+  Bijectors           0.15.4       => 0.16.5
+  DiffEqBase          6.213.0      => 7.21.3
+  LinearSolve         3.73.0       => 5.18.2
+  OrdinaryDiffEqCore  3.1.0        => 4.18.1
+  Optim               1.13.3       => 2.3.2
+  Enzyme              0.13.138     => 0.13.221
+  Zygote              0.7.10       => 0.7.21
+  ReverseDiff         1.16.2       => 1.18.11
+root Manifest: 304 packages, 280 with a version. Of those, in env/: 78 at the same version, 151 at another, 51 absent
