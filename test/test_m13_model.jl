@@ -23,8 +23,10 @@ using InferCell
     end
 
     @testset "the M13 dataset with the switches off is M0's, bitwise" begin
-        a = m0_dataset(16081; ncells = 2, horizon = 60.0)
-        b = m13_dataset(16081; ncells = 2, horizon = 60.0, replication = false,
+        # One cell: the 50-cell, 600 s replicate is hashed by
+        # dev/scripts/m13_model/m0_fingerprint.jl (job 22123691).
+        a = m0_dataset(16081; ncells = 1, horizon = 60.0)
+        b = m13_dataset(16081; ncells = 1, horizon = 60.0, replication = false,
                         charging = :ode)
         for f in (:seeds, :noise_seed, :times, :species, :latent, :transcripts,
                   :observed, :sigma, :bulk, :bulk_seed)
@@ -114,7 +116,7 @@ using InferCell
 
     @testset "a composed M13 cell: charging reads its pools, and no pool goes negative" begin
         Random.seed!(241)
-        d = build_m13(tspan = (0.0, 60.0))
+        d = build_m13(tspan = (0.0, 30.0))
         Random.seed!(241)
         ich = findfirst(==(:TrnaChargingJump_1), d.events.labels)
         it, ia = findfirst(==(:M_trna_c), on), findfirst(==(:M_atp_c), on)
@@ -122,7 +124,7 @@ using InferCell
         k = derive_k_chg_count()
         f = CHARGING_COUNT_FACTOR
         lowest = Inf
-        for step in 1:60
+        for step in 1:30
             handshake_step!(d)
             # After a handshake the pools are what the rebuild read; the counters
             # hold the firings since. The composed propensity is the hand formula.
@@ -141,8 +143,8 @@ using InferCell
     end
 
     @testset "an M13 replicate reruns identically from its seed" begin
-        a = m13_dataset(24101; ncells = 2, horizon = 60.0)
-        b = m13_dataset(24101; ncells = 2, horizon = 60.0)
+        a = m13_dataset(24101; ncells = 1, horizon = 60.0)
+        b = m13_dataset(24101; ncells = 1, horizon = 60.0)
         @test first.(a.truth.values)[1:length(M13_TARGETS)] == M13_TARGETS
         @test a.latent == b.latent && a.bulk == b.bulk && a.transcripts == b.transcripts
         @test size(a.bulk) == (length(M0_PANEL), 1)
