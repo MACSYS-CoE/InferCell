@@ -1,6 +1,7 @@
 # KIM-241: the M13 exact-check model — M0 with one origin, a DnaA threshold walk,
 # gene copy number, and tRNA charging as one second-order jump reaction.
 
+using ForwardDiff
 using Random
 using Test
 using InferCell
@@ -33,6 +34,11 @@ using InferCell
             @test getproperty(a, f) == getproperty(b, f)
         end
         @test a.truth.values == b.truth.values
+        # One switch alone is refused: its composition lacks one of M13_TARGETS.
+        @test_throws ArgumentError m13_dataset(1; ncells = 1, horizon = 60.0,
+                                               replication = false, charging = :jump)
+        @test_throws ArgumentError m13_dataset(1; ncells = 1, horizon = 60.0,
+                                               replication = true, charging = :ode)
     end
 
     ms = m13_models()
@@ -107,6 +113,9 @@ using InferCell
         # Initial conditions are found by name: with 26 sites only the free origin
         # starts at 1 (unpadded, oriC_1's `:oriC_10` would match state oriC_10).
         w26 = DnaAOriginWalk()
+        @test states(w26)[2:4] == [:oriC_000, :oriC_001, :oriC_002]
+        @test states(w26)[12] == :oriC_010
+        @test !any(s -> Symbol(s, "0") in states(w26), states(w26))
         u0 = build_problem(AbstractSubModel[w26]; tspan = (0.0, 1.0)).prob.u0
         @test u0[2] == 1 && all(iszero, u0[3:(w26.sites + 3)])
     end
@@ -132,11 +141,15 @@ using InferCell
             hand = k * max(nt - c1, 0) * max(na - c2, 0)
             got = r.rate([c1, c2], [k, nt, na], 0.0, nothing)
             @test hand == 0 ? got == 0 : abs(got - hand) / hand <= 1e-12
+            @test got == charging_propensity(k, nt, na, c1, c2)
         end
         # The rebuild reads the pools as counts at the registry factor, unrounded.
         f = CHARGING_COUNT_FACTOR
         @test InferCell.rate_constants([k, 0.0, 0.0], 0.0, m, [0.05, 3.6529]) ==
               [0.05 * f, 3.6529 * f]
+        # Differentiable in the pools, as route R1 (KIM-243) needs.
+        @test ForwardDiff.derivative(
+            x -> InferCell.rate_constants([k, 0.0, 0.0], 0.0, m, [x, 3.6529])[1], 0.05) == f
     end
 
     @testset "a composed M13 cell: charging reads its pools, and no pool goes negative" begin

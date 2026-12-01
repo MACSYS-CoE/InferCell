@@ -284,9 +284,10 @@ end
 # each firing through two deferred counters drained at the next handshake, the
 # pattern translation uses at 60 s. Between handshakes the counts each firing
 # would remove are held back: the propensity reads the pools net of the module's
-# own pending debits, so it is second order in the local state, and charging can
-# never draw the uncharged pool below zero. ATP can still move between the read and
-# the drain, since the ODE block integrates in between; the drain's clamp covers it.
+# own pending debits, so it is second order in the local state. Under a rounding
+# policy that writes whole particles (the default), charging cannot draw the
+# uncharged pool below zero; ATP can still move between the read and the drain,
+# since the ODE block integrates in between, and the drain's clamp covers it.
 # ----------------------------------------------------------------------
 
 """
@@ -346,8 +347,9 @@ The registry's particles per mM (20,180.39, at the 200 nm radius), at which
 [`TrnaChargingJump`](@ref) reads a pool as a count. The rebuild passes
 concentrations only, not the driver's live factor, which starts at 20,191.00 (the
 502,831 nm² area) and rises as the cell grows. So a count read here is the pool's
-particles times f_reg/f_live: 0.05% short at t = 0 and about 0.4% short by 600 s in
-M0, and never more than the particles the pool holds.
+particles times f_reg/f_live: 0.05% short at t = 0 and further short as the cell
+grows, never more than the particles the pool holds. Charging's flux is then
+f_reg/f_live of the ODE form's at the same pools.
 """
 const CHARGING_COUNT_FACTOR = corea_particles_per_mM()
 
@@ -383,9 +385,12 @@ The lumped charging step as one jump reaction (M13, KIM-241), with propensity
 the pools. `c_trna` and `c_atp` are this module's two counters, the firings since
 the last drain, which the next handshake debits from the pools. So between
 handshakes each firing removes one of each reactant from what the propensity reads,
-and the uncharged pool cannot be overdrawn by charging: firings stop once
-`c ≥ N`, so they number at most `ceil(N)`, and `N` is at most the pool's whole
-particles (`CHARGING_COUNT_FACTOR` is at most the live factor).
+and under a rounding policy that writes whole particles (the default
+`:fractional_carry`, and `:stochastic` and `:deterministic`) the uncharged pool
+cannot be overdrawn by charging: firings stop once `c ≥ N`, so they number at most
+`ceil(N)`, and `N` is at most the pool's whole particles (`CHARGING_COUNT_FACTOR`
+is at most the live factor). Under `:continuous` the pool is fractional, `ceil(N)`
+can exceed it by less than one, and the drain's clamp takes the excess.
 
 `k_chg` is per particle per second and free: it is an M13 target. Its prior is
 LogNormal about the D14 derivation in counts, at gSD 2 (KIM-241; the Decision
@@ -400,14 +405,13 @@ end
 
 function TrnaChargingJump(; k_chg::Real = derive_k_chg_count(), interval::Real = 1.0,
                           clip::Symbol = :clamped_deficit_carried,
-                          smoothing = nothing,
-                          pool_mM::Real = CHARGING_POOL_DEFAULTS.pool_mM,
-                          charged_fraction::Real = CHARGING_POOL_DEFAULTS.charged_fraction)
+                          smoothing = nothing)
     k_chg > 0 || throw(ArgumentError("k_chg must be positive, got $k_chg"))
     f = CHARGING_COUNT_FACTOR
-    # The slots' declared values are the initial pools' counts, so a run that is
-    # never rebuilt still reads the nominal state.
-    n_trna0 = _charging_count((1 - charged_fraction) * pool_mM, f)
+    # The slots' declared values are the nominal pools' counts. A driver rebuilds
+    # them before the first jump step, so these are read only by a bare module.
+    pool = CHARGING_POOL_DEFAULTS
+    n_trna0 = _charging_count((1 - pool.charged_fraction) * pool.pool_mM, f)
     n_atp0 = _charging_count(species_entry(:M_atp_c).initial_value, f)
     params = InferParameter[
         InferParameter(Float64(k_chg), LogNormal(log(k_chg), log(2.0)), false,
@@ -469,8 +473,8 @@ end
     charging_propensity(k, n_trna, n_atp, c_trna, c_atp) -> Real
 
 `k · max(n_trna − c_trna, 0) · max(n_atp − c_atp, 0)`: the jump reaction's
-propensity at the handshake counts `n` and the pending firings `c`. Written once,
-so the test checks the reaction against this and a hand calculation.
+propensity at the handshake counts `n` and the pending firings `c`. The reaction
+calls it, and the test checks it against a hand calculation.
 """
 charging_propensity(k, n_trna, n_atp, c_trna, c_atp) =
     k * max(n_trna - c_trna, 0) * max(n_atp - c_atp, 0)
@@ -493,8 +497,10 @@ reduction_notes(m::TrnaChargingJump) = Any[
     "k_chg·N_trna·N_atp in counts, in the stochastic block (M13, KIM-241). Both " *
     "reactants are ODE pools: their counts are read at every 1 s handshake, and each " *
     "firing is paid through deferred counters at the next one. Between handshakes the " *
-    "propensity reads the counts net of the firings not yet paid. Ours: the published " *
-    "model fires charging within its CME over per-amino-acid chains",
+    "propensity reads the counts net of the firings not yet paid. The counts are read " *
+    "at the registry's particles per mM, not the growing cell's, so the flux is " *
+    "f_reg/f_live of the ODE form's (0.05% low at t = 0). Ours: the published model " *
+    "fires charging within its CME over per-amino-acid chains",
 ]
 
 export TrnaCharging, CHARGING_STATES,
