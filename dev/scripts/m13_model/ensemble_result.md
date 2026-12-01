@@ -10,10 +10,11 @@ byte-identical across them.
 |---|---|---|---|---|
 | 1 | 2904879 | — | `infercell-kim241-ensemble-2026-12-01` | 22123688, 22123689, 22123690, 22123691, 22123692 |
 | 2 | a6b2a5c | charging's counters drain before translation's (5a51ee5) | `infercell-kim241-ensemble2-2026-12-02` | 22126921, 22126922, 22126923, 22126924, 22126925 |
-| **3, of record** | **0c6bfc4** | charging reads the pools as unrounded counts (6e889c5) | `infercell-kim241-ensemble3-2026-12-02` | 22134130, 22134131, 22134132, 22134133, 22134134 |
+| **3, of record** | **0c6bfc4** | charging reads the pools as unrounded counts (6e889c5); also zero-padded origin state names and the refusal of mixed dataset switches (5288daf), and the merge of main (version 0.3.0) | `infercell-kim241-ensemble3-2026-12-02` | 22134130, 22134131, 22134132, 22134133, 22134134 |
 
 Run 3's model is the merged model: after 0c6bfc4, `src/` changes only by
-docstrings, comments and the removal of two unused constructor keywords, and
+docstrings, comments, one reduction-note string and the removal of two unused
+constructor keywords, and
 `m13_dataset` at seeds 24_100_001 and 24_100_002 (10 cells, 600 s) hashes identically
 at 0c6bfc4 and c53af38 (jobs 22134742 and 22134743, `m13_fingerprint.jl`).
 
@@ -43,8 +44,8 @@ particles as n − 1; with unrounded counts charging can take the last one.
 `m0_dataset(16_200_001)`, and the same replicate built through M13 with both
 switches off (`m13_dataset(16_200_001; replication = false, charging = :ode)`),
 hash field by field (truth, seeds, noise seed, times, species, latent, genes,
-transcripts, observed, observed species, σ, bulk, bulk seed) identically to main at
-ab92b46 (job 22122194) at 2904879 (job 22123691), a6b2a5c (22126924), 0c6bfc4
+transcripts, observed, observed species, σ, bulk, bulk seed) identically to main's
+at ab92b46 (job 22122194): at 2904879 (job 22123691), a6b2a5c (22126924), 0c6bfc4
 (22134133) and c53af38 (22134743, `m0` only) (`m0_fingerprint.jl`).
 
 ## Item 4: `m13_dataset` is a function of its seed
@@ -77,8 +78,9 @@ kept): translation's debit on `M_trna_chg_c`. Over the same seeds
 The hook drains counters in composition order, and run 1 composed charging after
 translation, so a second's charged tRNA reached `M_trna_chg_c` only after
 translation's debit for that second. Run 2 composes charging just before
-translation and had one clamp, on GTP. Run 3 has 8: GTP 7, the pool M0 itself
-clamps, and charged tRNA 2, both in seed 241000015, which fires 142,588 charging
+translation and had one clamp, on GTP. Run 3 has 8 handshakes with 9 clamped
+debits: GTP 7, the pool M0 itself clamps, and charged tRNA 2, both in seed
+241000015 (one of its handshakes clamped GTP too), which fires 142,588 charging
 events, the cell run 1 traced. So translation's charged-tRNA debit still clamps,
 rarely, in the most extreme charging cells (2 handshakes in 600,000).
 
