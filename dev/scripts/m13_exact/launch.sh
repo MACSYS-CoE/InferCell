@@ -29,7 +29,9 @@ if [ -n "${KIM242_DEPOT:-}" ]; then
     mkdir -p "$KIM242_DEPOT"
     env="$env; export JULIA_DEPOT_PATH=\"$KIM242_DEPOT:\$HOME/.julia:\""
 fi
+# KIM242_DEPEND=<jobid> holds the job until that one has finished cleanly.
 job=$(sub --job-name="$name" --cpus-per-task="$threads" --mem="$mem" --time="$time" \
+      ${KIM242_DEPEND:+--dependency=afterok:$KIM242_DEPEND} \
       --wrap "$env; echo script tree $head project $project at $phead; $run=$project --threads=$threads $script $*")
 record "$name" "$job	script@$head	project@$phead"
 echo "$job"

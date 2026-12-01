@@ -5,8 +5,13 @@
 # draws the start path by plain SMC (`gibbs_init`), then runs sweeps one at a time,
 # checkpointing after each, so a timeout still leaves every finished sweep's time.
 #
+#   julia --project dev/scripts/m13_exact/m13_sweeps.jl data <outdir> <seed> <ncells>
 #   julia --project --threads=<k> dev/scripts/m13_exact/m13_sweeps.jl run <outdir> <seed> <ncells> <sweeps>
 #   julia --project dev/scripts/m13_exact/m13_sweeps.jl report <outdir>...
+#
+# `data` builds the dataset alone and serialises it, on one core: the forward runs
+# are serial (about 40 s a cell), so building it inside a threaded job would hold
+# idle cores. `run` reads that file when it is there.
 #
 # `report` prints each run's wall seconds per sweep by block. CPU-s per sweep is
 # quoted from Slurm (sacct's CPUTimeRAW over the job) in the result, not from here.
@@ -18,15 +23,28 @@ using Statistics
 
 const N = 20
 
+_dsfile(outdir, seed, ncells) = joinpath(outdir, "ds_$(seed)_c$(ncells).jls")
+
+function build_data(outdir, seed, ncells)
+    seed, ncells = parse.(Int, (seed, ncells))
+    mkpath(outdir)
+    t = time()
+    ds = m13_dataset(seed; ncells)
+    secs = time() - t
+    serialize(_dsfile(outdir, seed, ncells), (; ds, seconds = secs))
+    println("dataset $seed, $ncells cells: ", round(secs; digits = 1), " s wall")
+end
+
 function run_sweeps(outdir, seed, ncells, nsweeps)
     seed, ncells, nsweeps = parse.(Int, (seed, ncells, nsweeps))
     mkpath(outdir)
     tag = "m13_$(seed)_c$(ncells)"
+    dsf = _dsfile(outdir, seed, ncells)
     t = time()
-    ds = m13_dataset(seed; ncells)
+    ds = isfile(dsf) ? deserialize(dsf).ds : m13_dataset(seed; ncells)
     tds = time() - t
-    println("dataset $seed, $ncells cells: ", round(tds; digits = 1), " s wall; threads ",
-            Threads.nthreads())
+    println("dataset $seed, $ncells cells: ", round(tds; digits = 1), " s wall",
+            isfile(dsf) ? " (read from $dsf)" : "", "; threads ", Threads.nthreads())
     models = m13_models()
     t = time()
     g = gibbs_setup(ds; models, build = build_m13, targets = M13_TARGETS, N,
@@ -61,7 +79,8 @@ function run_sweeps(outdir, seed, ncells, nsweeps)
 end
 
 function report(dirs...)
-    for dir in dirs, f in filter(endswith(".jls"), readdir(dir; join = true))
+    for dir in dirs, f in filter(f -> startswith(basename(f), "m13_") && endswith(f, ".jls"),
+                                 readdir(dir; join = true))
         x = deserialize(f)
         tr = x.state.trace
         b3 = [t.seconds.b3 for t in tr]
@@ -73,8 +92,8 @@ function report(dirs...)
 end
 
 function main(mode, args...)
-    mode == "run" ? run_sweeps(args...) : mode == "report" ? report(args...) :
-        error("mode must be run or report, not $mode")
+    mode == "run" ? run_sweeps(args...) : mode == "data" ? build_data(args...) :
+        mode == "report" ? report(args...) : error("mode must be data, run or report, not $mode")
 end
 
 main(ARGS...)
