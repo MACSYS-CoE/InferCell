@@ -1,0 +1,60 @@
+# KIM-241 item 2: the walk's design, and the rule that picks its length
+
+2026-12-01. Computed by `walk_design.jl` (exact first-passage algebra; its header
+states the model and the estimands) before any M13 forward ensemble ran.
+
+## The solver reproduces the PR #204 review
+
+The review's full-cell chain (30 sites, k_b = 0.00495542 per DnaA per s, k_u =
+0.55/s, no production): E[T] = 235.4 s at D = 148, 693.4 s at D = 129 (CV 0.792),
+el = −10.970 at D = 129 by this script's ±0.05 central difference. The review gave
+235 s, 693 s, CV 0.79 and −11.
+
+## What sets the cost
+
+At the operating point the issue asks for (el = −11, most cells initiating inside
+600 s; here P600 = 0.9 at D₀ = 148 and k_D = D₀/6300 s), a short chain can reach
+el = −11 only far from criticality, where the walk binds and unbinds thousands of
+times per passage and its rates are fast. The expected walk events per passage
+fall as the chain lengthens. Rates are capped at k_u ≤ 50/s in the fit.
+
+| n | ρ = k_b·D₀/k_u | k_b (/DnaA/s) | k_u (/s) | E[T] (s) | CV | P600 | el | walk events per passage | job |
+|---|---|---|---|---|---|---|---|---|---|
+| ≤ 23 | no fit: el = −11 needs k_u > 50/s at P600 = 0.9 (n = 20: −9.84 at 25/s, 11,538 events; n = 22: −9.85 at 11/s, 5,495 events, the last feasible grid points) | | | | | | | | 22122893, 22122894 |
+| 24 | 0.8006 | 0.175202 | 32.3877 | 316.0 | 0.650 | 0.9000 | −11.000 | 16,495 | 22123314 |
+| 25 | 0.8343 | 0.121371 | 21.5310 | 316.6 | 0.647 | 0.9000 | −11.000 | 11,391 | 22123315 |
+| **26** | **0.8629** | **0.0923243** | **15.8354** | **317.4** | **0.644** | **0.9000** | **−11.000** | **8,642** | 22123316 |
+| 27 | 0.8877 | 0.0748950 | 12.4868 | 318.3 | 0.641 | 0.9000 | −11.000 | 6,993 | 22123317 |
+| 28 | 0.9096 | 0.0635648 | 10.3420 | 319.3 | 0.636 | 0.9000 | −11.000 | 5,922 | 22123318 |
+| 29 | 0.9294 | 0.0557338 | 8.87514 | 320.4 | 0.632 | 0.9000 | −11.000 | 5,182 | 22123319 |
+| 30 | 0.9473 | 0.0501666 | 7.83763 | 321.6 | 0.627 | 0.9000 | −11.000 | 4,656 | 22123320 |
+| 34 | 1.0070 | 0.0384843 | 5.65593 | 326.6 | 0.607 | 0.9000 | −11.001 | 3,546 | 22122899 |
+
+The coarse grids (ρ from 0.5 to 2.5) and the fine ones (0.78 to 0.98) are in the
+job logs under `/fred/oz022/tkimpson/infercell-kim241-logs/` (`walk_n*`,
+`walkfine_n*`).
+
+## The rule (fixed here, before the ensemble)
+
+The issue asks for "the shortest chain of binding steps whose elasticity … matches".
+Taken literally that is n = 24, at 16,495 walk events per passage and rates of
+32/s, and shorter chains need faster rates still. So the rule is:
+
+> **n is the smallest chain length whose exact fit (el = −11, P600 = 0.9, D₀ = 148,
+> k_D = D₀/6300 s, rates ≤ 50/s) needs at most X = 10,000 walk events per
+> passage.**
+
+**X = 10,000** because charging, which Tom fixed as a jump reaction, already fires
+about 5.4 × 10⁴ events in a 600 s M13 cell (smoke run, 2 cells: 55,620 and 53,127).
+At X the walk adds at most about a fifth to that, so the walk's design choice is not
+what sets the exact sampler's event count (KIM-242, KIM-244).
+
+**Result: n = 26**, k_b = 0.0923243 per DnaA per s, k_u = 15.8354/s, D₀ = 148,
+k_D = 148/6300 per s. These are `M13_WALK`. The forward ensemble then checks the
+frozen thresholds against them: el within ±2 of −11 with its SE, and an in-window
+initiation fraction ≥ 0.8.
+
+## The fork
+
+Fixed, not fitted: k_f1 = 1/60 per s (ptsG, fork CC's 68 steps in 60 s on average)
+and k_f2 = 68/(104·60) per s (GAPD, 104 more steps at the same speed).

@@ -25,10 +25,13 @@ Everything else is M0's: the ODE modules, decay, translation, the held enzymes, 
     M13_WALK
 
 The walk's design (KIM-241 item 2), fitted by exact first-passage algebra in
-`dev/scripts/m13_model/walk_design.jl` and checked by the forward ensemble in
-`dev/scripts/m13_model/`. Fields:
+`dev/scripts/m13_model/walk_design.jl` to an elasticity of initiation time to DnaA
+of −11 with 90% of cells initiating inside 600 s, and checked by the forward
+ensemble in `dev/scripts/m13_model/`. The chain length is the rule's in
+`dev/scripts/m13_model/walk_design_result.md`: the smallest that needs at most
+10,000 walk events per passage. Fields:
 
-- `sites`: binding steps from the free origin to initiation, the last one
+- `sites`: binding steps from the free origin to initiation (26), the last one
   irreversible;
 - `D0`: initial DnaA, the full cell's initial `M_DnaA_c` (148);
 - `k_D`: DnaA production, `D0 / 6300` per s, so DnaA doubles over the published
@@ -39,8 +42,8 @@ The walk's design (KIM-241 item 2), fitted by exact first-passage algebra in
   at the second, with the full cell's 68 : 104 split of fork CC's steps at one fork
   speed, 68 steps in 60 s.
 """
-const M13_WALK = (sites = 20, D0 = 148, k_D = 148 / 6300,
-                  k_b = 0.004, k_u = 0.55,
+const M13_WALK = (sites = 26, D0 = 148, k_D = 148 / 6300,
+                  k_b = 0.0923243, k_u = 15.8354,
                   k_f1 = 1 / 60, k_f2 = 68 / (104 * 60))
 
 "The two genes M13 replicates, in the order fork CC copies them."
