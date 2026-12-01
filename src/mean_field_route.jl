@@ -173,7 +173,7 @@ end
 # (`l.pools`, global; 0 for a chemostat, read at `l.held`), by the group's own
 # `rate_constants` (KIM-243). Nothing for every other module.
 _live(p, ::Nothing, m, u, t) = p
-function _live(p::SVector{N}, l, m, u, t) where {N}
+function _live(p::SVector{N}, l::NamedTuple, m, u, t) where {N}
     T = promote_type(eltype(p), eltype(u))
     pools = SVector(ntuple(j -> l.pools[j] == 0 ? T(l.held[j]) : T(u[l.pools[j]]),
                            length(l.pools)))
