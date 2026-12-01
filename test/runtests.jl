@@ -83,6 +83,8 @@ TEST_GROUP in ("all", "1", "2") ||
 
         # KIM-57: the full cell's prior table, a data file read with Base only.
         include("test_syn3a_prior_table.jl")
+        # KIM-232: the full model's vendored tables against their SHA256SUMS.
+        include("test_syn3a_model_data.jl")
 
         # Phosphotransferase transport and lactate export (spec phase 7). Needs
         # corea_test_models.jl for `caught` and contribution_test_models.jl for
