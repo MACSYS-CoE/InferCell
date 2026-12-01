@@ -3,11 +3,12 @@
 !.gitignore
 !.JuliaFormatter.toml
 
-# Ignore root markdown except README (handoff.md / log.md are local session
+# Ignore root markdown except README, CONTRIBUTING and NEWS (handoff.md / log.md are local session
 # scratch — intentionally untracked).
 /*.md
 !README.md
 !CONTRIBUTING.md
+!NEWS.md
 
 # Slurm/job logs and core dumps anywhere
 *.log
