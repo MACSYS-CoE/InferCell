@@ -234,9 +234,10 @@ Inference for a hybrid composition from a cell and bulk record `ds`, as
 runs the route end to end in one process:
 - `:exact`: [`gibbs_setup`](@ref), a start drawn from the prior as V7's,
   [`gibbs_init`](@ref) and `n_sweeps` of [`gibbs_sweep!`](@ref), the first `n_burn`
-  dropped. Keywords: `n_sweeps`, `n_burn = 0`, `N = 20`. Each cell's driver is
-  built by `gibbs_setup`'s default, `build_m0`, so `models` must be M0's
-  composition: a different one gives drivers and priors from two compositions.
+  dropped. Keywords: `n_sweeps`, `n_burn = 0`, `N = 20`, and `build = build_m0`
+  and `targets = M0_TARGETS` (KIM-242), which must match `models`: each cell's
+  driver is built by `build`, so a mismatch gives drivers and priors from two
+  compositions. M13 runs with `build = build_m13` and `targets = M13_TARGETS`.
 - `:mixed`: B5's pipeline. [`reference_theta`](@ref), the reference ensemble at it
   ([`reference_ensemble`](@ref), [`reference_seeds`](@ref)), [`delta_and_S`](@ref),
   then NUTS on [`mixed_model`](@ref) from θ_ref. Keywords: `n_adapt`, `n_draws`,
@@ -268,15 +269,16 @@ function infer(models::Vector{<:AbstractSubModel}, ds::NamedTuple;
 end
 
 function _infer_exact(models, ds; rng::AbstractRNG,
-                      n_sweeps::Integer, n_burn::Integer = 0, N::Integer = 20)
+                      n_sweeps::Integer, n_burn::Integer = 0, N::Integer = 20,
+                      build = build_m0, targets::AbstractVector{Symbol} = M0_TARGETS)
     0 <= n_burn < n_sweeps || throw(ArgumentError(
         "n_burn must be in 0:$(n_sweeps - 1), got $n_burn"))
-    g = gibbs_setup(ds; models, N, horizon = ds.times[end])
+    g = gibbs_setup(ds; models, build, targets, N, horizon = ds.times[end])
     order = vcat(g.cme, g.forwards)
-    sort(order) == sort(M0_TARGETS) || throw(ArgumentError(
-        "the Gibbs sampler's free parameters $(order) are not M0_TARGETS"))
-    perm = [findfirst(==(n), order) for n in M0_TARGETS]
-    v = Dict(draw_truth(rng, models; names = M0_TARGETS, purpose = :calibration).values)
+    sort(order) == sort(targets) || throw(ArgumentError(
+        "the Gibbs sampler's free parameters $(order) are not the targets $(targets)"))
+    perm = [findfirst(==(n), order) for n in targets]
+    v = Dict(draw_truth(rng, models; names = targets, purpose = :calibration).values)
     start = (cme = [v[n] for n in g.cme], u = [log(v[f]) for f in g.forwards],
              σ = rand(rng, g.sigma_prior))
     s = gibbs_init(rng, g; start...)
@@ -285,7 +287,7 @@ function _infer_exact(models, ds; rng::AbstractRNG,
     end
     draws = reduce(vcat, (permutedims(vcat(vcat(log.(t.cme), t.u)[perm], log(t.σ)))
                           for t in s.trace[(n_burn + 1):end]))
-    return Chains(reshape(draws, size(draws)..., 1), _log_names(M0_TARGETS);
+    return Chains(reshape(draws, size(draws)..., 1), _log_names(targets);
                   info = (route = :exact, start = start))
 end
 
