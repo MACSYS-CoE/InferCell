@@ -74,7 +74,7 @@ note on `main`, named beside it.
     (`dev/scripts/f10_16a10_result.md`; `spec/phases/16-recovery.md` §12).
   - Its largest mean bias against the exact posteriors is 0.095 ± 0.050 SD (krnadeg).
   - On one dataset, m0_v6, three parameters sit 0.42–0.56 SD from the exact reference.
-    The cause is not known. KIM-90 ruled out some candidate causes and left three
+    The cause is not known. A diagnosis ruled out some candidate causes and left three
     untested (`dev/scripts/gap_diag_kim90_result.md`).
 - **Scored predictions** of the lactate a cell exports by 600 s (Q). They are scored
   against held-out truth on the 50 datasets (`dev/scripts/m0_evidence_kim40_result.md`).
@@ -88,7 +88,8 @@ note on `main`, named beside it.
     numbers.
 
 **On the reduced model,** with 21 free parameters and one synthetic dataset of 200 cells.
-Here Q is the population mean of the lactate a cell exports over the full 6,300 s cycle:
+From here on, Q is the population mean of the lactate a cell exports over the full
+6,300 s cycle.
 
 - **One joint posterior by the mixed route,** over the 17 promoter strengths, the
   transcript decay constant, two catalytic constants and the bulk noise. It took about
@@ -125,8 +126,8 @@ Here Q is the population mean of the lactate a cell exports over the full 6,300 
 - **The uncertainty budget** of Q (`dev/scripts/corea_budget_kim96_result.md`). Q's
   parameter variance is 1.15e13 under the prior and 1.29e10 under the joint posterior.
   With M0's posterior on five parameters and the other 15 promoters held at their priors,
-  under its viability rule (which kept every parameter pair at the default prior width),
-  it is 2.17e12, and 0.908 ± 0.041 of that sits in the held promoters
+  under that run's viability rule, which accepted every parameter set at the default prior
+  width, it is 2.17e12, and 0.908 ± 0.041 of that sits in the held promoters
   (`dev/scripts/reduced_budget_kim42_result.md`, unscored). These ratios depend strongly
   on the prior width.
 
@@ -145,10 +146,11 @@ values it imports.** The extracts under `src/organisms/coreA/data/` and the prio
 [`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell),
 the prior table through a private port of the full model. Minimal_Cell is public but
 carries no licence, so it grants no redistribution rights. The values are kept here so the
-model runs, and the prior is reproducible, without network access or the checkouts. This
-is a declared, accepted risk. Each file records where its values came from. The reduced
-model's extracts can be regenerated from Minimal_Cell; the prior table needs the private
-port. For redistribution or commercial use, ask the upstream authors.
+model runs, and the prior's draws can be repeated from the committed table, without network
+access or a checkout of either upstream repository. This is a declared, accepted risk. Each
+file records where its values came from. The reduced model's extracts can be regenerated
+from Minimal_Cell; regenerating the prior table also needs the private port. For
+redistribution or commercial use, ask the upstream authors.
 
 ### Checked for this release
 

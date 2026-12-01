@@ -79,7 +79,8 @@ Pre-release research code.
   about 1–1.4 posterior SD. On ten more truths, the posterior's promoter offsets
   spread far more than calibration allows
   ([PR #210](https://github.com/MACSYS-CoE/InferCell/pull/210)). Predictions that
-  complete held parameters from their priors stay unscored.
+  complete held parameters from their priors, with or without a viability rule,
+  stay unscored.
 - **Not in scope:** real data. The reduced model does not reproduce syn3A's
   doubling time, metabolite levels or proteome, and is not to be compared with
   them.
