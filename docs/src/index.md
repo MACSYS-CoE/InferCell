@@ -59,8 +59,8 @@ Pre-release research code.
     exact posteriors (V7) is 0.095 ± 0.050 SD (krnadeg). On the single dataset
     m0_v6, S_0779, krnadeg and ENO sit 0.42–0.56 SD from the exact reference
     (V6), about 0.3 SD above the matched noise floor, and the cause is open.
-- **In progress, for v0.3.0:** `predict`, one entry point for forward and
-  intervention predictions. When it lands, v0.3.0 will claim (spec §1):
+- **New in v0.3.0:** `predict`, one entry point for forward and intervention
+  predictions. v0.3.0 makes the claim in spec §1:
 
   > InferCell supports exact stochastic and mean-field descriptions across a
   > coupled ODE–jump boundary. On M0, both inference routes pass
@@ -69,7 +69,8 @@ Pre-release research code.
   > viability-conditioned uncertainty in the remaining parameters to produce
   > forward and intervention predictions on the reduced model.
 
-  The first two sentences hold now; the third waits on `predict`.
+  The release notes, `NEWS.md` in the repository, list the results behind it,
+  and the note each number comes from.
 - **Not claimed:** an all-parameter posterior, calibrated inference on the full
   reduced model, or a biological finding. Predictions on the reduced model are
   unscored demonstrations of the method; only M0 is scored.
