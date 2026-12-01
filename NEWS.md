@@ -21,9 +21,10 @@ https://github.com/MACSYS-CoE/InferCell.
   scored by a Gaussian whose offset δ and covariance S come from a hybrid ensemble at a
   reference point (`reference_ensemble`, `delta_and_S`). NUTS samples the posterior
   (`mixed_setup`, `mixed_logdensity`).
-- **One call for both routes.** `infer(models, ds; route = :exact)` runs v0.2.0's
-  conditional sampler, and `route = :mixed` runs the mixed route. `inference_route` says
-  which route a composition takes.
+- **One call for both routes on M0.** `infer(models, ds; route = :exact)` runs v0.2.0's
+  conditional sampler on an M0 dataset, and `route = :mixed` runs the mixed route.
+  `inference_route` says which route a composition takes. The reduced-model fits below
+  ran from scripts in `dev/scripts/`, not through `infer`.
 - **Two-stage inference.** `modular_stage` and `modular_model` sample the mixed route's
   coordinates in stages. Each stage frees some coordinates and holds the rest at a draw
   from the stage before. Stage 1 scores the transcripts by the transcript factor, or by a
@@ -73,18 +74,21 @@ note on `main`, named beside it.
     (`dev/scripts/f10_16a10_result.md`; `spec/phases/16-recovery.md` §12).
   - Its largest mean bias against the exact posteriors is 0.095 ± 0.050 SD (krnadeg).
   - On one dataset, m0_v6, three parameters sit 0.42–0.56 SD from the exact reference.
-    The cause is not known. KIM-90 tested the candidate causes and named none
-    (`dev/scripts/gap_diag_kim90_result.md`).
+    The cause is not known. KIM-90 ruled out some candidate causes and left three
+    untested (`dev/scripts/gap_diag_kim90_result.md`).
 - **Scored predictions** of the lactate a cell exports by 600 s (Q). They are scored
   against held-out truth on the 50 datasets (`dev/scripts/m0_evidence_kim40_result.md`).
   - With the hybrid forward description, both routes' posteriors cover Q at the declared
     reference. At nominal 90%, the exact route covers 92.0 ± 3.8% and the mixed route
     88.0 ± 4.6%, against 88.2%.
-  - Under a 30% ptsG knockdown, every arm's 90% interval for the effect excludes zero,
-    with the right sign, on all 50 datasets. The effect's sizing rules fail, so these
-    are not clean calibration numbers.
+  - Under a 30% ptsG knockdown, the 90% interval for the effect excludes zero, with the
+    right sign, on all 50 datasets, in all six arms (two posteriors, each with the hybrid,
+    the mean field and the mean field with δ). This read-off was not declared before the
+    run. The effect fails its sizing rules, so its coverages are not clean calibration
+    numbers.
 
-**On the reduced model,** with 21 free parameters and one synthetic dataset of 200 cells:
+**On the reduced model,** with 21 free parameters and one synthetic dataset of 200 cells.
+Here Q is the population mean of the lactate a cell exports over the full 6,300 s cycle:
 
 - **One joint posterior by the mixed route,** over the 17 promoter strengths, the
   transcript decay constant, two catalytic constants and the bulk noise. It took about
@@ -94,7 +98,9 @@ note on `main`, named beside it.
   - The posterior predictive check had 11 of 884 rows outside the band, against a limit
     of 44.
   - The truth is inside the 90% interval for 20 of 21 parameters.
-  - The promoter strengths sit about 2% low (`dev/scripts/pilot_promoter_shift_result.md`).
+  - The promoter strengths sit low: 14 of 17 are below the truth, with a mean
+    standardised error of −0.81 posterior SD, 3.06 SE from zero. In rate terms that is
+    about 2% (`dev/scripts/pilot_promoter_shift_result.md`).
 - **It is not calibrated across truths.** Ten more prior-drawn truths were fitted by MAP
   and Laplace (`dev/scripts/corea_replicates/result.md`). The pre-registered gate passes
   as frozen. But the promoters' mean offset ranges from +0.43 to −2.95 posterior SD, and
@@ -119,6 +125,7 @@ note on `main`, named beside it.
 - **The uncertainty budget** of Q (`dev/scripts/corea_budget_kim96_result.md`). Q's
   parameter variance is 1.15e13 under the prior and 1.29e10 under the joint posterior.
   With M0's posterior on five parameters and the other 15 promoters held at their priors,
+  under its viability rule (which kept every parameter pair at the default prior width),
   it is 2.17e12, and 0.908 ± 0.041 of that sits in the held promoters
   (`dev/scripts/reduced_budget_kim42_result.md`, unscored). These ratios depend strongly
   on the prior width.
@@ -135,11 +142,13 @@ note on `main`, named beside it.
 InferCell's MIT licence covers this project's code. **It does not cover the parameter
 values it imports.** The extracts under `src/organisms/coreA/data/` and the prior table in
 `src/organisms/syn3a/data/` are derived from
-[`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell).
-That repository is public but carries no licence, so it grants no redistribution rights.
-The values are kept here so the model runs without network access. This is a declared,
-accepted risk. Each file records its upstream source and how to regenerate it. For
-redistribution or commercial use, ask the upstream authors.
+[`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell),
+the prior table through a private port of the full model. Minimal_Cell is public but
+carries no licence, so it grants no redistribution rights. The values are kept here so the
+model runs, and the prior is reproducible, without network access or the checkouts. This
+is a declared, accepted risk. Each file records where its values came from. The reduced
+model's extracts can be regenerated from Minimal_Cell; the prior table needs the private
+port. For redistribution or commercial use, ask the upstream authors.
 
 ### Checked for this release
 
