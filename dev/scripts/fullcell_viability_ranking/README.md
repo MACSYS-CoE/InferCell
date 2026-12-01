@@ -12,7 +12,6 @@ The design is frozen in `design.md`, and the result is in `result.md`.
 | `posthoc.slurm` | | runs `posthoc_beta_null.py`, then `smoke.py` into `results/smoke.out`, and writes `results/posthoc_meta.txt` |
 
 ```bash
-mkdir -p /fred/oz022/tkimpson/infercell-kim231-2026-12-01/logs
-sbatch -o /fred/oz022/tkimpson/infercell-kim231-2026-12-01/logs/%j.out \
-  dev/scripts/fullcell_viability_ranking/ranking.slurm
+mkdir -p <outdir>/logs
+sbatch -o <outdir>/logs/%j.out dev/scripts/fullcell_viability_ranking/ranking.slurm
 ```
