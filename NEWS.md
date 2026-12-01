@@ -152,8 +152,11 @@ port. For redistribution or commercial use, ask the upstream authors.
 
 ### Checked for this release
 
-The quick starts in the README and the documentation were rerun from a fresh clone, on
-the cluster's Slurm queue. The job ids are in the KIM-51 pull request.
+Every quick start in the README and in the documentation's guides was rerun as printed,
+from a fresh clone, on Slurm. [PR #224](https://github.com/MACSYS-CoE/InferCell/pull/224)
+lists each job and its outcome. The prediction-uncertainty guide reads a saved M0 fit; the
+run used an archived one, where a reader uses their own. API-page fragments that name
+objects the page does not build were not run.
 
 ## v0.2.0 (2026-10-12)
 
