@@ -60,7 +60,7 @@ using InferCell
     @testset "the walk's propensities, at a fixed state, against a hand calculation" begin
         walk = DnaAOriginWalk(sites = 4, D0 = 10, k_D = 0.3, k_b = 0.02, k_u = 0.7,
                               k_f1 = 0.05, k_f2 = 0.04)
-        @test states(walk) == [:DnaA, :oriC_0, :oriC_1, :oriC_2, :oriC_3, :fork_1, :fork_2,
+        @test states(walk) == [:DnaA, :oriC_000, :oriC_001, :oriC_002, :oriC_003, :fork_1, :fork_2,
                                gene_state(:JCVISYN3A_0779), gene_state(:JCVISYN3A_0607)]
         rx = reactions(walk)
         @test length(rx) == 1 + 3 + 3 + 1 + 2
@@ -84,6 +84,11 @@ using InferCell
         u = [5, 0, 1, 0, 0, 0, 0, 1, 1]
         rx[5].affect!(u, nothing)
         @test u == [6, 1, 0, 0, 0, 0, 0, 1, 1]
+        # Initial conditions are found by name: with 26 sites only the free origin
+        # starts at 1 (unpadded, oriC_1's `:oriC_10` would match state oriC_10).
+        w26 = DnaAOriginWalk()
+        u0 = build_problem(AbstractSubModel[w26]; tspan = (0.0, 1.0)).prob.u0
+        @test u0[2] == 1 && all(iszero, u0[3:(w26.sites + 3)])
     end
 
     @testset "transcription with copy number fires at k_g · G_g" begin

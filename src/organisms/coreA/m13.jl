@@ -51,15 +51,19 @@ const M13_FORK_GENES = [:JCVISYN3A_0779, :JCVISYN3A_0607]
 
 "The walk's state names: the free DnaA, the origin's occupancy chain and the forks."
 const M13_DNAA = :DnaA
-m13_origin_state(i::Integer) = Symbol("oriC_", i)
+# Zero-padded to three digits: an initial condition is named `<state>0`, and the
+# orchestrator matches a state against both `<state>0` and `<state>`, so unpadded,
+# oriC_1's initial condition `:oriC_10` would also match the state oriC_10.
+m13_origin_state(i::Integer) = Symbol("oriC_", lpad(i, 3, '0'))
 const M13_FORKS = (:fork_1, :fork_2)
 
 """
     DnaAOriginWalk(; sites, D0, k_D, k_b, k_u, k_f1, k_f2)
 
 One origin and the fork it starts (M13, KIM-241). States, all counts:
-`DnaA`; `oriC_0` … `oriC_<sites−1>`, a 0/1 token for how many DnaA are bound
-(`oriC_0` is the free origin, 1 at the start); `fork_1`, a fork that has not yet
+`DnaA`; `oriC_000` … `oriC_<sites−1>` ([`m13_origin_state`](@ref), zero-padded),
+a 0/1 token for how many DnaA are bound (`oriC_000` is the free origin, 1 at the
+start); `fork_1`, a fork that has not yet
 copied ptsG; `fork_2`, one between ptsG and GAPD; and the two genes' copy
 numbers, [`gene_state`](@ref), 1 at the start.
 
@@ -92,7 +96,8 @@ function DnaAOriginWalk(; sites::Integer = M13_WALK.sites, D0::Integer = M13_WAL
                         k_D::Real = M13_WALK.k_D, k_b::Real = M13_WALK.k_b,
                         k_u::Real = M13_WALK.k_u, k_f1::Real = M13_WALK.k_f1,
                         k_f2::Real = M13_WALK.k_f2)
-    sites >= 1 || throw(ArgumentError("the walk needs at least one binding step"))
+    1 <= sites <= 999 || throw(ArgumentError(
+        "the walk needs 1 to 999 binding steps (three-digit state names), got $sites"))
     D0 >= 0 || throw(ArgumentError("D0 must be a count, got $D0"))
     for (nm, v) in ((:k_D, k_D), (:k_b, k_b), (:k_u, k_u), (:k_f1, k_f1), (:k_f2, k_f2))
         v > 0 || throw(ArgumentError("$nm must be positive, got $v"))
@@ -237,7 +242,8 @@ bulk at σ, and M0's two transcripts exactly. The t = 0 save is dropped.
 
 With `replication = false` and `charging = :ode` the composition is M0's and the
 truth is drawn over [`M0_TARGETS`](@ref), so the record is `m0_dataset`'s, bitwise
-(KIM-241 item 1).
+(KIM-241 item 1). A mixed setting is refused: its composition lacks one of
+`M13_TARGETS`.
 """
 function m13_dataset(replicate_seed::Integer; ncells::Integer = 50,
                      horizon::Real = M0_HORIZON_S, replication::Bool = true,
@@ -245,6 +251,10 @@ function m13_dataset(replicate_seed::Integer; ncells::Integer = 50,
     rng = Xoshiro(replicate_seed)
     models = m13_models(; replication, charging)
     m0 = !replication && charging === :ode
+    m0 || (replication && charging === :jump) || throw(ArgumentError(
+        "m13_dataset builds M13 (both switches on) or M0 (both off). A mixed " *
+        "composition lacks one of M13_TARGETS: :k_b without the walk, or :k_chg " *
+        "fixed in M0's ODE charging"))
     targets = m0 ? M0_TARGETS : M13_TARGETS
     truth = draw_truth(rng, models; names = targets, purpose = :calibration)
     σ = rand(rng, SIGMA_MET_PRIOR)
