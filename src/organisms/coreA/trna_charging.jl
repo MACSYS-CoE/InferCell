@@ -284,8 +284,9 @@ end
 # each firing through two deferred counters drained at the next handshake, the
 # pattern translation uses at 60 s. Between handshakes the counts each firing
 # would remove are held back: the propensity reads the pools net of the module's
-# own pending debits, so it is second order in the local state, and a firing can
-# never draw a pool below zero.
+# own pending debits, so it is second order in the local state, and charging can
+# never draw the uncharged pool below zero. ATP can still move between the read and
+# the drain, since the ODE block integrates in between; the drain's clamp covers it.
 # ----------------------------------------------------------------------
 
 """
@@ -341,9 +342,12 @@ reduction_notes(::TrnaPools) = Any[
 ]
 
 """
-The registry's particles per mM, at which [`TrnaChargingJump`](@ref) reads a
-pool as a count. The cell only grows from it (M0's starts at 20,191 and rises),
-so a count read here is never more than the particles the pool holds.
+The registry's particles per mM (20,180.39, at the 200 nm radius), at which
+[`TrnaChargingJump`](@ref) reads a pool as a count. The rebuild passes
+concentrations only, not the driver's live factor, which starts at 20,191.00 (the
+502,831 nm² area) and rises as the cell grows. So a count read here is the pool's
+particles times f_reg/f_live: 0.05% short at t = 0 and about 0.4% short by 600 s in
+M0, and never more than the particles the pool holds.
 """
 const CHARGING_COUNT_FACTOR = corea_particles_per_mM()
 
@@ -373,13 +377,15 @@ The lumped charging step as one jump reaction (M13, KIM-241), with propensity
 
     a = k_chg · max(N_trna − c_trna, 0) · max(N_atp − c_atp, 0)
 
-`N_trna` and `N_atp` are the two pools' counts, read at every handshake
-(`interval`, 1 s) through a rate-constant rebuild, as whole particles at
-[`CHARGING_COUNT_FACTOR`](@ref). `c_trna` and `c_atp` are this module's two
-counters, the firings since the last drain, which the next handshake debits from
-the pools. So between handshakes each firing removes one of each reactant from
-the counts the propensity reads, as it would in the full cell's CME, and the
-uncharged pool cannot be overdrawn by charging.
+`N_trna` and `N_atp` are the two pools read as counts at every handshake
+(`interval`, 1 s) through a rate-constant rebuild: concentration times
+[`CHARGING_COUNT_FACTOR`](@ref), not rounded, so the rate stays differentiable in
+the pools. `c_trna` and `c_atp` are this module's two counters, the firings since
+the last drain, which the next handshake debits from the pools. So between
+handshakes each firing removes one of each reactant from what the propensity reads,
+and the uncharged pool cannot be overdrawn by charging: firings stop once
+`c ≥ N`, so they number at most `ceil(N)`, and `N` is at most the pool's whole
+particles (`CHARGING_COUNT_FACTOR` is at most the live factor).
 
 `k_chg` is per particle per second and free: it is an M13 target. Its prior is
 LogNormal about the D14 derivation in counts, at gSD 2 (KIM-241; the Decision
@@ -435,11 +441,10 @@ function TrnaChargingJump(; k_chg::Real = derive_k_chg_count(), interval::Real =
     return TrnaChargingJump(params, edges, f)
 end
 
-# A pool's whole particles at the count factor. The 1e-6 absorbs the roundoff of
-# a concentration that holds a whole count (589.9999999 is 590), and is far below
-# the gap between the registry factor and the live one, so it never rounds up past
-# what the pool holds.
-_charging_count(mM, f) = floor(mM * f + 1e-6)
+# A pool read as a count at the count factor. Not rounded: rounding would zero the
+# rate's derivative in the pools under ForwardDiff (route R1, KIM-243), and the
+# overdraw guard does not need it (see the struct's docstring).
+_charging_count(mM, f) = mM * f
 
 states(::TrnaChargingJump) = [c.counter for c in CHARGING_JUMP_COUNTERS]
 parameters(m::TrnaChargingJump) = m.params
@@ -451,8 +456,8 @@ rebuilt_params(::TrnaChargingJump) = collect(CHARGING_COUNT_SLOTS)
 """
     rate_constants(p, t, m::TrnaChargingJump, pools) -> SVector{2}
 
-The two reactants' counts, from `pools` = (`M_trna_c`, `M_atp_c`) in mM, as whole
-particles at [`CHARGING_COUNT_FACTOR`](@ref). Reads nothing from `p`.
+The two reactants' counts, from `pools` = (`M_trna_c`, `M_atp_c`) in mM, at
+[`CHARGING_COUNT_FACTOR`](@ref) and not rounded. Reads nothing from `p`.
 """
 function rate_constants(p, t, m::TrnaChargingJump, pools)
     T = promote_type(Float64, eltype(pools))

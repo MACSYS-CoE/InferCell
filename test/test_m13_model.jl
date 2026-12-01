@@ -108,10 +108,10 @@ using InferCell
             got = r.rate([c1, c2], [k, nt, na], 0.0, nothing)
             @test hand == 0 ? got == 0 : abs(got - hand) / hand <= 1e-12
         end
-        # The rebuild reads whole particles at the registry factor.
+        # The rebuild reads the pools as counts at the registry factor, unrounded.
         f = CHARGING_COUNT_FACTOR
         @test InferCell.rate_constants([k, 0.0, 0.0], 0.0, m, [0.05, 3.6529]) ==
-              [floor(0.05 * f + 1e-6), floor(3.6529 * f + 1e-6)]
+              [0.05 * f, 3.6529 * f]
     end
 
     @testset "a composed M13 cell: charging reads its pools, and no pool goes negative" begin
@@ -128,12 +128,14 @@ using InferCell
             handshake_step!(d)
             # After a handshake the pools are what the rebuild read; the counters
             # hold the firings since. The composed propensity is the hand formula.
-            nt = floor(d.ode.u[it] * f + 1e-6)
-            na = floor(d.ode.u[ia] * f + 1e-6)
+            nt = d.ode.u[it] * f
+            na = d.ode.u[ia] * f
             hand = k * max(nt - d.jump.u[c1], 0) * max(na - d.jump.u[c2], 0)
             got = d.events.rates[ich](d.jump.u, d.jump.p, d.jump.t)
             @test hand == 0 ? got == 0 : abs(got - hand) / hand <= 1e-12
-            @test d.jump.u[c1] <= nt             # never more firings than tRNA
+            # Never more firings than the uncharged pool holds, in whole particles
+            # at the driver's live factor.
+            @test d.jump.u[c1] <= d.ode.u[it] * d.factor + 1e-6
             lowest = min(lowest, d.ode.u[it], d.ode.u[ia])
         end
         @test lowest >= 0
