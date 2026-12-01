@@ -55,6 +55,26 @@ using InferCell
         free = Set(p.name for m in ms for p in parameters(m) if !p.fixed)
         @test all(in(free), M13_TARGETS)
         @test :M_trna_chg_c in on && :M_trna_c in on
+        # Charging drains before translation at each handshake (5a51ee5): the hook
+        # drains counters in composition order.
+        ids = [nameof(typeof(m)) for m in ms]
+        @test findfirst(==(:TrnaChargingJump), ids) + 1 == findfirst(==(:CoreATranslation), ids)
+    end
+
+    @testset "a composed fork copies both genes, and transcription doubles" begin
+        # Fast walk and fork, so both genes are copied inside a few handshakes.
+        Random.seed!(2411)
+        d = build_m13(tspan = (0.0, 10.0), walk = (k_b = 50.0, k_f1 = 50.0, k_f2 = 50.0))
+        tx = findall(l -> startswith(String(l), "CoreATranscription_"), d.events.labels)
+        G = [jidx(gene_state(g)) for g in M0_GENES]
+        @test d.jump.u[G] == [1, 1]
+        before = [d.events.rates[i](d.jump.u, d.jump.p, d.jump.t) for i in tx]
+        for _ in 1:5
+            handshake_step!(d)
+        end
+        @test d.jump.u[G] == [2, 2]
+        # No 60 s rebuild has run, so k_g is unchanged and only G_g moved.
+        @test [d.events.rates[i](d.jump.u, d.jump.p, d.jump.t) for i in tx] == 2 .* before
     end
 
     @testset "the walk's propensities, at a fixed state, against a hand calculation" begin
