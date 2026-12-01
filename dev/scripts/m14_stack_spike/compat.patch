@@ -1,0 +1,27 @@
+--- a/Project.toml
++++ b/Project.toml
+@@ -22,20 +22,20 @@
+ [compat]
+ Aqua = "0.8"
+ Distributions = "0.25"
+-ForwardDiff = "0.10"
++ForwardDiff = "0.10, 1"
+ JumpProcesses = "9"
+ KernelDensity = "0.6"
+ LinearAlgebra = "1"
+ MCMCChains = "7"
+-OrdinaryDiffEq = "6"
++OrdinaryDiffEq = "6, 7"
+ Random = "1"
+-SciMLBase = "2"
++SciMLBase = "2, 3"
+ SciMLSensitivity = "7"
+ Serialization = "1"
+ StaticArrays = "1"
+ Statistics = "1"
+ Test = "1"
+-Turing = "0.39"
++Turing = "0.39 - 0.49"
+ julia = "1.10"
+ 
+ [extras]

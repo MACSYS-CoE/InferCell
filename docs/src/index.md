@@ -59,8 +59,8 @@ Pre-release research code.
     exact posteriors (V7) is 0.095 ± 0.050 SD (krnadeg). On the single dataset
     m0_v6, S_0779, krnadeg and ENO sit 0.42–0.56 SD from the exact reference
     (V6), about 0.3 SD above the matched noise floor, and the cause is open.
-- **In progress, for v0.3.0:** `predict`, one entry point for forward and
-  intervention predictions. When it lands, v0.3.0 will claim (spec §1):
+- **New in v0.3.0:** `predict`, one entry point for forward and intervention
+  predictions. v0.3.0 makes the claim in spec §1:
 
   > InferCell supports exact stochastic and mean-field descriptions across a
   > coupled ODE–jump boundary. On M0, both inference routes pass
@@ -69,10 +69,18 @@ Pre-release research code.
   > viability-conditioned uncertainty in the remaining parameters to produce
   > forward and intervention predictions on the reduced model.
 
-  The first two sentences hold now; the third waits on `predict`.
+  The release notes, `NEWS.md` in the repository, list the results behind it,
+  and the note each number comes from.
 - **Not claimed:** an all-parameter posterior, calibrated inference on the full
-  reduced model, or a biological finding. Predictions on the reduced model are
-  unscored demonstrations of the method; only M0 is scored.
+  reduced model, or a biological finding. Predictions from the reduced model's
+  joint posterior are scored on one synthetic dataset
+  ([PR #187](https://github.com/MACSYS-CoE/InferCell/pull/187)): they cover the
+  exported lactate and the transcripts, and miss 10 of the 17 metabolite pools by
+  about 1–1.4 posterior SD. On ten more truths, the posterior's promoter offsets
+  spread far more than calibration allows
+  ([PR #210](https://github.com/MACSYS-CoE/InferCell/pull/210)). Predictions that
+  complete held parameters from their priors, with or without a viability rule,
+  stay unscored.
 - **Not in scope:** real data. The reduced model does not reproduce syn3A's
   doubling time, metabolite levels or proteome, and is not to be compared with
   them.
