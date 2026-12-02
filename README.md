@@ -50,9 +50,18 @@ field.
   ensemble at a reference point. The posterior is sampled by NUTS.
   `infer(models, ds; route = :exact)` or `route = :mixed` runs either route on
   an M0 dataset.
+- **Prediction.** `predict` turns a posterior into forward and intervention
+  predictions of a quantity Q. Its arguments keep five things apart: the
+  posterior, the forward description (hybrid cells or the mean field), the
+  completion policy for the parameters the data do not reach, the estimand and
+  the intervention. `variance_split` splits the predictive variance between the
+  inferred and the held parameters, in both orders.
 - **Synthetic data.** Observables, noise models and a dataset generator that
   records its truth, seeds and reductions. Truths are drawn from the prior, and
   a calibration run refuses the nominal parameter values.
+- **Groundwork for the full syn3A model.** A prior table for its 838 kinetic
+  constants, the full model's exported tables, and `InferCell.SSA`, a vendored
+  stochastic simulator. This release makes no claim about the full model.
 
 ## Status
 
@@ -175,16 +184,27 @@ and `iterative_infer`, are proofs of concept, not calibrated methods.
 InferCell's own source, tests and documentation are released under the MIT
 licence — see [`LICENSE`](LICENSE).
 
-**That covers this project's code, not the parameter values it imports.** The
-extracts under `src/organisms/coreA/data/` are derived from
+**That covers this project's code, not the parameter values it imports.** Two
+sets of files are derived from
 [`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell),
 which is public but carries no licence of its own and therefore grants no
-redistribution rights. They are reshaped tables of published scientific
-parameter values, retained here so the model is reproducible without network
-access; `src/organisms/coreA/data/README.md` records the upstream file, commit
-and regeneration command for each. If you intend to redistribute them, or to
-build on them commercially, take that up with the upstream authors rather than
-relying on the licence above.
+redistribution rights:
+
+- the reduced model's extracts, under `src/organisms/coreA/data/`;
+- the full syn3A model's prior table and exported tables, under
+  `src/organisms/syn3a/data/`. These come through a private port of the full
+  model.
+
+They are reshaped tables of published scientific parameter values, retained
+here so the models run and are tested without network access or a checkout of
+either upstream repository. Each directory's `README.md` records where every
+file came from. The reduced model's extracts can be regenerated from
+Minimal_Cell; regenerating the syn3A tables also needs the private port. If you
+intend to redistribute them, or to build on them commercially, take that up with
+the upstream authors rather than relying on the licence above.
+
+`src/ssa/` is vendored from the same author's LowPrecSSA, under the same MIT
+licence.
 
 ## References
 

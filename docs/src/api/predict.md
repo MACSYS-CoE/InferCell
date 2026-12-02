@@ -47,9 +47,12 @@ the dose, which conditioned variant is the headline, and which order of the spli
 is the headline. It takes the first three as arguments, and returns both
 variants' weights and the matrix the split needs.
 
-On M0 no parameter is held, so `completion = :none`. That is the scored case. On
-the reduced model the held parameters come from their priors, and the result is
-unscored: no truth matches those data.
+When the posterior covers every free parameter, none is held, so
+`completion = :none`. That is the scored case. It covers M0, and the reduced
+model's joint posterior over its 21 free parameters, whose predictions KIM-95
+scored against the true simulator. When held parameters come from their priors,
+with or without a viability rule, the result is unscored: no truth matches those
+data.
 
 Without completion, a prediction's rows can be split over calls, each with its
 own `rng` and disjoint `draws`, as M0's evidence run does on single-core tasks.
