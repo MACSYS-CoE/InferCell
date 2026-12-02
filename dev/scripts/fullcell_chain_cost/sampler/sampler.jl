@@ -629,14 +629,17 @@ function run_merge(out)
     replay_err = abs(wbar[end] / w.eps - 1)
     replay_err <= 1e-10 || error("the dual-averaging replay ends at $(wbar[end]), not the adapted $(w.eps)")
     wsettle = settle_iter(wbar)
-    wsettle_steps = w.search.grads + sum(w.chain[:n_steps][1:wsettle])
+    wsettle_steps = sum(w.chain[:n_steps][1:wsettle])
     arms = Dict{String, Any}()
     for arm in ("A", "B")
         c = arm_chains(out, arm, P)
-        # Arm A's warm-up counts its step-size search (counted); arm 0's and B's tables
-        # count leapfrog steps only, and their search is stated as a deduced range.
-        warm = arm == "A" ? wsteps + w.search.grads : maximum(b.warm)
-        warm_cpu = arm == "A" ? wsteps + w.search.grads : b.warm[1]
+        # One convention for every arm: the tables count the leapfrog steps of the warm-up
+        # each arm's chains actually ran after. Arm A's is its own; arm B's is KIM-92
+        # chain 1's, which it reused; arm 0's are its four (in `baseline`). The initial
+        # step-size search is in no table: it is stated beside them, counted for arm A
+        # and deduced for arms 0 and B (`search_bounds`).
+        warm = arm == "A" ? wsteps : b.warm[1]
+        warm_cpu = warm
         ns = vcat(5:5:NDRAW)
         rows = truncation(c.X, c.S, ns; warm, warm_cpu)
         rows_d = NDRAW > 10 ? truncation(c.X[11:end, :, :], c.S[11:end, :], 5:5:(NDRAW - 10);
@@ -705,10 +708,10 @@ function run_merge(out)
         p("## Arm ", arm, arm == "A" ? ": dense Laplace metric, step size adapted alone, K short chains" :
                                        ": KIM-92's adapted state (chain 1), K short chains", "\n")
         if arm == "A"
-            p(@sprintf("Warm-up (job %s): a step-size search of %d gradients (%.0f s, counted), then %d iterations, %d leapfrog steps, %d numerical errors, max depth %d; the tables count both. ",
+            p(@sprintf("Warm-up (job %s): a step-size search of %d gradients (%.0f s, counted; in no table, as for arms 0 and B), then %d iterations, %d leapfrog steps, %d numerical errors, max depth %d; the tables count the leapfrog steps. ",
                        raw(out, "warmup").job, w.search.grads, w.search.seconds, NADAPT_A, wsteps,
                        count(vec(w.chain[:numerical_error]) .> 0), maximum(w.chain[:tree_depth])),
-              @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d gradients with the search: what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
+              @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d leapfrog steps (the search not included): what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
                        w.eps0, w.eps, replay_err, wsettle, wsettle_steps))
             ws, wd, we = vec(w.chain[:n_steps]), vec(w.chain[:tree_depth]), vec(w.chain[:step_size])
             deep = findall(>=(5), wd)
@@ -718,8 +721,8 @@ function run_merge(out)
               @sprintf("); the other %d took %d, %.1f per iteration.", length(ws) - length(deep),
                        wsteps - sum(ws[deep]), (wsteps - sum(ws[deep])) / max(1, length(ws) - length(deep))))
         else
-            p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d steps; the K chains' serial warm-up is counted as the slowest KIM-92 warm-up, %d steps, without its step-size search (as arm 0). Step size %.4g.",
-                       b.warm[1], maximum(b.warm), a.c.eps))
+            p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d leapfrog steps, the warm-up the K chains reused and the one the tables count; its step-size search (%s gradients, deduced) is in no table, as for arm 0. KIM-92's four warm-ups, on four seeds and starts, took %s steps. Step size %.4g.",
+                       b.warm[1], "$(b.search[1].lo)–$(b.search[1].hi)", join(b.warm, ", "), a.c.eps))
         end
         p(@sprintf("\nChains: %d × %d draws; %.2f steps per draw (mean), max depth %d, %d numerical errors, mean acceptance %.3f. Hours per chain: %.1f–%.1f.\n",
                    K, NDRAW, mean(a.c.S), maximum(a.c.D), count(a.c.E), mean(a.c.A),
