@@ -6,14 +6,13 @@ abstract: >-
   Composable, inference-first whole-cell modelling in Julia: a compositional
   inference framework, demonstrated on a reduced JCVI-syn3A model, with exact
   stochastic and mean-field descriptions across a coupled ODE-jump boundary.
-# Placeholder until the author list is settled with paper 1's (KIM-49). Names,
-# affiliations and ORCIDs are filled in at the v0.3.0 release (M7, KIM-54).
 authors:
-  - name: "PLACEHOLDER: InferCell authors, to be filled in at v0.3.0"
+  - family-names: Kimpson
+    given-names: Tom
+    affiliation: "The University of Melbourne"
+    orcid: "https://orcid.org/0000-0002-6542-6032"
 version: 0.3.0
-# Added at the v0.3.0 release (M7, KIM-54), once Zenodo mints the DOI:
-# doi: 10.5281/zenodo.<id>
-# date-released: <YYYY-MM-DD>
+date-released: 2026-12-02
 license: MIT
 repository-code: "https://github.com/MACSYS-CoE/InferCell"
 url: "https://macsys-coe.github.io/InferCell/stable/"

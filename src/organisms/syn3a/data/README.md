@@ -223,3 +223,68 @@ These values derive from
 licence, so it grants no redistribution rights. The file is kept here because the prior
 must be reproducible without the checkouts, and each row records where it came from.
 InferCell's MIT licence covers this project's code, not these values.
+
+# The full syn3A model's exported tables (`model/`)
+
+`model/` holds the full model's exported tables: the CME and ODE species, reactions and
+rate rules, the expression DAG (`nodes.csv`), and the parameterised export under
+`params/`. The whole-cell mean field (KIM-233) and the ported engine (KIM-238) read them
+from here, so neither needs a private checkout, and public CI can test them.
+
+## Provenance
+
+The 20 files are syn3a-ensemble's `data/model/` at commit **`2075809`**, copied byte for
+byte. They were taken from the commit itself (`git archive 2075809 data/model`), not
+from a working tree, and `data/model` had no local changes at the time. syn3a-ensemble
+is the maintainer's port of the full model, and it is a **private** repository.
+
+The tables are derived from
+[`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell)
+at commit **`db048ac`**. Two files record how:
+
+- `model/export_meta.json`: the export of the model (`minimal_cell_commit: db048ac`,
+  syn3a-ensemble at `514fa79`), with its species, reaction and node counts;
+- `model/params/params_meta.json`: the parameterised export (`minimal_cell_commit:
+  db048ac`, syn3a-ensemble at `d4b29cd`), which names the 805 ODE and 33 CME constants
+  that KIM-56's `param_names()` and the prior table above use.
+
+Both commits are ancestors of `2075809`. `model/README.md`, `model/inventory.md` and
+`model/params/README.md` are syn3a-ensemble's own documentation, copied unchanged. The
+commands, scripts and spec sections they cite are syn3a-ensemble's, not InferCell's.
+Do not edit any file under `model/` by hand. A new export is a new pin, and it replaces
+the whole directory and `SHA256SUMS` together.
+
+## A declared, accepted risk
+
+Minimal_Cell carries no licence, and syn3a-ensemble is private and unlicensed. Vendoring
+these tables into a public MIT repository is therefore a risk, declared and accepted in
+the Decision log entry of 2026-12-01 ("M14 decomposed", KIM-189). It is the same call
+that was made for the reduced model's extracts in `src/organisms/coreA/data/`. Asking
+the Luthey-Schulten lab about redistribution is KIM-21.
+
+**Licensing.** These are derived from an upstream repository that carries no licence,
+so it grants no redistribution rights. They are kept here because the full model must
+run and be tested from this package, on compute nodes with no network, and
+`export_meta.json` and `params/params_meta.json` record exactly where they came from.
+InferCell's MIT licence covers this project's code, not these values. Redistribution
+or commercial use is a question for the upstream authors.
+
+## Checking the hashes
+
+`model/SHA256SUMS` lists the SHA-256 of all 20 files, with paths relative to `model/`.
+To check the files on disk:
+
+```
+cd src/organisms/syn3a/data/model && sha256sum -c SHA256SUMS
+```
+
+`test/test_syn3a_model_data.jl` runs the same check in the suite, with Base Julia only.
+It also fails if a file under `model/` is missing from `SHA256SUMS`.
+
+To check a file against the pin, with a syn3a-ensemble checkout:
+
+```
+git -C <syn3a-ensemble checkout> show 2075809:data/model/<path> | sha256sum
+```
+
+Its hash must equal the line for `<path>` in `SHA256SUMS`.

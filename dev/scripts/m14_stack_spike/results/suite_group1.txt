@@ -1,0 +1,146 @@
+# InferCell suite group 1 in env/, Slurm job 22122811 (host dave13), commit ad0144e1d0e033d226aa353ba3bcf7efa98474b7
+# Extracted from /fred/oz022/tkimpson/infercell-kim235-2026-12-01/run2/logs/kim235-suite1_22122811.log: the failures (first two lines each) and the test summary.
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ff6d4f54f22691d, 0x400f66677c293fd3] == UInt64[0x3ff6d4f5ca549589, 0x400f666649f0e02d]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffd5f8ca7593600, 0x4024fd18c241df25] == UInt64[0x3ffd5f9140fe4ccb, 0x4024fd15e2caf086]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3fff3f5eedf5e45b, 0x40309de7a0e3c038] == UInt64[0x3fff3f64a77bcff8, 0x40309de5e03be240]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3fffc8c2d2071a68, 0x4035ac67c0edb5f2] == UInt64[0x3fffc8d346dfa958, 0x4035ac62a6de28d6]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffff0222b6564bc, 0x4039b1b25fd360bd] == UInt64[0x3ffff030fc8f73b4, 0x4039b1adcf1fd6b0]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffb6e4e118999, 0x403cd95c91f6ce6d] == UInt64[0x3ffffb81a0958ae6, 0x403cd956e8f9d56b]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffebc1fcc94bb, 0x403f50176f49ba64] == UInt64[0x3ffffeba53b7842a, 0x403f50187edfc9e1]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3fffffa04c24ce41, 0x40409dea6c5ca0d5] == UInt64[0x3fffff93eddf4240, 0x40409deb68d0cd7c]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3fffffe19affdc39, 0x40415d76cfd55d0e] == UInt64[0x3fffffecc11a7ff6, 0x40415d768ae4b87d]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffffa1920d70b, 0x4041f2ab6134ad77] == UInt64[0x3fffffee207f4360, 0x4041f2aa3d76a15e]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x400000004d722390, 0x404266de822c7f6d] == UInt64[0x40000003398fc61e, 0x404266e08242ce7e]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffff8c8047f5f, 0x4042c15d5135f211] == UInt64[0x3ffffffab93536c1, 0x4042c15ded8f0d29]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x4000000746b755cc, 0x404307dd03484790] == UInt64[0x40000000b297032f, 0x404307d9688c0573]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffffdac92ef20, 0x40433ebe80253147] == UInt64[0x40000009add5fa77, 0x40433ec0a340a73f]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffff907513dee, 0x4043697b4593487b] == UInt64[0x3ffffff58cf90fe1, 0x4043697dc42b00f9]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x4000001f57fa275b, 0x40438ac4afe7205d] == UInt64[0x4000000445c47354, 0x40438ac4d5663a13]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x4000000d9cf4e095, 0x4043a4b5d13b24bd] == UInt64[0x40000038bb3bf34e, 0x4043a4ab2f6b383a]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3fffffbb9ba9b834, 0x4043b8ed5eb68a8e] == UInt64[0x4000001179495bd9, 0x4043b8e5b297d44e]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3fffffe91916ffa1, 0x4043c8a08c8dc96a] == UInt64[0x3fffff88be726efa, 0x4043c8aee1966044]
+Reference trajectory is byte-identical: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_reference_trajectory.jl:27
+  Expression: _bits(u) == TXL_REFERENCE_U_BITS[i]
+   Evaluated: UInt64[0x3ffffff65fd708e6, 0x4043d4decd2e60c5] == UInt64[0x3fffffd396bb102e, 0x4043d4e2fb31a734]
+2.6 converted models reproduce the pre-change seeded trajectories: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_jump_composition.jl:193
+  Expression: reinterpret(UInt64, collect(Float64, sol.t)) == TBITS
+   Evaluated: UInt64[0x0000000000000000, 0x4004000000000000, 0x4014000000000000, 0x401e000000000000, 0x4022484d5d432a2e, 0x40228a99691a94d4, 0x402296e2b9a62ccb, 0x4022b900fade9354, 0x4022bf8545a42927, 0x4022cd300f9f9ab8  …  0x4047f89922e07055, 0x4048017dee961c0b, 0x4048156f4120f467, 0x40482370a5b46882, 0x40482fb374460a07, 0x40483da81845c809, 0x40484cadd8eb360d, 0x4048b1a1a7361097, 0x4048e19080eef53e, 0x4049000000000000] == UInt64[0x0000000000000000, 0x4004000000000000, 0x4014000000000000, 0x401e000000000000, 0x4022484d5d432a2e, 0x40228a99691a94d4, 0x402296e2b9a62ccb, 0x4022b900fade9354, 0x4022bf8545a42927, 0x4022cd300f9f9ab8  …  0x404803123ce2f669, 0x40481abe3cc67173, 0x404823a3087c1d29, 0x404837945b06f585, 0x40484595bf9a69a0, 0x404851d88e2c0b25, 0x40485fcd322bc927, 0x40486ed2f2d1372b, 0x4048d3c6c11c11b5, 0x4049000000000000]
+2.6 converted models reproduce the pre-change seeded trajectories: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_jump_composition.jl:194
+  Expression: sol.u == U
+   Evaluated: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 2, 0], [1, 3, 0], [1, 2, 0], [1, 3, 0]  …  [0, 0, 56], [0, 0, 55], [0, 0, 54], [0, 0, 53], [0, 0, 52], [0, 0, 51], [0, 0, 50], [0, 0, 49], [0, 0, 48], [0, 0, 48]] == [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 2, 0], [1, 3, 0], [1, 2, 0], [1, 3, 0]  …  [0, 0, 57], [0, 0, 56], [0, 0, 55], [0, 0, 54], [0, 0, 53], [0, 0, 52], [0, 0, 51], [0, 0, 50], [0, 0, 49], [0, 0, 49]]
+7.7 four carrier sums, four independent bounds: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_corea_pts_transport.jl:498
+  Expression: all((<)(100), floor_ulps)
+14.2 check 1b: the local-linearization Langevin double: Test Failed at /fred/oz022/tkimpson/infercell-kim235-2026-12-01/InferCell/test/test_corea_validation_14b.jl:214
+  Expression: all(st.drift .<= st.booked .+ 0.001 / Ω)
+Test Summary:                                                                     |  Pass  Fail  Total      Time
+InferCell                                                                         | 29235    24  29259  45m34.4s
+  Aqua quality                                                                    |     8            8     52.6s
+  InferParameter                                                                  |     9            9      0.3s
+  Orchestrator                                                                    |    11           11      9.3s
+  Inference                                                                       |    21           21     19.3s
+  StochasticGeneExpression                                                        |    11           11      2.9s
+  BurstyGeneExpression                                                            |    14           14      3.7s
+  Summary Statistics                                                              |     5            5      0.8s
+  Observation mapping by name (spec §11 task 15.9)                                |     7            7      7.0s
+  The ABC summary keeps the spread (spec §11 task 15.9)                           |    10           10      1.2s
+  Per-modality noise (spec §11 task 15.4)                                         |    14           14      6.6s
+  ABC-SMC                                                                         |    10           10      1.5s
+  LightMetabolism                                                                 |    21           21      1.8s
+  TX/TL + Metabolism Composition                                                  |    26           26      1.4s
+  Multi-gene TranscriptionTranslation                                             |    43           43      4.8s
+  TierBMetabolism (generator only)                                                |    15           15      3.4s
+  Boundary Conditioning                                                           |    42           42      8.4s
+  Reference trajectory is byte-identical                                          |     5    20     25      1.7s
+  Core A′ species registry                                                        |   115          115      0.4s
+  Core A′ coupling edge kinds                                                     |    82           82      0.6s
+  Core A′ coupling resolver                                                       |   133          133      4.6s
+  Provenance-carrying parameter loader                                            |    95           95      3.0s
+  Labelling what is ours                                                          |    27           27      1.2s
+  Contributions                                                                   |    82           82      7.2s
+  Jump composition                                                                |    64     2     66      9.3s
+    2.1 a module still returning ConstantRateJumps is refused by name             |     5            5      2.1s
+    2.2 reactions address only the module's own slice and its inputs              |    14           14      0.4s
+    2.3 the composed layout has one slice per module                              |    10           10      0.8s
+    2.4 a jump module reads a declared peer's state in a propensity               |     4            4      0.6s
+    2.5 a jump module writes a declared peer's state                              |     7            7      0.3s
+    2.5 the declaration is held to inputs() and, for registry species, to an edge |    13           13      2.4s
+    2.6 converted models reproduce the pre-change seeded trajectories             |     6     2      8      0.6s
+    Done when: composed statistics match the single-module equivalent             |     5            5      2.1s
+  Phase 3 — the 1 s handshake                                                     |   125          125     12.4s
+  Phase 4 — the 60 s rebuild                                                      |   112          112      5.4s
+  Phase 5 — growth and volume                                                     |   141          141      8.1s
+  Phase 5b — the inbound volume channel                                           |    81           81     10.4s
+  Phase 6 — central glycolysis                                                    |   276          276   1m37.4s
+  syn3A full-cell prior table (KIM-57)                                            |   292          292      2.1s
+  Phase 7 — phosphotransferase transport and lactate export                       |   239     1    240     28.3s
+    7.1 the two extracts, and what their shape guarantees                         |    29           29      0.6s
+    7.2 the rate laws, hand-checked                                               |    24           24      0.2s
+    7.3 initial conditions reproduce the published copy numbers                   |    11           11      0.2s
+    7.4 external lactate and the medium-to-cell volume ratio                      |     8            8      1.0s
+    7.4 the one-percent criterion, over a full cycle                              |     8            8     14.3s
+    7.5 the boundary declaration                                                  |    26           26      0.3s
+    7.6 ptsG is flagged through the protocol function                             |     2            2      0.1s
+    7.7 four carrier sums, four independent bounds                                |    93     1     94      9.0s
+    7.8 the rate law differentiates, in both parameter element types              |    22           22      1.8s
+    7.9 the constructor refuses a geometry that cannot integrate                  |    13           13      0.1s
+    7.x the export rationale is queryable, not only documented                    |     3            3      0.0s
+  Core A′ nucleotide recycling                                                    |   227          227     19.2s
+  Core A′ tRNA charging                                                           |    87           87     59.7s
+  Phase 10 — transcription                                                        |   302          302     32.1s
+  Phase 12 — transcript decay                                                     |   106          106     15.6s
+  Phase 11a: catalytic edges on jump-owned protein counts                         |   181          181     52.1s
+  Phase 11 — translation                                                          | 25179        25179   2m47.0s
+  Phase 13a — chemostats and products                                             |    54           54      3.8s
+  Phase 13b: the assembled Core A′                                                |    66           66   1m51.0s
+  Phase 14a: the balance checks on the assembled Core A′                          |   103          103  24m10.5s
+  Phase 14b: the derivative, ensemble and census checks                           |    97     1     98   2m33.2s
+    14.8 check 8: the summation theorems on the frozen variant                    |    29           29     53.2s
+    14.2 check 1b: the particle floor and its split                               |     8            8      4.2s
+    14.2 check 1b: the local-linearization Langevin double                        |    39     1     40   1m12.3s
+    14.8 check 7: the per-counter clip record                                     |     7            7     21.2s
+    14.9 check 6: the nominal trajectory refuses a doubling time                  |     4            4      1.1s
+    14b.5 F5's two comparisons, on constructed inputs                             |    10           10      1.2s
+  Haldane-consistent prior draws (spec §11 task 14c.1)                            |   571          571   1m24.0s
+  The smoothed drain (spec §11 task 14c.4)                                        |    12           12      1.2s
+  The sampler model against the published one (spec §11 tasks 14c.5, 14c.7)       |    41           41   3m22.5s
+  ensemble_agreement: the decoupled half's statistic (§12, 2026-09-29)            |    11           11      0.4s
+  Observables and synthetic data (spec §11 phase 15)                              |    62           62     32.3s
+

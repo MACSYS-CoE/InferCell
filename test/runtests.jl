@@ -83,6 +83,9 @@ TEST_GROUP in ("all", "1", "2") ||
 
         # KIM-57: the full cell's prior table, a data file read with Base only.
         include("test_syn3a_prior_table.jl")
+        # KIM-232: the full model's vendored tables against their SHA256SUMS.
+        include("test_syn3a_model_data.jl")
+        include("ssa/test_ssa.jl")   # KIM-237: InferCell.SSA, LowPrecSSA's vendored subset
 
         # Phosphotransferase transport and lactate export (spec phase 7). Needs
         # corea_test_models.jl for `caught` and contribution_test_models.jl for
@@ -153,6 +156,9 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_mean_field_route.jl")
         include("test_block2.jl")
         include("test_m0.jl")
+        include("test_m13_model.jl")   # KIM-241: the M13 exact-check model
+        include("test_m13_exact.jl")   # KIM-242 fills it
+        include("test_m13_route.jl")   # KIM-243 fills it
         include("test_block1.jl")
         include("test_fixed_path_kink.jl")
         include("test_csmc.jl")

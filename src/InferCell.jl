@@ -22,6 +22,9 @@ using LinearAlgebra: rank, svd, svdvals, eigvals, I, cholesky, Symmetric, logdet
                      Diagonal
 using Statistics: quantile, mean, std, median, cov, var
 
+# KIM-237: LowPrecSSA's CPU subset, vendored as the submodule `InferCell.SSA` (Base only).
+# Not `using`ed here: its `Reaction` is not InferCell's.
+include("ssa/SSA.jl")
 include("parameters.jl")
 # Reading order, not a load-time requirement: resolver.jl and loader.jl call
 # registry functions only from inside function bodies, which Julia resolves at
@@ -70,6 +73,8 @@ include("organisms/coreA/assembly.jl")
 # Prior draws read glycolysis's and recycling's rate laws and the assembly.
 include("organisms/coreA/prior_draws.jl")
 include("organisms/coreA/m0.jl")
+# M13 (KIM-241) composes M0 with the replicating origin and charging as a jump.
+include("organisms/coreA/m13.jl")
 include("mean_field.jl")
 include("mean_field_route.jl")
 include("organisms/coreA/validation.jl")

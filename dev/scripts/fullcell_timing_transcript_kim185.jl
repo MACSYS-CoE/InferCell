@@ -721,4 +721,7 @@ function main()
     stage == "project" ? run_project(out) : error("unknown stage $stage")
 end
 
-main()
+# Run as a program only, so KIM-228 can include this file (Decision log 2026-11-30).
+if abspath(PROGRAM_FILE) == @__FILE__
+    main()
+end

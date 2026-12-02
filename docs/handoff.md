@@ -1,6 +1,184 @@
 # Handoff
 
-## KIM-227: the mean-field gradient levers (2026-11-30)
+## Latest: KIM-231, which constants separate the viable draws (2026-12-01)
+
+**State.** KIM-231's run is complete, and its result note is
+`dev/scripts/fullcell_viability_ranking/result.md`.
+- **Branch.** `tomkimpson/kim-231-which-constants-separate-the-draws-that`, in worktree
+  `.claude/worktrees/kim-231`.
+- **The freeze.** The design was frozen at 1ca8a93 (`design.md`; Decision log
+  2026-12-01), before any fit.
+- **The run.** Slurm job 22093964 ran at the freeze commit, from `.worktrees/kim231-run-1ca8a93`.
+  The outdir, with a `SHA256SUMS`, is `/fred/oz022/tkimpson/infercell-kim231-2026-12-01`.
+- **Post-hoc, after PR #223's review.** Slurm job 22105305 at 20a4840 (from
+  `.worktrees/kim231-posthoc-20a4840`) ran a permutation null on the all-draws |β| and
+  reran the smoke (Decision log 2026-12-01). Tom waived a second `/check-PR` round on the
+  fixes.
+
+**The result.**
+- **The constants separate viable from non-viable draws above chance, but weakly.** The
+  held-out AUC of an L1 logistic regression on the 838 log-multipliers is:
+  - 0.604 at the default width, against a null 95th percentile of 0.552;
+  - 0.635 at the double width, against 0.530;
+  - p = 0.005 at both.
+  - The half width, with 11 non-viable draws, gives 0.547 and is not read.
+- **The top constants.** The penalty is chosen mainly through the intercept, so permuted
+  labels keep as many constants (220 to 278 against 230 at the default width). Only these
+  clear the post-hoc |β| null on their own:
+  - default width: FBA.kcatF (p_max 0.005) and RNDR1.kcatF (0.010); ranks 1 to 7 exceed
+    the null together;
+  - double width: riboKcat (0.035), and PIabc.kcatF only just (0.055); ranks 1 to 27
+    exceed the null together.
+  - At the default width, the top 5 of each training fold score 0.644.
+- **Against KIM-186's collapse-share ranking** (default width):
+  - the top 4 share 2 constants, where chance gives 0.02;
+  - the top 10 share 4, where chance gives 0.12;
+  - the top 50 share 5, where chance gives 2.98; it is not read, as it lies past the
+    ranks that exceed the null.
+  - PIabc.kcatF, the collapse ranking's first, is not selected at the default width.
+- **Doubling time's block.** The fit selects 3 of its 6 constants at the default width and
+  5 at the double width. One clears the |β| null at each: FBA.kcatF at the default width,
+  riboKcat at the double width.
+- **Known flaws, disclosed in the note; the code is not changed after the fit.**
+  - `ranking_<width>.tsv`'s `sign_agreement` is undefined for constants the all-draws fit
+    does not select. It prints 0.000 or a blank.
+  - sklearn 1.7.1's `LogisticRegressionCV` refit drops `intercept_scaling`. So C was chosen
+    at 10, but every reported fit ran at 1. No number changes.
+  - A future design should weight the inner log loss, or leave the intercept unpenalised.
+
+**Next.**
+- Merge PR #223, then the story check against F2B, F2C and the §3.2 text.
+- Whether a nonlinear classifier would separate the groups better is untested. It would
+  be a new design, and is not filed.
+
+## Earlier: KIM-226, the emulated synthetic likelihood (R4) on M0 (2026-11-30)
+
+**State.** KIM-226's runs are complete and its result note is
+`dev/scripts/m0_emulated_sl/result.md`.
+- Branch `tomkimpson/kim-226-m0-pilot-of-the-emulated-synthetic`, worktree
+  `.claude/worktrees/kim-226`.
+- The design, the emulator and the reading rules were frozen at tag `prereg/kim-226`
+  (dbe98dc) before any design point ran. Every stage ran at the tag except the
+  preflight (6362e71, before the freeze) and the m0_v6 convergence read (18e8161,
+  after the merge).
+- The outdir is `/fred/oz022/tkimpson/infercell-kim226-run-2026-11-30`. It is archived,
+  with the smoke, in `infercell-kim226-archive-2026-11-30` (SHA256SUMS).
+- Merge of record: job 22008621. The m0_v6 convergence read is job 22048718.
+
+**The result.**
+- **SBC passes 6 of 6** over V7's 50 datasets, as AV6's did.
+- **On m0_v6, R4 closes two of KIM-90's three gaps.**
+  - S_0779 goes from −0.468 to −0.029 V6 SD, and krnadeg from +0.564 to +0.046.
+  - ENO is still resolved, at +0.317.
+- **R4 opens a gap on S_0607** (−0.362, resolved), and σ_b's W1 doubles. Of the six
+  marginals, AV6 resolves 5 and R4 resolves 3.
+- **Most of the shift toward V6 is already in the frozen arm**, which holds the
+  emulator at θ_ref. By the rule the frozen arm is still resolved on S_0779 and
+  krnadeg, but by about 0.003 each, too little to say which step closes either gap.
+- **Moves clear of chain noise:** R4's total moves from AV6 on S_0779, krnadeg,
+  S_0607 and σ_b (6.6, 7.8, 3.7 and 3.7 SE), the frozen steps on S_0779 and krnadeg
+  (4.7 and 5.6 SE), and S_0607's step from frozen to R4 (4.1 SE).
+- **What moves the frozen arm is open.** It could be the emulator's S, the direction
+  of its δ change, or less Monte Carlo noise. This run does not separate them
+  (result §5).
+- **Over V7's 50, R4 is no closer to the exact posterior than AV6.** The paired
+  difference is within 1.4 SE except on σ_b (−0.041 ± 0.015, a smaller mean d but
+  the same mean |d|), and the |d| > 3 MCSE counts are 91 and 91. Against the 50,
+  m0_v6's move is 3.4 paired SD on S_0779 (0 of 50 move as far), 2.2 on σ_b (4),
+  1.5 on krnadeg (2) and 1.3 on S_0607 (5). The units differ, and on S_0779 and
+  krnadeg regression to the mean may play a part (result §6).
+- **Cost:** 346.8 CPU-h, of which the design is 125.4 and the 51 posteriors' chains
+  213.0. With the design spread over them, that is 6.5 CPU-h at the median posterior
+  and 6.6 on average.
+
+**Next.**
+- PR #222 and its `/check-PR` fix round, then the story check on KIM-226 against the
+  KIM-187 fallback.
+- The smoke merge 21979673 is still queued and can never run. Cancel it with
+  `scancel 21979673`.
+- Whether R4 changes the route is Tom's call. By the rule it closes m0_v6's two
+  largest gaps (S_0779 by a margin of 0.017), but it opens S_0607 and is no better
+  on the 50.
+- A follow-up that could separate the frozen step, not filed: hold δ at the emulator
+  and S at the archive, and the reverse.
+
+## Earlier: KIM-186, the variance decomposition and the inferred block (2026-11-30)
+
+**State.** KIM-186's runs are complete and its result note is
+`dev/scripts/fullcell_variance/result.md`.
+- Branch `tomkimpson/kim-186-variance-decomposition-of-doubling-time`, worktree
+  `.claude/worktrees/kim-186`.
+- The archive is `/fred/oz022/tkimpson/infercell-kim186-2026-11-30/`.
+- The check of record is job 21999171 (bfb4b2d).
+- The rule of record is job 22004544 (cf5a59e), a rerun of job 22000171 after /check-PR. It
+  adds §3's censored-share assertion and leaves every index identical.
+- No new simulation was run.
+
+**The block.** `prereg/kim-180` §4, at the default width (gSD 1.3, 836 ranked draws), names
+**6 constants in 3 modules**:
+- riboKcat, the mRNA degradation kcat and the RNAP kcat (CME gene expression);
+- CHOLt.Const1 and FAt.Const1 (transport);
+- FBA.kcatF (central).
+
+Their S sum to 0.755 of V, 0.045 short of 0.80. All 6 eligible constants enter the block.
+- **Module shares.** Summed L as shares of V, with a 90% joint interval:
+  - gene expression 0.526 (0.418, 0.634);
+  - transport 0.201 (0.104, 0.299);
+  - replication 0.052 (0.005, 0.099).
+- **What is resolved.** Only gene expression is resolved as leading. Tom read call 2 this way
+  on 2026-11-30, after seeing the result, so there is no stop.
+  - The other three ODE modules are not resolved from zero.
+  - The residual 1 − ΣL is 0.237 (SE 0.112).
+- **The shares depend on 56 draws.** Those draws, with 3 or fewer healthy cells, supply 91% of
+  mean(v_d). With their v_d at 0, every S_i, L_i and module share would be 0.85 times its
+  value here, and the residual would rise to 0.35. The block would not change.
+- **Width dependence.** At double width, cholesterol transport leads (S 0.365), and RNAP kcat
+  and the mRNA degradation kcat drop out. FBA.kcatF is in the block at the default width
+  only, 0.4 SE above c.
+
+**How the check changed before §4 was read** (two Decision log entries of 2026-11-30, Tom's
+calls).
+- **The sparse clause.** "Each S_i within 2 SE" became 2.576 SE, family-wise over the 5,
+  because a correct estimator failed the 2-SE clause about 20% of the time.
+- **The constants** are (0.40, 0.29, 0.22, 0.07, 0.02).
+- **Module intervals** come from summed L, 90% joint over the 6 modules. Summed L's SE is
+  conservative, 1.1–1.7× its spread in the pilots. Summed binned S's bootstrap SE is about
+  7× too large in big modules.
+
+The gate passed (job 21990473), and its re-run (job 21999171) gave identical estimates.
+
+**Next.**
+- The PR, `/check-PR`, then the story check against F2C on KIM-186.
+- KIM-231 (the viability ranking) waits on KIM-186's merge.
+- M15 infers this block. Its width dependence is worth Tom's eye before M15 is planned.
+
+## KIM-59, viability under the priors (2026-11-30)
+
+**State.** KIM-59 is on branch `tomkimpson/kim-59-viability-under-the-priors-which-draws`, in worktree `.claude/worktrees/kim-59`. The result note is `dev/scripts/fullcell_viability/result.md`, from Slurm job 21999193 at 12c31f2 (it replaced job 21977015 after the review of PR #219 found the histogram bins wrong).
+- KIM-55, the parent of KIM-56, KIM-57 and KIM-58, was closed on 2026-11-30, citing PRs #213, #215 and #217.
+
+**The amendment** (Decision log 2026-11-30).
+- KIM-59's item 2, ranking constants by viability, moved to the new issue KIM-231. KIM-231 is blocked by KIM-59 and KIM-186, so no constant is related to any outcome before KIM-186 applies its frozen rule.
+- "Completes a cycle" now uses `prereg/kim-180`'s definitions:
+  - a cell completes if it is healthy under §1 and reaches t_SA2;
+  - a draw is viable if it keeps a healthy cell, which makes it ranked under §3.
+
+**The result.** It is a recount of KIM-58's archive. Each of the 3,006 files read was checked against `SHA256SUMS`, and all 3,000 draws agree with KIM-58's per-draw summaries.
+
+| | published values | gSD 1.140 | gSD 1.3 | gSD 1.690 |
+|---|---|---|---|---|
+| cells that complete | 84% | 72.5% (71.0–74.0) | 48.4% (46.1–50.7) | 16.7% (14.8–18.5) |
+| viable draws | — | 98.9% | 83.6% | 41.7% |
+
+Viability is mostly fixed per draw. At the default width, 277 draws complete fewer than 10% of their cells and 211 complete at least 90%.
+
+**Next.**
+- KIM-59's PR, #219, passed `/check-PR` after one fix round: the histogram bins were wrong and were regenerated by job 21999193. Three minor findings stay listed in the review (a stronger censored check in the crosscheck, two wording points).
+- KIM-186 has its own worktree at `.claude/worktrees/kim-186`, with KIM-186's branch.
+- KIM-231 waits on both.
+- F2B's caption rewording (KIM-58's story check) is still Tom's call.
+
+## Earlier: KIM-227, the mean-field gradient levers (2026-11-30)
 
 KIM-194 was split into three sub-issues on 2026-11-29 (Decision log). Its wall-clock target
 is 7 days a chain, with no core cap and no preset fidelity rule. This branch is KIM-227, the
@@ -40,7 +218,7 @@ own worktrees. The result is `dev/scripts/fullcell_chain_cost/meanfield/result.m
 - **Next.** The PR, `/check-PR`, merge; then KIM-194's projection once KIM-228 and
   KIM-229 land. The backward tolerance of the adjoint is the next untried lever.
 
-## Latest: KIM-58, the full cell's prior predictive, run (2026-11-29)
+## Earlier: KIM-58, the full cell's prior predictive, run (2026-11-29)
 
 **State.** KIM-58's production run is complete, and its PR is #217. Branch `tomkimpson/kim-58-stage-1-run-10-prior-draws-×-100-cells-via`, worktree `.claude/worktrees/kim-58`.
 - The result note is `dev/scripts/fullcell_prior_predictive/result.md`.

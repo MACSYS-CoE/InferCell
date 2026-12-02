@@ -50,9 +50,18 @@ field.
   ensemble at a reference point. The posterior is sampled by NUTS.
   `infer(models, ds; route = :exact)` or `route = :mixed` runs either route on
   an M0 dataset.
+- **Prediction.** `predict` turns a posterior into forward and intervention
+  predictions of a quantity Q. Its arguments keep five things apart: the
+  posterior, the forward description (hybrid cells or the mean field), the
+  completion policy for the parameters the data do not reach, the estimand and
+  the intervention. `variance_split` splits the predictive variance between the
+  inferred and the held parameters, in both orders.
 - **Synthetic data.** Observables, noise models and a dataset generator that
   records its truth, seeds and reductions. Truths are drawn from the prior, and
   a calibration run refuses the nominal parameter values.
+- **Groundwork for the full syn3A model.** A prior table for its 838 kinetic
+  constants, the full model's exported tables, and `InferCell.SSA`, a vendored
+  stochastic simulator. This release makes no claim about the full model.
 
 ## Status
 
@@ -72,9 +81,8 @@ claims more than it has.
     exact posteriors (V7) is 0.095 ± 0.050 SD (krnadeg). On the single dataset
     m0_v6, S_0779, krnadeg and ENO sit 0.42–0.56 SD from the exact reference
     (V6), about 0.3 SD above the matched noise floor, and the cause is open.
-- **In progress, for v0.3.0:** `predict`, one entry point for forward and
-  intervention predictions. When it lands, v0.3.0 will make the claim in
-  [`spec/spec.md`](spec/spec.md) §1:
+- **New in v0.3.0:** `predict`, one entry point for forward and intervention
+  predictions. v0.3.0 makes the claim in [`spec/spec.md`](spec/spec.md) §1:
 
   > InferCell supports exact stochastic and mean-field descriptions across a
   > coupled ODE–jump boundary. On M0, both inference routes pass
@@ -83,11 +91,20 @@ claims more than it has.
   > viability-conditioned uncertainty in the remaining parameters to produce
   > forward and intervention predictions on the reduced model.
 
-  The first two sentences hold on `main` now; the third waits on `predict`.
+  [`NEWS.md`](NEWS.md) lists the results behind it, and the note each number
+  comes from.
 - **Not claimed:** an all-parameter posterior, calibrated inference on the full
   reduced model, or a biological finding. The data are synthetic and the
-  priors asserted. Predictions on the reduced model are unscored
-  demonstrations of the method; only M0 is scored.
+  priors asserted. Predictions from the reduced model's joint posterior are
+  scored on one synthetic dataset
+  ([PR #187](https://github.com/MACSYS-CoE/InferCell/pull/187)): they cover the
+  exported lactate and the transcripts, and miss 10 of the 17 metabolite pools
+  by about 1–1.4 posterior SD. On ten more truths, the posterior's promoter
+  offsets spread far more than calibration allows
+  ([PR #210](https://github.com/MACSYS-CoE/InferCell/pull/210)). Predictions
+  that complete held parameters from their priors, with or without a viability
+  rule, stay unscored. See
+  [`NEWS.md`](NEWS.md).
 - **Not in scope:** real data. Two published measurements serve as sanity
   checks only. The reduced model does not reproduce syn3A's doubling time,
   metabolite levels or proteome, and is not to be compared with them. The code
@@ -167,16 +184,29 @@ and `iterative_infer`, are proofs of concept, not calibrated methods.
 InferCell's own source, tests and documentation are released under the MIT
 licence — see [`LICENSE`](LICENSE).
 
-**That covers this project's code, not the parameter values it imports.** The
-extracts under `src/organisms/coreA/data/` are derived from
+**That covers this project's code, not the parameter values it imports.** Two
+sets of files are derived from
 [`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell),
 which is public but carries no licence of its own and therefore grants no
-redistribution rights. They are reshaped tables of published scientific
-parameter values, retained here so the model is reproducible without network
-access; `src/organisms/coreA/data/README.md` records the upstream file, commit
-and regeneration command for each. If you intend to redistribute them, or to
-build on them commercially, take that up with the upstream authors rather than
-relying on the licence above.
+redistribution rights:
+
+- the reduced model's extracts, under `src/organisms/coreA/data/`;
+- the full syn3A model's prior table and exported tables, under
+  `src/organisms/syn3a/data/`. These come through a private port of the full
+  model.
+
+They are reshaped tables of the published model's parameter values and, in
+`syn3a/data/model/`, its species, reactions and rate laws. They are retained
+here so the reduced model runs, and the syn3A tables are tested, without network
+access or a checkout of either upstream repository. Each directory's `README.md` records where every
+file came from. The reduced model's extracts can be regenerated from
+Minimal_Cell; regenerating the syn3A tables also needs the private port. If you
+intend to redistribute them, or to build on them commercially, take that up with
+the upstream authors rather than relying on the licence above.
+
+`src/ssa/` is vendored from LowPrecSSA, an unreleased package by InferCell's
+author. It carries no licence upstream; its author licenses it here under
+InferCell's MIT licence.
 
 ## References
 
