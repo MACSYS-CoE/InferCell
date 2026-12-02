@@ -1,0 +1,2 @@
+# root Manifest (julia 1.11.9) against the spike's env/Manifest.toml: 279 packages shared, 0 at a different version
+spike_only	6 packages (SpeedyCell's and the spike's extra direct deps)
