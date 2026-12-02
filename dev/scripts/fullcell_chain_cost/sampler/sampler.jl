@@ -486,7 +486,7 @@ first_reaching(rows, k; rhat = false) =
               0)
 
 # MCMCDiagnosticTools caps a bulk ESS at N·log10 N, where N counts the draws after it
-# splits each of the k chains in two (an odd chain's last draw is dropped): N = 2k·⌊n/2⌋.
+# splits each of the k chains in two (an odd chain's middle draw is dropped): N = 2k·⌊n/2⌋.
 # An ESS crossing whose min ESS sits at the cap was set by the estimator's ceiling, not
 # by how well the chains mix, so each ESS crossing is reported with its min ESS and its
 # max R̂.
@@ -502,10 +502,10 @@ at_crossing(r) = @sprintf("min ESS %.1f%s, max R̂ %.3f", r.min_ess,
 # from 0.1 and stops at the first ϵ = 0.1·2ʲ whose acceptance ratio is below ½ (its
 # evaluations lag the doubling by one, so that ϵ is the last one evaluated), then bisects
 # [ϵ, 2ϵ]. A midpoint whose ratio is below ¼ replaces the upper end; any other moves ϵ or
-# ends the search. A returned ϵ of exactly 0.1·2ʲ therefore means every midpoint's ratio
-# was below ¼, and the search cost 1 gradient for its phase point, 1 for the direction,
-# j + 1 crossing steps and a bisection of 100 steps, or fewer only if the midpoint rounded
-# to ϵ itself first (`nmin`).
+# ends the search. A returned ϵ of exactly 0.1·2ʲ therefore means every midpoint above ϵ
+# had a ratio below ¼ (a midpoint that rounds to ϵ itself can end the search), and the
+# search cost 1 gradient for its phase point, 1 for the direction, j + 1 crossing steps
+# and a bisection of 100 steps, or fewer if the midpoint rounded to ϵ first (`nmin`).
 # Arm A's own search is counted directly (`dense_state`).
 function search_bounds(eps0)
     j = round(Int, log2(eps0 / 0.1))
