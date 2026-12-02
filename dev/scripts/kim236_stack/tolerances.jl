@@ -3,12 +3,20 @@
 # Diagnostic only: it asserts nothing, so it prints what the tests compare.
 #
 #   julia --project dev/scripts/kim236_stack/tolerances.jl 77|142
-using InferCell, Random, Logging, Printf
+using Test, InferCell, JumpProcesses, Random, Logging, Printf
+
+# The test files lean on the suite's helper files (CoreAStub, LangevinBlock, …):
+# include every one runtests.jl includes, in its order.
+const TESTDIR = joinpath(pkgdir(InferCell), "test")
+for f in unique(m.captures[1] for m in eachmatch(r"include\(\"([a-z_0-9]+\.jl)\"\)",
+                                           read(joinpath(TESTDIR, "runtests.jl"), String)))
+    startswith(f, "test_") || include(joinpath(TESTDIR, f))
+end
 
 function check77()
     # 7.7's own @info, with the vectors unabridged.
     global_logger(ConsoleLogger(stderr, Logging.Info; show_limited = false))
-    include(joinpath(pkgdir(InferCell), "test", "test_corea_pts_transport.jl"))
+    include(joinpath(TESTDIR, "test_corea_pts_transport.jl"))
 end
 
 function check142()
