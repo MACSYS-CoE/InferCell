@@ -9,12 +9,12 @@
 - **Branch:** `tomkimpson/kim-229-fewer-serial-gradients-per-posterior-a`, in worktree
   `.claude/worktrees/kim-229`. The merge fixes were made on
   `tomkimpson/kim-229-merge-fixes` (from 43b08ea) and merged in.
-- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d,745321a,91f0236}`.
-- **Code:** every arm ran at 9e1cf9e. The summary is merge 22208041 at 91f0236, and the
+- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d,745321a,91f0236,00324f4}`.
+- **Code:** every arm ran at 9e1cf9e. The summary is merge 22208553 at 00324f4, and the
   Gaussian check is 22192531 at 745321a. The saved states do not deserialise at the PR
   head (main's src/ changes renamed closures they hold), so reruns use those commits.
 - **Outputs:** `/fred/oz022/tkimpson/infercell-kim229-2026-11-30`, archived with
-  `SHA256SUMS` in `infercell-kim229-archive-2026-12-02` and, for merge 22208041,
+  `SHA256SUMS` in `infercell-kim229-archive-2026-12-02` and, for the review's merges,
   `infercell-kim229-archive-2026-12-03`. About 448 CPU-h in all.
 
 **The result** (all on the reduced model; KIM-92's 1,600 draws are the reference):
@@ -24,16 +24,15 @@
   - SD ratios 0.952–1.033;
   - 2.38 CPU-h of densities, 0.21 h on 16 tasks;
   - about 2.2 h of wall-clock with the MAP and −H. The chain schemes need 28.5–40.9 h
-    of serial gradients to their first bulk ESS ≥ 100, before setup (job 22208041).
+    of serial gradients to their first bulk ESS ≥ 100, before setup (job 22208553).
 - **The dense Laplace metric** (jobs 22026445 and 22026446) halves the steps per kept
   draw: 6.99 against 13.48 in arm B on the same starts, and 14.24 in arm 0.
 - **Serial gradients to ESS ≥ 100 are mostly warm-up and do not rank the schemes**
-  (job 22208041): A 3,525, B 2,895 and arm 0 4,155, with warm-ups of 3,455, 2,761 and
-  3,780. KIM-92's four warm-ups alone span 2,761–3,780. Arm A's 8 × 10 crossing is
-  the ESS estimator's cap (152.2) at R̂ 1.24.
+  (job 22208553): A 3,525, B 2,895 and arm 0 4,155, with warm-ups of 3,455, 2,761 and
+  3,780. KIM-92's four warm-ups alone span 2,761–3,780. No crossing is at R̂ ≤ 1.02
+  (1.24, 1.26, 1.13), and arm A's is the ESS estimator's cap (152.2).
 - **Five of arm A's six deep warm-up trees** came at step sizes where NUTS on a
-  whitened Gaussian also builds long trees (job 22192531). This is consistent with a
-  cause, not shown to be one.
+  whitened Gaussian also builds long trees (job 22192531, post hoc).
 - **R̂ ≤ 1.02** was not reached by arms A or B within 16 × 100 (max 1.034 and 1.022,
   all tail R̂). At 4 × 100 max R̂ is A 1.039, B 1.030 and arm 0 1.063; arm 0 reached
   1.02 at 4 × 220. Longer short chains were not run.

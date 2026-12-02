@@ -10,14 +10,14 @@ KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
 - **In `results/`:** copies of `summary.md`, `summary.tsv`, `baseline.md`, `check.md`,
   `resonance.md`, `resonance.tsv` and `jobs.tsv`, and `check_psis.md`, copied from the
   log of job 22025389 (the PSIS check writes no file of its own).
-- **Archives:** the review's merge (22208041) is in
+- **Archives:** the review's merge (22208553) is in
   `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-03/`, with its own
   `SHA256SUMS`; the 2026-12-02 archive is unchanged.
-- **Code:** every arm ran at `9e1cf9e`. The summary is merge job 22208041 at `91f0236`
+- **Code:** every arm ran at `9e1cf9e`. The summary is merge job 22208553 at `00324f4`
   (`43b08ea` plus the review's merge fixes, on branch `tomkimpson/kim-229-merge-fixes`).
-  It supersedes merges 22192363 and 22026449. The Gaussian check is job 22192531 at
-  `745321a`. An earlier run of it, 22192408 at `c3a457d`, used a grid placed at 2π/n and
-  is superseded.
+  It supersedes merges 22208041, 22192363 and 22026449. The Gaussian check is job
+  22192531 at `745321a`. An earlier run of it, 22192408 at `c3a457d`, used a grid
+  placed at 2π/n and is superseded.
 - **Citations:** every number below cites its job.
 
 Wall-clock is serial gradients × 35.43 s, the median ForwardDiff gradient in check job
@@ -44,8 +44,7 @@ node.
     both from KIM-178's job 21727400. With it, arm C comes to 2.2 h, or 1.7 h with −H's
     columns in parallel.
   - The chain schemes need 28.5–40.9 h of serial gradients to their first bulk ESS ≥ 100,
-    before any setup (job 22208041). For arms A and B that crossing is not a converged
-    posterior (below), so these hours are a floor on a chain's cost.
+    before any setup (job 22208553). None of those crossings is at R̂ ≤ 1.02 (below).
 - **Why it works here may not carry to the full cell.** This posterior is close to
   Gaussian: the unweighted Laplace SD ratios are already 0.960–1.025. Whether the full
   cell's posterior is close enough is what its k̂ will say. One draw set of a few
@@ -56,7 +55,7 @@ node.
   - Per gradient after the warm-up, on all cores, it gives 2.7–3.6× arm 0's bulk ESS.
     On the squared centred draws it gives 1.8× arm B's.
 - **Serial gradients to bulk ESS ≥ 100 are mostly warm-up, and they do not rank the
-  schemes** (job 22208041).
+  schemes** (job 22208553).
   - Arm A needs 3,525 at 8 chains of 10 draws, of which its warm-up is 3,455. Arm B needs
     2,895 at 8 × 10, of which KIM-92 chain 1's warm-up, which it reused, is 2,761. Arm 0
     needs 4,155 at 4 × 25, of which its slowest warm-up is 3,780.
@@ -65,12 +64,13 @@ node.
     (job 22026445). Arm A's warm-up lies inside KIM-92's spread. Arm B's is KIM-92
     chain 1's, the shortest of the four, while arm 0's count takes the longest, so most
     of the gap between B and 0 is which warm-up is counted.
-  - **For arms A and B the crossing is not convergence.** At 8 × 10 arm A's min ESS is
-    152.2, the estimator's cap of N·log10 N for N = 80 draws, so the cap, not the
-    chains, set the crossing. Arm B's is 143.1. Max R̂ there is 1.242 (A) and 1.261 (B).
-    Arm 0's crossing at 4 × 25 is below its cap, at max R̂ 1.134.
+  - **No scheme's crossing is converged by R̂.** Max R̂ there is 1.242 (A), 1.261 (B)
+    and 1.134 (arm 0). At 8 × 10 arm A's min ESS is 152.2, the estimator's cap of
+    N·log10 N for N = 80 draws, so the cap, not the chains, set its crossing. Arm B's is
+    143.1 and arm 0's 133.7, both below their caps.
 - **Most of arm A's deep warm-up trees came at step sizes where NUTS on a whitened
-  Gaussian also builds long trees.** This is consistent with a cause, not a proof of one.
+  Gaussian also builds long trees.** Warm-up iterations at those step sizes that stayed
+  shallow were not counted.
   - **The Gaussian check (job 22192531, post hoc).** It ran Turing's NUTS kernel on a
     21-dimensional standard normal with the identity metric, which is what an exact
     dense metric makes of a Gaussian. A leapfrog step of size ε turns each direction
@@ -82,12 +82,11 @@ node.
   - **Five of arm A's six deep trees fall in those ranges,** at 0.769–0.815 and 1.425.
     The sixth, depth 6 at 1.6 in the first iteration, does not.
   - **The Gaussian does not match every depth.** At 0.815 arm A's tree reached depth 10;
-    the Gaussian's deepest at 0.80 and 0.82 are 7 and 9. At 0.777 arm A reached depth 9;
-    the Gaussian's deepest is 10 at 0.77 and 8 at 0.78.
+    the Gaussian's deepest at 0.80 and 0.82 are 7 and 9.
   - **The adapted step size, 0.6204, is outside those ranges.** It costs 7.0 steps on the
     Gaussian, and every kept draw in arm A took depth 3 or less.
 - **R̂ ≤ 1.02 was not reached by arms A or B within 100 draws a chain, and longer chains
-  were not run** (job 22208041).
+  were not run** (job 22208553).
   - Over all 16 × 100 draws, max R̂ is 1.034 in arm A and 1.022 in arm B. The excess is
     in the tail (folded) R̂; bulk R̂ is at most 1.002. The ESS of the squared centred
     draws is 511–782 of 1,600 in arm A and 560–1,106 in arm B.
@@ -114,12 +113,12 @@ slowest chain to the crossing. For arm 0, each chain ran its own warm-up, so the
 is the slowest chain's warm-up plus its kept draws. "Total" counts every leapfrog step
 on every core. No count includes the initial step-size search, which is stated in the
 warm-up column, or each chain's one start phase point. They exclude the setup in the
-next table. All counts are from merge job 22208041.
+next table. All counts are from merge job 22208553.
 
 | scheme | warm-up (serial leapfrog steps) | steps per kept draw | to bulk ESS ≥ 100: chains × draws | min ESS and max R̂ there | serial gradients | wall-clock at 35.4 s | total gradients | R̂ ≤ 1.02 reached? | SD ratio to KIM-92 | mean shift (ref SD) | jobs |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 0: KIM-92's diagonal warm metric, Stan windows | 3,780 (slowest of 4: 2,761–3,780); search 61–108 per chain, deduced | 14.24 | 4 × 25 | 133.7; 1.134 | 4,155 | 40.9 h | 14,688 | at 4 × 220: 7,040 serial | (the reference) | — | 20660933–36, baseline 22025388 |
-| A: dense (−H)⁻¹ at the MAP, step size adapted alone | 3,455 (one warm-up); search 107, counted | 6.99 | 8 × 10 | 152.2 (the cap); 1.242 | 3,525 | 34.7 h | 4,011 | no (max 1.034 at 16 × 100) | 0.946–1.023 | −0.05 to 0.08 | 22026445, 22026446 |
+| A: dense (−H)⁻¹ at the MAP, step size adapted alone | 3,455 (one warm-up); search 107, measured | 6.99 | 8 × 10 | 152.2 (the cap); 1.242 | 3,525 | 34.7 h | 4,011 | no (max 1.034 at 16 × 100) | 0.946–1.023 | −0.05 to 0.08 | 22026445, 22026446 |
 | B: KIM-92 chain 1's adapted state, short chains | 2,761 (KIM-92 chain 1's, reused); search 61–107, deduced | 13.48 | 8 × 10 | 143.1; 1.261 | 2,895 | 28.5 h | 3,769 | no (max 1.022 at 16 × 100) | 0.951–1.078 | −0.06 to 0.06 | 20660933, 22026447 |
 | C: Laplace IS with PSIS | none | — (4,000 densities, no gradients) | 4,000 draws (PSIS ESS 3,929) | — | 0, and 1 density per core (11.4 s max) | 0.21 h on 16 tasks | 4,000 densities, 2.38 CPU-h | — | 0.952–1.033 | −0.07 to 0.08 | 22026444, 22026448 |
 
@@ -130,9 +129,9 @@ Notes on the table:
 With 4 chains, arm A needs 20 draws (3,595 serial; min ESS 152.2, the cap; max R̂ 1.305)
 and arm B 25 (3,128; min ESS 102.2; max R̂ 1.139). Discarding each chain's first 10 draws
 (their steps counted) moves the 8-chain crossing to 3,595 serial steps in arm A and
-3,053 in arm B, at max R̂ 1.341 and 1.372 (job 22208041).
+3,053 in arm B, at max R̂ 1.341 and 1.372 (job 22208553).
 
-**ESS per gradient** (from `summary.tsv`, job 22208041). The ESS is the min bulk ESS
+**ESS per gradient** (from `summary.tsv`, job 22208553). The ESS is the min bulk ESS
 over the 21 parameters. Two rates are given, each over the gradients after the warm-up:
 
 - **per serial gradient:** gradients on the longest chain;
@@ -189,17 +188,19 @@ on the issue.
   - AdvancedHMC 0.8.3's initial search doubles ε from 0.1 until the acceptance ratio
     drops below ½, then bisects [ε, 2ε]. A midpoint whose ratio is below ¼ replaces the
     upper end; any other moves ε or ends the search. Every search here returned exactly
-    0.1·2ʲ, so every midpoint was below ¼ and the bisection ran to its cap of 100.
-  - Arm A's search took 107 gradients and 4,326 s, counted (job 22026445).
+    0.1·2ʲ, so every midpoint was below ¼.
+  - Arm A's search took 107 gradients and 4,326 s, measured by a counting Hamiltonian
+    (job 22026445). That is the most a search ending at 1.6 can cost, so its bisection
+    ran to its cap of 100.
   - KIM-92's searches were not logged. From their start step sizes of 1.6 and 3.2,
     each cost 61–108 gradients (baseline 22025388).
   - No table counts any search. Nor does any count include each chain's start phase
     point, one gradient per chain in every arm.
 - **Leapfrog steps until the step size settles: 3,285, plus the search's 107.**
   - The replayed running average stays within 10% of its final value from iteration 49
-    on (job 22208041).
+    on (job 22208553).
   - This is read post hoc. No chain ran on a step size stopped there.
-- **Where the warm-up's steps went** (job 22208041):
+- **Where the warm-up's steps went** (job 22208553):
 
   | iteration | depth | steps | step size |
   |---|---|---|---|
@@ -306,8 +307,7 @@ came at:
 - **No scheme shows a bias beyond 8% in SD or 0.08 SD in mean** on any of the 21
   parameters. The per-parameter table is in `results/summary.md`.
 - **ENO's mean sits +0.06 to +0.08 reference SD above KIM-92's in all three schemes**
-  (job 22208041). A shift shared by three independent schemes is more likely the
-  reference's own Monte Carlo error than a bias in each; this was not tested.
+  (job 22208553). Its cause was not tested.
 
 ## Bearing on the full cell (KIM-194)
 
@@ -329,18 +329,21 @@ These points are argued, not measured.
 
 ## Changes from the plan
 
-- **The step-size search's gradients were not counted at first.** They are counted
-  since `9e1cf9e`, before the real run. The real run was submitted at that commit.
+- **The step-size search's gradients were not measured at first.** Arm A's are measured
+  since `9e1cf9e`, before the real run. Since the review (`00324f4`) no count includes a
+  search; each is stated beside the tables.
 - **Two merge additions were made after the first merge (22026449) was read.** They are
   the R̂ split into bulk and tail with the iid noise floor, and the warm-up's depth
   breakdown. They explain its numbers and change none of them.
 - **The Gaussian check (job 22192531, superseding 22192408) is post hoc.** The deep
   trees in arm A's warm-up prompted it.
-- **After review (PR #232) the merge's accounting changed** (`91f0236`, merge
-  22208041, superseding 22192363). Every arm counts the warm-up its chains ran after,
-  with no step-size search; the discard table counts discarded draws per chain; each ESS
-  crossing gives its min ESS, the estimator's cap and max R̂. Only the serial and total
-  counts of arms A and B moved; no ESS, R̂ or SD ratio changed.
+- **After review (PR #232) the merge's accounting changed** (`00324f4`, merge
+  22208553, superseding 22192363 and the review's first rerun, 22208041). Every arm
+  counts the warm-up its chains ran after, with no step-size search; the discard table
+  counts discarded draws per chain; each ESS crossing gives its min ESS, the estimator's
+  cap (after it splits each chain in two) and max R̂. Arm A's serial and total counts
+  and arm B's serial counts moved; arm B's totals and every ESS, R̂ and SD ratio did
+  not.
 - **The plan's PSIS check was k̂ within 0.05 of 1 − 1/σ² for Gaussian pairs.** The code
   gates on Pareto weights with known k instead, plus E[x²] at σ² = 1.25. The Gaussian
   k̂ only approaches 1 − 1/σ² asymptotically, and at σ² = 4 it reads 0.586.
@@ -352,14 +355,16 @@ These points are argued, not measured.
 The saved states (`warmup.jls`, `chain_A_*.jls`, `chain_B_*.jls` and the copy of KIM-92's
 `chain_1.jls`) hold closures from `src/`. After main's `src/` changes, merged into this
 branch at `bd1ad60`, they no longer deserialise (`UndefVarError`), so neither the arms
-nor the merge run at this PR's head. Run them at the commits that produced the results:
+nor the merge run at this PR's head. Run them at `00324f4` (on branch
+`tomkimpson/kim-229-merge-fixes`, merged into this one), which produced the summary. Its
+`src/`, Manifest and `sampler.sh` are `9e1cf9e`'s, where the arms ran, and its
+`sampler.jl` differs from `9e1cf9e`'s only in the check (it writes `check.jls` only on a
+pass), the merge and comments.
 
 ```bash
-# arms: from a detached worktree at 9e1cf9e
+# from a detached worktree at 00324f4
 bash dev/scripts/fullcell_chain_cost/sampler/sampler.sh <outdir> check    # precompile, check, baseline, PSIS check
 bash dev/scripts/fullcell_chain_cost/sampler/sampler.sh <outdir> all      # starts, warm-up, arms A, B, C, merge
-# the summary: from a detached worktree at 91f0236 (43b08ea plus the review's merge fixes)
-bash dev/scripts/fullcell_chain_cost/sampler/sampler.sh <outdir> merge
 # the Gaussian check (no saved state): at 745321a or later
 julia --project dev/scripts/fullcell_chain_cost/sampler/resonance.jl <outdir>
 ```
@@ -367,5 +372,5 @@ julia --project dev/scripts/fullcell_chain_cost/sampler/resonance.jl <outdir>
 `SMOKE=1` runs every stage at toy size: 2 chains of 3 draws, 3 warm-up iterations and 8
 importance draws. The smokes are `infercell-kim229-smoke-bcda86d` and
 `infercell-kim229-smoke-9e1cf9e`. At 3 draws a chain the merge's iid R̂ floor is
-undefined, so a smoke merge at `43b08ea` or later stops there (job 22207648), after every
-arm's table.
+undefined, so a smoke merge at `43b08ea` or later stops there (job 22207648): after the
+tables for arms 0, A and B, and before it writes any summary.

@@ -1,6 +1,6 @@
 # KIM-229: serial gradients per posterior, by scheme
 
-Commit `91f0236`, merge job 22208041. Seconds per gradient for the wall-clock column: 35.43 s (check job 22025387, ForwardDiff median of 3). KIM-92's own chains ran at 42.8–48.4 s per leapfrog step. Thresholds: bulk ESS ≥ 100 on all 21 parameters, R̂ ≤ 1.02 (gate 5's draft, reported).
+Commit `00324f4`, merge job 22208553. Seconds per gradient for the wall-clock column: 35.43 s (check job 22025387, ForwardDiff median of 3). KIM-92's own chains ran at 42.8–48.4 s per leapfrog step. Thresholds: bulk ESS ≥ 100 on all 21 parameters, R̂ ≤ 1.02 (gate 5's draft, reported).
 
 ## Setup, before any chain or draw
 
