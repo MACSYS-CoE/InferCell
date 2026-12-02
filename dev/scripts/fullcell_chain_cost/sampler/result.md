@@ -8,7 +8,8 @@ KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
 - **Outputs and logs:** `/fred/oz022/tkimpson/infercell-kim229-2026-11-30/`. Archived
   with `SHA256SUMS` in `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-02/`.
 - **In `results/`:** copies of `summary.md`, `summary.tsv`, `baseline.md`, `check.md`,
-  `resonance.md`, `resonance.tsv` and `jobs.tsv`, and `check_psis.md`, copied from the
+  `resonance.md`, `resonance.tsv` and `jobs.tsv` (which lists 22207649, a merge that
+  never ran: it waited on the failed smoke merge 22207648), and `check_psis.md`, copied from the
   log of job 22025389 (the PSIS check writes no file of its own).
 - **Archives:** the review's merge (22208553) is in
   `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-03/`, with its own
@@ -69,8 +70,8 @@ node.
     N·log10 N for N = 80 draws, so the cap, not the chains, set its crossing. Arm B's is
     143.1 and arm 0's 133.7, both below their caps.
 - **Most of arm A's deep warm-up trees came at step sizes where NUTS on a whitened
-  Gaussian also builds long trees.** Warm-up iterations at those step sizes that stayed
-  shallow were not counted.
+  Gaussian also builds long trees.** How many warm-up iterations at those step sizes
+  stayed shallow was not tallied.
   - **The Gaussian check (job 22192531, post hoc).** It ran Turing's NUTS kernel on a
     21-dimensional standard normal with the identity metric, which is what an exact
     dense metric makes of a Gaussian. A leapfrog step of size ε turns each direction
@@ -188,7 +189,7 @@ on the issue.
   - AdvancedHMC 0.8.3's initial search doubles ε from 0.1 until the acceptance ratio
     drops below ½, then bisects [ε, 2ε]. A midpoint whose ratio is below ¼ replaces the
     upper end; any other moves ε or ends the search. Every search here returned exactly
-    0.1·2ʲ, so every midpoint was below ¼.
+    0.1·2ʲ.
   - Arm A's search took 107 gradients and 4,326 s, measured by a counting Hamiltonian
     (job 22026445). That is the most a search ending at 1.6 can cost, so its bisection
     ran to its cap of 100.
@@ -242,8 +243,8 @@ The real posterior is not exactly Gaussian and the metric not exactly its covari
 so these edges need not sit at the same step sizes there. Arm A's deep warm-up trees
 came at:
 
-- 0.769–0.815, inside the n = 8 window, though deeper than the Gaussian at 0.815 (depth
-  10, against at most 7 at 0.80 and 9 at 0.82);
+- 0.769–0.815, inside the n = 8 window. At 0.815 arm A's tree reached depth 10; the
+  Gaussian's deepest at 0.80 and 0.82 are 7 and 9;
 - 1.425, inside the n = 4 window, where the Gaussian takes 734 steps on average and
   arm A's tree took 1,023;
 - 1.6, outside every window, where the Gaussian takes 21 steps on average and reaches
@@ -330,8 +331,8 @@ These points are argued, not measured.
 ## Changes from the plan
 
 - **The step-size search's gradients were not measured at first.** Arm A's are measured
-  since `9e1cf9e`, before the real run. Since the review (`00324f4`) no count includes a
-  search; each is stated beside the tables.
+  since `9e1cf9e`, before the real run. Since the review (`c56f3e5`, first run at
+  `91f0236`) no count includes a search; each is stated beside the tables.
 - **Two merge additions were made after the first merge (22026449) was read.** They are
   the R̂ split into bulk and tail with the iid noise floor, and the warm-up's depth
   breakdown. They explain its numbers and change none of them.
@@ -340,8 +341,9 @@ These points are argued, not measured.
 - **After review (PR #232) the merge's accounting changed** (`00324f4`, merge
   22208553, superseding 22192363 and the review's first rerun, 22208041). Every arm
   counts the warm-up its chains ran after, with no step-size search; the discard table
-  counts discarded draws per chain; each ESS crossing gives its min ESS, the estimator's
-  cap (after it splits each chain in two) and max R̂. Arm A's serial and total counts
+  counts discarded draws per chain; each ESS crossing gives its min ESS and max R̂, and
+  says so when the min ESS is the estimator's cap (computed after it splits each chain in
+  two; `summary.tsv` gives the cap for every row). Arm A's serial and total counts
   and arm B's serial counts moved; arm B's totals and every ESS, R̂ and SD ratio did
   not.
 - **The plan's PSIS check was k̂ within 0.05 of 1 − 1/σ² for Gaussian pairs.** The code
