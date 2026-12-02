@@ -36,7 +36,8 @@
 #   is <out> t        arm C's task t of NTASK: the log density at draws t, t + NTASK, …,
 #                     each timed, to is_<t>.jls;
 #   merge <out>       every arm's table, to summary.md and summary.tsv.
-# A finished stage's output is never rewritten: a stage that finds it returns.
+# A finished stage's output is never rewritten: a stage that finds it returns. The
+# exception is merge, which reads the others and rewrites summary.* each time it runs.
 # SMOKE=1: K = 2 chains of 3 draws, 3 warm-up iterations, tree depth ≤ 3, 8 importance
 # draws over 2 tasks. A plumbing pass on the real target, never a result.
 
@@ -135,9 +136,6 @@ function run_check(out)
     t_val, ts_val = timed3(() -> mixed_logdensity(f.s, L.x))
     t_grad, ts_grad = timed3(() -> ForwardDiff.gradient(y -> mixed_logdensity(f.s, y), L.x))
     ok = e_map <= LOGDENSITY_RTOL && e_ref <= LOGDENSITY_RTOL
-    save(out, "check", (; lp_map, lp_ref, lp_map_kim178 = L.lp_map, lp_ref_kim178 = L.lp_ref,
-                        e_map, e_ref, ok, t_val, ts_val, t_grad, ts_grad, nfloor = L.nfloor);
-         stage = "check")
     io = IOBuffer()
     p(xs...) = println(io, xs...)
     p("# KIM-229 check: the target, and the cost of a density and a gradient\n")
@@ -154,7 +152,12 @@ function run_check(out)
                L.nfloor, L.floor, L.eigenvalues[1]))
     write(joinpath(out, "check.md"), String(take!(io)))
     print(read(joinpath(out, "check.md"), String))
+    # check.jls is written only on a pass: `sampler.sh all` needs it, so a failed check
+    # stops the arms.
     ok || error("the target does not reproduce KIM-178's log densities")
+    save(out, "check", (; lp_map, lp_ref, lp_map_kim178 = L.lp_map, lp_ref_kim178 = L.lp_ref,
+                        e_map, e_ref, ok, t_val, ts_val, t_grad, ts_grad, nfloor = L.nfloor);
+         stage = "check")
 end
 
 # ---------------------------------------------------------------- shared sampler pieces
@@ -206,7 +209,9 @@ hamiltonian(metric, ldf) = AHMC.Hamiltonian(metric, Base.Fix1(LDP.logdensity, ld
 # diagonal one, and in place of Stan's windowed adaptor the step-size adaptor alone, so
 # the metric is never renewed (AdvancedHMC's `update(h, ::StepSizeAdaptor)` returns h).
 # The initial step-size search spends gradients that no iteration's `n_steps` records,
-# so it runs on a copy of the Hamiltonian that counts them: `search` is (; grads, seconds).
+# so it runs on a copy of the Hamiltonian that counts them: `search` is (; grads, seconds),
+# the search's own phase point included. The chain's start phase point `z` (one gradient,
+# as every chain in every arm spends once) is not counted.
 function dense_state(rng, model, spl, x0, Σ)
     vi, theta, ldf = start_vi(rng, model, spl, x0)
     h = hamiltonian(AHMC.DenseEuclideanMetric(copy(Σ)), ldf)
@@ -460,14 +465,16 @@ end
 
 # Truncation table for K chains of draws X (n × P × K) with per-iteration leapfrog steps
 # S (n × K): for each chain count k in KS (≤ K) and each n in `ns`, the smallest bulk
-# ESS and the largest R̂ over the parameters, and the serial and total leapfrog steps
-# after `warm` (serial) and `warm_cpu` (total) warm-up steps.
-function truncation(X, S, ns; warm = 0, warm_cpu = warm, ks = filter(<=(size(X, 3)), collect(KS)))
+# ESS and the largest R̂ over draws skip + 1 to skip + n of chains 1 to k, and the serial
+# and total leapfrog steps after `warm` (serial) and `warm_cpu` (total) warm-up steps.
+# The steps count each of the k chains from its first draw, the `skip` discarded ones
+# included, and the serial count is the slowest of those k chains.
+function truncation(X, S, ns; skip = 0, warm = 0, warm_cpu = warm, ks = filter(<=(size(X, 3)), collect(KS)))
     rows = NamedTuple[]
     for k in ks, n in ns
-        n <= size(X, 1) || continue
-        rh, es = diagnostics(X[1:n, :, 1:k])
-        cs = vec(sum(S[1:n, 1:k]; dims = 1))
+        skip + n <= size(X, 1) || continue
+        rh, es = diagnostics(X[(skip + 1):(skip + n), :, 1:k])
+        cs = vec(sum(S[1:(skip + n), 1:k]; dims = 1))
         push!(rows, (; k, n, min_ess = minimum(es), argmin_ess = argmin(es), max_rhat = maximum(rh),
                      serial = warm + maximum(cs), cpu = warm_cpu + sum(cs)))
     end
@@ -478,15 +485,25 @@ first_reaching(rows, k; rhat = false) =
     something(findfirst(r -> r.k == k && r.min_ess >= ESS_MIN && (!rhat || r.max_rhat <= RHAT_MAX), rows),
               0)
 
+# MCMCDiagnosticTools caps a bulk ESS at N·log10 N for N draws in all (k·n here). A
+# crossing whose min ESS sits at the cap was set by the estimator's ceiling, not by how
+# well the chains mix, so each crossing is reported with its min ESS and its max R̂.
+ess_cap(r) = r.k * r.n * log10(r.k * r.n)
+at_cap(r) = r.min_ess >= ess_cap(r) * (1 - 1e-9)
+at_crossing(r) = @sprintf("min ESS %.1f%s, max R̂ %.3f", r.min_ess,
+                          at_cap(r) ? @sprintf(" = the cap %.1f", ess_cap(r)) : "", r.max_rhat)
+
 # ---------------------------------------------------------------- arm 0
 
 # The gradients KIM-92's initial step-size search spent, which no iteration's `n_steps`
 # records, deduced from where it ended. AdvancedHMC 0.8.3's `find_good_stepsize` doubles ϵ
-# from 0.1 and stops at the first ϵ whose ratio is below ½, then bisects [ϵ, 2ϵ]; both ends
-# are then below the bisection's floor of ¼, so each midpoint replaces the upper end and the
-# search returns ϵ = 0.1·2ʲ unchanged. A start of exactly 0.1·2ʲ therefore cost 1 gradient
-# for the phase point, 1 for the direction, j + 1 crossing steps and a bisection of 100
-# steps, or fewer only if it stopped once the midpoint rounded to ϵ itself (`nmin`).
+# from 0.1 and stops at the first ϵ = 0.1·2ʲ whose acceptance ratio is below ½ (its
+# evaluations lag the doubling by one, so that ϵ is the last one evaluated), then bisects
+# [ϵ, 2ϵ]. A midpoint whose ratio is below ¼ replaces the upper end; any other moves ϵ or
+# ends the search. A returned ϵ of exactly 0.1·2ʲ therefore means every midpoint's ratio
+# was below ¼, and the search cost 1 gradient for its phase point, 1 for the direction,
+# j + 1 crossing steps and a bisection of 100 steps, or fewer only if the midpoint rounded
+# to ϵ itself first (`nmin`).
 # Arm A's own search is counted directly (`dense_state`).
 function search_bounds(eps0)
     j = round(Int, log2(eps0 / 0.1))
@@ -607,9 +624,9 @@ function run_merge(out)
     io = IOBuffer()
     p(xs...) = println(io, xs...)
     tsv = IOBuffer()
-    println(tsv, "scheme\tk\tn\tmin_ess\tmax_rhat\tserial_steps\ttotal_steps")
+    println(tsv, "scheme\tk\tn\tmin_ess\tess_cap\tmax_rhat\tserial_steps\ttotal_steps")
     for r in b.rows
-        println(tsv, "arm0\t", r.k, '\t', r.n, '\t', r.min_ess, '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
+        println(tsv, "arm0\t", r.k, '\t', r.n, '\t', r.min_ess, '\t', ess_cap(r), '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
     end
     p("# KIM-229: serial gradients per posterior, by scheme\n")
     p("Commit `", COMMIT, "`, merge job ", JOB, ". Seconds per gradient for the wall-clock column: ",
@@ -621,24 +638,25 @@ function run_merge(out)
     replay_err = abs(wbar[end] / w.eps - 1)
     replay_err <= 1e-10 || error("the dual-averaging replay ends at $(wbar[end]), not the adapted $(w.eps)")
     wsettle = settle_iter(wbar)
-    wsettle_steps = w.search.grads + sum(w.chain[:n_steps][1:wsettle])
+    wsettle_steps = sum(w.chain[:n_steps][1:wsettle])
     arms = Dict{String, Any}()
     for arm in ("A", "B")
         c = arm_chains(out, arm, P)
-        # Arm A's warm-up counts its step-size search (counted); arm 0's and B's tables
-        # count leapfrog steps only, and their search is stated as a deduced range.
-        warm = arm == "A" ? wsteps + w.search.grads : maximum(b.warm)
-        warm_cpu = arm == "A" ? wsteps + w.search.grads : b.warm[1]
+        # One convention for every arm: the tables count the leapfrog steps of the warm-up
+        # each arm's chains actually ran after. Arm A's is its own; arm B's is KIM-92
+        # chain 1's, which it reused; arm 0's are its four (in `baseline`). The initial
+        # step-size search is in no table: it is stated beside them, counted for arm A
+        # and deduced for arms 0 and B (`search_bounds`).
+        warm = arm == "A" ? wsteps : b.warm[1]
+        warm_cpu = warm
         ns = vcat(5:5:NDRAW)
         rows = truncation(c.X, c.S, ns; warm, warm_cpu)
-        rows_d = NDRAW > 10 ? truncation(c.X[11:end, :, :], c.S[11:end, :], 5:5:(NDRAW - 10);
-                                         warm = warm + maximum(sum(c.S[1:10, :]; dims = 1)),
-                                         warm_cpu = warm_cpu + sum(c.S[1:10, :])) : NamedTuple[]
+        rows_d = truncation(c.X, c.S, 5:5:(NDRAW - 10); skip = 10, warm, warm_cpu)
         rh, es = diagnostics(c.X)
         m, s = vec(mean(pooled(c.X); dims = 1)), vec(std(pooled(c.X); dims = 1))
         arms[arm] = (; c, warm, rows, rows_d, rh, es, parts = rhat_parts(c.X), v = versus_reference(m, s, es, b))
         for r in rows
-            println(tsv, "arm", arm, '\t', r.k, '\t', r.n, '\t', r.min_ess, '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
+            println(tsv, "arm", arm, '\t', r.k, '\t', r.n, '\t', r.min_ess, '\t', ess_cap(r), '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
         end
     end
     # Arm C.
@@ -687,8 +705,8 @@ function run_merge(out)
       " gradients per chain (deduced from its start step sizes ", join((@sprintf("%.4g", e) for e in b.eps0), ", "),
       "; baseline.md).")
     reach(rows, i) = i == 0 ? "not reached" :
-                     @sprintf("n = %d per chain, %d serial steps (%.1f h at %.1f s), %d total", rows[i].n,
-                              rows[i].serial, rows[i].serial * g / 3600, g, rows[i].cpu)
+                     @sprintf("n = %d per chain, %d serial steps (%.1f h at %.1f s), %d total; %s", rows[i].n,
+                              rows[i].serial, rows[i].serial * g / 3600, g, rows[i].cpu, at_crossing(rows[i]))
     p("- ESS ≥ 100: ", reach(b.rows, i0), ".")
     p("- and R̂ ≤ 1.02: ", reach(b.rows, i1), ".\n")
 
@@ -697,10 +715,10 @@ function run_merge(out)
         p("## Arm ", arm, arm == "A" ? ": dense Laplace metric, step size adapted alone, K short chains" :
                                        ": KIM-92's adapted state (chain 1), K short chains", "\n")
         if arm == "A"
-            p(@sprintf("Warm-up (job %s): a step-size search of %d gradients (%.0f s, counted), then %d iterations, %d leapfrog steps, %d numerical errors, max depth %d; the tables count both. ",
+            p(@sprintf("Warm-up (job %s): a step-size search of %d gradients (%.0f s, counted; in no table, as for arms 0 and B), then %d iterations, %d leapfrog steps, %d numerical errors, max depth %d; the tables count the leapfrog steps. ",
                        raw(out, "warmup").job, w.search.grads, w.search.seconds, NADAPT_A, wsteps,
                        count(vec(w.chain[:numerical_error]) .> 0), maximum(w.chain[:tree_depth])),
-              @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d gradients with the search: what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
+              @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d leapfrog steps (the search not included): what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
                        w.eps0, w.eps, replay_err, wsettle, wsettle_steps))
             ws, wd, we = vec(w.chain[:n_steps]), vec(w.chain[:tree_depth]), vec(w.chain[:step_size])
             deep = findall(>=(5), wd)
@@ -710,29 +728,31 @@ function run_merge(out)
               @sprintf("); the other %d took %d, %.1f per iteration.", length(ws) - length(deep),
                        wsteps - sum(ws[deep]), (wsteps - sum(ws[deep])) / max(1, length(ws) - length(deep))))
         else
-            p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d steps; the K chains' serial warm-up is counted as the slowest KIM-92 warm-up, %d steps, without its step-size search (as arm 0). Step size %.4g.",
-                       b.warm[1], maximum(b.warm), a.c.eps))
+            p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d leapfrog steps, the warm-up the K chains reused and the one the tables count; its step-size search (%s gradients, deduced) is in no table, as for arm 0. KIM-92's four warm-ups, on four seeds and starts, took %s steps. Step size %.4g.",
+                       b.warm[1], "$(b.search[1].lo)–$(b.search[1].hi)", join(b.warm, ", "), a.c.eps))
         end
         p(@sprintf("\nChains: %d × %d draws; %.2f steps per draw (mean), max depth %d, %d numerical errors, mean acceptance %.3f. Hours per chain: %.1f–%.1f.\n",
                    K, NDRAW, mean(a.c.S), maximum(a.c.D), count(a.c.E), mean(a.c.A),
                    minimum(a.c.seconds) / 3600, maximum(a.c.seconds) / 3600))
-        p("| chains | first n with ESS ≥ 100 | serial steps | wall-clock at ", @sprintf("%.1f", g), " s | total steps | first n with R̂ ≤ 1.02 too | serial steps |")
-        p("|---|---|---|---|---|---|---|")
+        p("| chains | first n with ESS ≥ 100 | there | serial steps | wall-clock at ", @sprintf("%.1f", g), " s | total steps | first n with R̂ ≤ 1.02 too | serial steps |")
+        p("|---|---|---|---|---|---|---|---|")
         for k in filter(<=(K), collect(KS))
             j0, j1 = first_reaching(a.rows, k), first_reaching(a.rows, k; rhat = true)
-            p(@sprintf("| %d | %s | %s | %s | %s | %s | %s |", k,
-                       j0 == 0 ? "—" : string(a.rows[j0].n), j0 == 0 ? "—" : string(a.rows[j0].serial),
+            p(@sprintf("| %d | %s | %s | %s | %s | %s | %s | %s |", k,
+                       j0 == 0 ? "—" : string(a.rows[j0].n), j0 == 0 ? "—" : at_crossing(a.rows[j0]),
+                       j0 == 0 ? "—" : string(a.rows[j0].serial),
                        j0 == 0 ? "—" : @sprintf("%.1f h", a.rows[j0].serial * g / 3600),
                        j0 == 0 ? "—" : string(a.rows[j0].cpu),
                        j1 == 0 ? "—" : string(a.rows[j1].n), j1 == 0 ? "—" : string(a.rows[j1].serial)))
         end
         if !isempty(a.rows_d)
             p("\nWith the first 10 draws of each chain discarded (their steps counted as warm-up):\n")
-            p("| chains | first n kept with ESS ≥ 100 | serial steps | first n with R̂ ≤ 1.02 too | serial steps |")
-            p("|---|---|---|---|---|")
+            p("| chains | first n kept with ESS ≥ 100 | there | serial steps | first n with R̂ ≤ 1.02 too | serial steps |")
+            p("|---|---|---|---|---|---|")
             for k in filter(<=(K), collect(KS))
                 j0, j1 = first_reaching(a.rows_d, k), first_reaching(a.rows_d, k; rhat = true)
-                p(@sprintf("| %d | %s | %s | %s | %s |", k, j0 == 0 ? "—" : string(a.rows_d[j0].n),
+                p(@sprintf("| %d | %s | %s | %s | %s | %s |", k, j0 == 0 ? "—" : string(a.rows_d[j0].n),
+                           j0 == 0 ? "—" : at_crossing(a.rows_d[j0]),
                            j0 == 0 ? "—" : string(a.rows_d[j0].serial), j1 == 0 ? "—" : string(a.rows_d[j1].n),
                            j1 == 0 ? "—" : string(a.rows_d[j1].serial)))
             end
