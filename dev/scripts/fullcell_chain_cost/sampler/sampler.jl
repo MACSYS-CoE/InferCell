@@ -36,7 +36,8 @@
 #   is <out> t        arm C's task t of NTASK: the log density at draws t, t + NTASK, …,
 #                     each timed, to is_<t>.jls;
 #   merge <out>       every arm's table, to summary.md and summary.tsv.
-# A finished stage's output is never rewritten: a stage that finds it returns.
+# A finished stage's output is never rewritten: a stage that finds it returns. The
+# exception is merge, which reads the others and rewrites summary.* each time it runs.
 # SMOKE=1: K = 2 chains of 3 draws, 3 warm-up iterations, tree depth ≤ 3, 8 importance
 # draws over 2 tasks. A plumbing pass on the real target, never a result.
 
@@ -135,9 +136,6 @@ function run_check(out)
     t_val, ts_val = timed3(() -> mixed_logdensity(f.s, L.x))
     t_grad, ts_grad = timed3(() -> ForwardDiff.gradient(y -> mixed_logdensity(f.s, y), L.x))
     ok = e_map <= LOGDENSITY_RTOL && e_ref <= LOGDENSITY_RTOL
-    save(out, "check", (; lp_map, lp_ref, lp_map_kim178 = L.lp_map, lp_ref_kim178 = L.lp_ref,
-                        e_map, e_ref, ok, t_val, ts_val, t_grad, ts_grad, nfloor = L.nfloor);
-         stage = "check")
     io = IOBuffer()
     p(xs...) = println(io, xs...)
     p("# KIM-229 check: the target, and the cost of a density and a gradient\n")
@@ -154,7 +152,12 @@ function run_check(out)
                L.nfloor, L.floor, L.eigenvalues[1]))
     write(joinpath(out, "check.md"), String(take!(io)))
     print(read(joinpath(out, "check.md"), String))
+    # check.jls is written only on a pass: `sampler.sh all` needs it, so a failed check
+    # stops the arms.
     ok || error("the target does not reproduce KIM-178's log densities")
+    save(out, "check", (; lp_map, lp_ref, lp_map_kim178 = L.lp_map, lp_ref_kim178 = L.lp_ref,
+                        e_map, e_ref, ok, t_val, ts_val, t_grad, ts_grad, nfloor = L.nfloor);
+         stage = "check")
 end
 
 # ---------------------------------------------------------------- shared sampler pieces
@@ -206,7 +209,9 @@ hamiltonian(metric, ldf) = AHMC.Hamiltonian(metric, Base.Fix1(LDP.logdensity, ld
 # diagonal one, and in place of Stan's windowed adaptor the step-size adaptor alone, so
 # the metric is never renewed (AdvancedHMC's `update(h, ::StepSizeAdaptor)` returns h).
 # The initial step-size search spends gradients that no iteration's `n_steps` records,
-# so it runs on a copy of the Hamiltonian that counts them: `search` is (; grads, seconds).
+# so it runs on a copy of the Hamiltonian that counts them: `search` is (; grads, seconds),
+# the search's own phase point included. The chain's start phase point `z` (one gradient,
+# as every chain in every arm spends once) is not counted.
 function dense_state(rng, model, spl, x0, Σ)
     vi, theta, ldf = start_vi(rng, model, spl, x0)
     h = hamiltonian(AHMC.DenseEuclideanMetric(copy(Σ)), ldf)
@@ -492,11 +497,13 @@ at_crossing(r) = @sprintf("min ESS %.1f%s, max R̂ %.3f", r.min_ess,
 
 # The gradients KIM-92's initial step-size search spent, which no iteration's `n_steps`
 # records, deduced from where it ended. AdvancedHMC 0.8.3's `find_good_stepsize` doubles ϵ
-# from 0.1 and stops at the first ϵ whose ratio is below ½, then bisects [ϵ, 2ϵ]; both ends
-# are then below the bisection's floor of ¼, so each midpoint replaces the upper end and the
-# search returns ϵ = 0.1·2ʲ unchanged. A start of exactly 0.1·2ʲ therefore cost 1 gradient
-# for the phase point, 1 for the direction, j + 1 crossing steps and a bisection of 100
-# steps, or fewer only if it stopped once the midpoint rounded to ϵ itself (`nmin`).
+# from 0.1 and stops at the first ϵ = 0.1·2ʲ whose acceptance ratio is below ½ (its
+# evaluations lag the doubling by one, so that ϵ is the last one evaluated), then bisects
+# [ϵ, 2ϵ]. A midpoint whose ratio is below ¼ replaces the upper end; any other moves ϵ or
+# ends the search. A returned ϵ of exactly 0.1·2ʲ therefore means every midpoint's ratio
+# was below ¼, and the search cost 1 gradient for its phase point, 1 for the direction,
+# j + 1 crossing steps and a bisection of 100 steps, or fewer only if the midpoint rounded
+# to ϵ itself first (`nmin`).
 # Arm A's own search is counted directly (`dense_state`).
 function search_bounds(eps0)
     j = round(Int, log2(eps0 / 0.1))
