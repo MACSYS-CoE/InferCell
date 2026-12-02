@@ -8,7 +8,11 @@ KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
 - **Outputs and logs:** `/fred/oz022/tkimpson/infercell-kim229-2026-11-30/`. Archived
   with `SHA256SUMS` in `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-02/`.
 - **In `results/`:** copies of `summary.md`, `summary.tsv`, `baseline.md`, `check.md`,
-  `resonance.md`, `resonance.tsv` and `jobs.tsv`.
+  `resonance.md`, `resonance.tsv` and `jobs.tsv`, and `check_psis.md`, copied from the
+  log of job 22025389 (the PSIS check writes no file of its own).
+- **Archives:** the review's merge (22208041) is in
+  `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-03/`, with its own
+  `SHA256SUMS`; the 2026-12-02 archive is unchanged.
 - **Code:** every arm ran at `9e1cf9e`. The summary is merge job 22208041 at `91f0236`
   (`43b08ea` plus the review's merge fixes, on branch `tomkimpson/kim-229-merge-fixes`).
   It supersedes merges 22192363 and 22026449. The Gaussian check is job 22192531 at
@@ -96,8 +100,10 @@ node.
 - **Not measured:**
   - the full cell;
   - Laplace IS on a posterior far from Gaussian;
-  - a warm-up that avoids the resonance windows, for example by starting the step size
-    below 0.76, jittering it, or adapting a dense metric in windows.
+  - a second warm-up of arm A, to see how much one warm-up's length varies;
+  - a warm-up that keeps the step size out of the Gaussian's windows of long trees, for
+    example by starting it below 0.76, jittering it, or adapting a dense metric in
+    windows.
 
 ## Per scheme
 
@@ -177,19 +183,21 @@ on the issue.
 - **Only the step size adapted.** It used dual averaging over 75 iterations, from one
   warm-up chain. Then 16 chains of 100 ran on the shared metric and step size, from 16
   draws of N(MAP, (−H)⁻¹). Arm B started from the same 16 draws.
-- **The step-size search is counted.**
-  - AdvancedHMC's initial search doubles from 0.1 until the acceptance ratio drops below
-    ½. It then bisects an interval whose two ends are both below ½, so it runs to its
-    cap of 100 iterations.
-  - Arm A's search took 107 gradients and 4,326 s (job 22026445).
+- **The step-size search.**
+  - AdvancedHMC 0.8.3's initial search doubles ε from 0.1 until the acceptance ratio
+    drops below ½, then bisects [ε, 2ε]. A midpoint whose ratio is below ¼ replaces the
+    upper end; any other moves ε or ends the search. Every search here returned exactly
+    0.1·2ʲ, so every midpoint was below ¼ and the bisection ran to its cap of 100.
+  - Arm A's search took 107 gradients and 4,326 s, counted (job 22026445).
   - KIM-92's searches were not logged. From their start step sizes of 1.6 and 3.2,
-    each cost 61–108 gradients (baseline 22025388). They are left out of arm 0's and
-    arm B's counts, and stated beside them.
-- **Gradients until the step size settles: 3,392, including the search.**
+    each cost 61–108 gradients (baseline 22025388).
+  - No table counts any search. Nor does any count include each chain's start phase
+    point, one gradient per chain in every arm.
+- **Leapfrog steps until the step size settles: 3,285, plus the search's 107.**
   - The replayed running average stays within 10% of its final value from iteration 49
-    on (job 22192363).
+    on (job 22208041).
   - This is read post hoc. No chain ran on a step size stopped there.
-- **Where the warm-up's steps went** (job 22192363):
+- **Where the warm-up's steps went** (job 22208041):
 
   | iteration | depth | steps | step size |
   |---|---|---|---|
@@ -249,9 +257,10 @@ came at:
   - 14.0–17.2 h per chain.
 - **Diagnostics over all 16 × 100 draws:** min bulk ESS 2,016, max R̂ 1.022. 15 of 21
   log SD ratios are within 2 MC SE.
-- **What is counted as warm-up.** Reusing a warm-up saves its cost only where a warm-up
-  already exists. On the full cell none does, so the warm-up is counted as KIM-92's
-  slowest, 3,780 steps.
+- **What is counted as warm-up.** The tables count KIM-92 chain 1's warm-up, 2,761
+  steps, because that is the one the chains reused. Reusing a warm-up saves its cost
+  only where one already exists; on the full cell none does, so this scheme would pay
+  one. KIM-92's four took 2,761–3,780 steps.
 
 ## Arm C: Laplace importance sampling
 
@@ -294,6 +303,9 @@ came at:
   and B, so the true MC SE of an SD is larger and more ratios would fall within 2 SE.
 - **No scheme shows a bias beyond 8% in SD or 0.08 SD in mean** on any of the 21
   parameters. The per-parameter table is in `results/summary.md`.
+- **ENO's mean sits +0.06 to +0.08 reference SD above KIM-92's in all three schemes**
+  (job 22208041). A shift shared by three independent schemes is more likely the
+  reference's own Monte Carlo error than a bias in each; this was not tested.
 
 ## Bearing on the full cell (KIM-194)
 
@@ -320,8 +332,13 @@ These points are argued, not measured.
 - **Two merge additions were made after the first merge (22026449) was read.** They are
   the R̂ split into bulk and tail with the iid noise floor, and the warm-up's depth
   breakdown. They explain its numbers and change none of them.
-- **The resonance check (job 22192408) is post hoc.** The deep trees in arm A's warm-up
-  prompted it.
+- **The Gaussian check (job 22192531, superseding 22192408) is post hoc.** The deep
+  trees in arm A's warm-up prompted it.
+- **After review (PR #232) the merge's accounting changed** (`91f0236`, merge
+  22208041, superseding 22192363). Every arm counts the warm-up its chains ran after,
+  with no step-size search; the discard table counts discarded draws per chain; each ESS
+  crossing gives its min ESS, the estimator's cap and max R̂. Only the serial and total
+  counts of arms A and B moved; no ESS, R̂ or SD ratio changed.
 - **The plan's PSIS check was k̂ within 0.05 of 1 − 1/σ² for Gaussian pairs.** The code
   gates on Pareto weights with known k instead, plus E[x²] at σ² = 1.25. The Gaussian
   k̂ only approaches 1 − 1/σ² asymptotically, and at σ² = 4 it reads 0.586.
