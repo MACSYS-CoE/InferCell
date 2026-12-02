@@ -2,8 +2,9 @@
 # 7.7's ulp ladder and 14.2 check 1b's moiety drift, on whichever stack runs it.
 # Diagnostic only: it asserts nothing, so it prints what the tests compare.
 #
-#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|142
+#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142
 using Test, InferCell, JumpProcesses, Random, Logging, Printf
+using OrdinaryDiffEq: Rodas5P, solve
 
 # The test files lean on the suite's helper files (CoreAStub, LangevinBlock, …):
 # include every one runtests.jl includes, in its order.
@@ -43,4 +44,45 @@ function check142()
     end
 end
 
-ARGS[1] == "77" ? check77() : ARGS[1] == "142" ? check142() : error("77 or 142")
+# 7.7 at each rung of its ladder: the solver's step counts, and each carrier's
+# sum residual in ulps at each of the 11 saves (the test takes the maximum), then at
+# the tightest rung over every step the solver took, to see how it accumulates.
+function steps77()
+    global_logger(ConsoleLogger(stderr, Logging.Warn))     # the testset runs quietly
+    try   # on the new stack 7.7 fails, and the file's testset throws at its end
+        include(joinpath(TESTDIR, "test_corea_pts_transport.jl"))
+    catch err
+        err isa Test.TestSetException || rethrow()
+    end
+    Base.invokelatest(steps77_body)      # the include defined what the body calls
+end
+
+function steps77_body()
+    models = [Main.HeldMetabolites(), PtsTransport()]
+    ladder = [(1e-4, 1e-2), (1e-6, 1e-4), (1e-8, 1e-6), (1e-10, 1e-8), (1e-12, 1e-10),
+              (1e-14, 1e-12)]
+    ulps(sol, i, j) = (s0 = sol.u[1][i] + sol.u[1][j];
+                       [abs((u[i] + u[j]) - s0) / eps(s0) for u in sol.u])
+    for (a, r) in ladder
+        sol = Main.integrate_pts(models; abstol = a, reltol = r)
+        st = sol.stats
+        @printf("rung abstol %.0e: naccept %d nreject %d nf %d njacs %d\n",
+                a, st.naccept, st.nreject, st.nf, st.njacs)
+        for (unphos, phos, _) in Main.PTS_CARRIERS
+            i, j = Main._gidx(models, unphos), Main._gidx(models, phos)
+            println("  ", unphos, " ulps at saves ", Int.(round.(ulps(sol, i, j))))
+        end
+    end
+    prob = build_problem(models; tspan = (0.0, 600.0))
+    sol = solve(prob, Rodas5P(); abstol = 1e-14, reltol = 1e-12)   # every step saved
+    println("tightest rung, every step: ", length(sol.t), " saves")
+    for (unphos, phos, _) in Main.PTS_CARRIERS
+        i, j = Main._gidx(models, unphos), Main._gidx(models, phos)
+        u = ulps(sol, i, j)
+        k = argmax(u)
+        @printf("  %s max %.0f ulps at step %d of %d (t = %.3f s); at the end %.0f\n",
+                unphos, u[k], k, length(u), sol.t[k], u[end])
+    end
+end
+
+ARGS[1] == "77" ? check77() : ARGS[1] == "77steps" ? steps77() : ARGS[1] == "142" ? check142() : error("77 or 142")
