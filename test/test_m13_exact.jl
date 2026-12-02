@@ -140,9 +140,10 @@ end
     end
     @test nchecked > 0
     # The fork's breakpoint, directly: a walk drawn over 60 s from t = 0 that copies a
-    # gene. Each copied gene's birth rate steps at the fork step's time, from k to 2k
-    # (k·G with G from 1 to 2), and the window's log transition probability is the
-    # two-piece one, checked against a dense matrix exponential at a large cap.
+    # gene. Each copied gene's birth rate steps at its own fork step's time, from k to
+    # 2k (k·G with G from 1 to 2). Given those pieces, the window's log transition
+    # probability is the two-piece one, checked against a dense matrix exponential at
+    # a large cap.
     forks = tm.walk[(end - 1):end]
     u0 = copy(base.jump.u)
     walk = InferCell._NO_EVENTS
@@ -153,19 +154,27 @@ end
     end
     @test any(in(forks), walk.reactions)
     pieces = InferCell._birth_pieces(base, tm, u0, walk, 0.0, 60.0)
+    # Fork step 1 copies JCVISYN3A_0779 and step 2 JCVISYN3A_0607 (M13_FORK_GENES).
+    loci = [h.locus for h in only(m for m in m13_models(; walk = M13X_WALK)
+                                  if m isa CoreATranscription).genes]
     copied = 0
     for (g, pc) in enumerate(pieces)
+        own = forks[findfirst(==(loci[g]), M13_FORK_GENES)]
+        k = findfirst(==(own), walk.reactions)
+        # A gene's rate steps if and only if its own fork step fires, at that time.
+        @test (pc.s >= 0) == (k !== nothing)
         pc.s < 0 && continue
         copied += 1
-        # The fork step that copies gene g: the first one after which its rate moves.
-        tf = walk.times[findfirst(in(forks), walk.reactions)]
-        @test pc.s in [x for (x, r) in zip(walk.times, walk.reactions) if r in forks]
-        @test pc.s >= tf
+        @test pc.s == walk.times[k]
         @test pc.k2 ≈ 2 * pc.k rtol = 1e-14
         k, μ = InferCell._birth_death(base, tm, g, u0)
         @test pc.k == k && pc.μ == μ
     end
     @test copied >= 1
+    # The same walk a window later: the breakpoint is measured from the span's start.
+    later = InferCell._birth_pieces(base, tm, u0, WindowEvents(walk.times .+ 60.0, walk.reactions),
+                                    60.0, 60.0)
+    @test [pc.s for pc in later] ≈ [pc.s for pc in pieces] atol = 1e-12
     yend = [y0[g] + 2 for g in eachindex(y0)]
     lt = InferCell._log_transitions(base, spec, u0, y0, yend, 60.0; walk, t0 = 0.0)
     G = InferCell.generator
@@ -235,6 +244,7 @@ if get(ENV, "INFERCELL_SLOW_TESTS", "false") == "true"
         end
         for j in 1:3
             se = sqrt(var(prop[:, j]) / R + var(ssa[:, j]) / R)
+            se == 0 && @test mean(prop[:, j]) == mean(ssa[:, j])
             z = se == 0 ? 0.0 : (mean(prop[:, j]) - mean(ssa[:, j])) / se
             println("law test, count $j: proposal ", mean(prop[:, j]), ", SSA ", mean(ssa[:, j]),
                     ", z = ", round(z; digits = 2))
