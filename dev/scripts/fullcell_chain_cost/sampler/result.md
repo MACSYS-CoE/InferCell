@@ -9,10 +9,11 @@ KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
   with `SHA256SUMS` in `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-02/`.
 - **In `results/`:** copies of `summary.md`, `summary.tsv`, `baseline.md`, `check.md`,
   `resonance.md`, `resonance.tsv` and `jobs.tsv`.
-- **Code:** every arm ran at `9e1cf9e`. The summary is merge job 22192363 at `43b08ea`,
-  which adds the R̂ split and the warm-up's depth breakdown to the first merge, 22026449.
-  The Gaussian check is job 22192531 at `745321a`. An earlier run of it, 22192408 at
-  `c3a457d`, used a grid placed at 2π/n and is superseded.
+- **Code:** every arm ran at `9e1cf9e`. The summary is merge job 22208041 at `91f0236`
+  (`43b08ea` plus the review's merge fixes, on branch `tomkimpson/kim-229-merge-fixes`).
+  It supersedes merges 22192363 and 22026449. The Gaussian check is job 22192531 at
+  `745321a`. An earlier run of it, 22192408 at `c3a457d`, used a grid placed at 2π/n and
+  is superseded.
 - **Citations:** every number below cites its job.
 
 Wall-clock is serial gradients × 35.43 s, the median ForwardDiff gradient in check job
@@ -35,24 +36,33 @@ node.
     reference SD. 19 of 21 log SD ratios are within 2 MC SE.
   - The draws need densities only: 1.99 s median, 2.38 CPU-h in all, and 0.21 h of
     wall-clock on 16 tasks.
-  - **Wall-clock, setup included on both sides.** The setup is the MAP (5,187 s) and −H
-    (1,872 s, 42 gradients), both from KIM-178's job 21727400.
-    - Arm C: 5,187 + 1,872 s, plus 0.21 h on 16 tasks, comes to 2.2 h.
-    - Arm A, with the same setup: 2.0 h + 35.7 h = 37.7 h.
-    - Arm 0, with its diagonal −H (42 gradients, 0.4 h at 35.4 s): 41.3 h.
-    - The ratio is 17–19×. With −H's columns in parallel, arm C is 1.7 h.
+  - **Wall-clock.** Arm C's setup is the MAP (5,187 s) and −H (1,872 s, 42 gradients),
+    both from KIM-178's job 21727400. With it, arm C comes to 2.2 h, or 1.7 h with −H's
+    columns in parallel.
+  - The chain schemes need 28.5–40.9 h of serial gradients to their first bulk ESS ≥ 100,
+    before any setup (job 22208041). For arms A and B that crossing is not a converged
+    posterior (below), so these hours are a floor on a chain's cost.
 - **Why it works here may not carry to the full cell.** This posterior is close to
   Gaussian: the unweighted Laplace SD ratios are already 0.960–1.025. Whether the full
   cell's posterior is close enough is what its k̂ will say. One draw set of a few
   thousand densities is cheap enough to try before a chain.
-- **The dense Laplace metric (arm A) halves the cost of a draw, but not the cost of a
-  posterior.**
-  - Kept draws took 6.99 leapfrog steps, against 14.24 on KIM-92's diagonal metric
-    (arm 0) and 13.48 in arm B.
-  - To reach bulk ESS ≥ 100, arm A needs 3,632 serial gradients at K = 8 or 16 chains,
-    10 draws each. Arm 0 needs 4,155 and arm B 3,914. That is 13% fewer than arm 0.
-  - The warm-up is 3,562 of arm A's 3,632. Six of its 75 iterations, all at depth 6–10,
-    took 2,942 of its 3,455 steps (job 22026445).
+- **The dense Laplace metric (arm A) halves the gradients per kept draw.**
+  - Kept draws took 6.99 leapfrog steps, against 13.48 in arm B on the same 16 starts
+    and seeds, and 14.24 in arm 0 (jobs 22026446, 22026447).
+  - Per gradient after the warm-up, on all cores, it gives 2.7–3.6× arm 0's bulk ESS.
+    On the squared centred draws it gives 1.8× arm B's.
+- **Serial gradients to bulk ESS ≥ 100 are mostly warm-up, and they do not rank the
+  schemes** (job 22208041).
+  - Arm A needs 3,525 at 8 chains of 10 draws, of which its warm-up is 3,455. Arm B needs
+    2,895 at 8 × 10, of which KIM-92 chain 1's warm-up, which it reused, is 2,761. Arm 0
+    needs 4,155 at 4 × 25, of which its slowest warm-up is 3,780.
+  - Each scheme's warm-up is one realisation. KIM-92's four warm-ups took 2,761–3,780
+    steps, and six of arm A's 75 iterations, at depth 6–10, took 2,942 of its 3,455
+    (job 22026445). The gaps between schemes are inside that spread.
+  - **For arms A and B the crossing is not convergence.** At 8 × 10 arm A's min ESS is
+    152.2, the estimator's cap of N·log10 N for N = 80 draws, so the cap, not the
+    chains, set the crossing. Arm B's is 143.1. Max R̂ there is 1.242 (A) and 1.261 (B).
+    Arm 0's crossing at 4 × 25 is below its cap, at max R̂ 1.134.
 - **The deep trees are a NUTS resonance on a well-whitened target. This is a finding,
   not an arm.**
   - **The Gaussian check (job 22192531).** It ran Turing's NUTS kernel on a
@@ -87,32 +97,32 @@ node.
 
 ## Per scheme
 
-Serial gradients count leapfrog steps and the initial step-size search. They also
-include the warm-up the chains share, at the slowest chain. They exclude the setup in
-the next table. "Total" counts every gradient on every core.
+Serial gradients count leapfrog steps: the warm-up the chains ran after, then the
+slowest chain to the crossing. For arm 0, each chain ran its own warm-up, so the count
+is the slowest chain's warm-up plus its kept draws. "Total" counts every leapfrog step
+on every core. No count includes the initial step-size search, which is stated in the
+warm-up column, or each chain's one start phase point. They exclude the setup in the
+next table. All counts are from merge job 22208041.
 
-| scheme | warm-up (serial) | steps per kept draw | to bulk ESS ≥ 100: chains × draws | serial gradients | wall-clock at 35.4 s | total gradients | R̂ ≤ 1.02 reached? | SD ratio to KIM-92 | mean shift (ref SD) | jobs |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 0: KIM-92's diagonal warm metric, Stan windows | 3,780 (max of 4), plus a search of 61–107 not counted | 14.24 | 4 × 25 | 4,155 | 40.9 h | 14,688 | at 4 × 220: 7,040 serial | (the reference) | — | 20660933–36, baseline 22025388 |
-| A: dense (−H)⁻¹ at the MAP, step size adapted alone | 107 search + 3,455 | 6.99 | 8 × 10 | 3,632 | 35.7 h | 4,118 | no (max 1.034 at 16 × 100) | 0.946–1.023 | −0.05 to 0.08 | 22026445, 22026446 |
-| B: KIM-92 chain 1's adapted state, short chains | 3,780 (KIM-92's slowest), search not counted | 13.48 | 8 × 10 | 3,914 | 38.5 h | 3,769 | no (max 1.022 at 16 × 100) | 0.951–1.078 | −0.06 to 0.06 | 20660933, 22026447 |
-| C: Laplace IS with PSIS | none | — (4,000 densities, no gradients) | 4,000 draws (PSIS ESS 3,929) | 0, and 1 density per core (11.4 s max) | 0.21 h on 16 tasks | 4,000 densities, 2.38 CPU-h | — | 0.952–1.033 | −0.07 to 0.08 | 22026444, 22026448 |
+| scheme | warm-up (serial leapfrog steps) | steps per kept draw | to bulk ESS ≥ 100: chains × draws | min ESS and max R̂ there | serial gradients | wall-clock at 35.4 s | total gradients | R̂ ≤ 1.02 reached? | SD ratio to KIM-92 | mean shift (ref SD) | jobs |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0: KIM-92's diagonal warm metric, Stan windows | 3,780 (slowest of 4: 2,761–3,780); search 61–108 per chain, deduced | 14.24 | 4 × 25 | 133.7; 1.134 | 4,155 | 40.9 h | 14,688 | at 4 × 220: 7,040 serial | (the reference) | — | 20660933–36, baseline 22025388 |
+| A: dense (−H)⁻¹ at the MAP, step size adapted alone | 3,455 (one warm-up); search 107, counted | 6.99 | 8 × 10 | 152.2 (the cap); 1.242 | 3,525 | 34.7 h | 4,011 | no (max 1.034 at 16 × 100) | 0.946–1.023 | −0.05 to 0.08 | 22026445, 22026446 |
+| B: KIM-92 chain 1's adapted state, short chains | 2,761 (KIM-92 chain 1's, reused); search 61–107, deduced | 13.48 | 8 × 10 | 143.1; 1.261 | 2,895 | 28.5 h | 3,769 | no (max 1.022 at 16 × 100) | 0.951–1.078 | −0.06 to 0.06 | 20660933, 22026447 |
+| C: Laplace IS with PSIS | none | — (4,000 densities, no gradients) | 4,000 draws (PSIS ESS 3,929) | — | 0, and 1 density per core (11.4 s max) | 0.21 h on 16 tasks | 4,000 densities, 2.38 CPU-h | — | 0.952–1.033 | −0.07 to 0.08 | 22026444, 22026448 |
 
 Notes on the table:
 
-- **Arm C's row is the run as made.** It has no warm-up or chain length to truncate: its
-  serial cost is one density a core whatever S is. Its PSIS ESS of 3,929 is far above
-  100, but k̂ needs a few thousand draws to be read. Fewer draws would cut CPU-h, not
-  wall-clock.
-- **Arm B's total (3,769) is below its serial count (3,914).** The total counts the
-  shared warm-up once, as chain 1's 2,761 steps. The serial count takes KIM-92's slowest
-  warm-up, 3,780.
+- **Arm C's row is the run as made.** It has no warm-up or chain length to truncate.
+- **A different warm-up would move every chain scheme's count by up to about 1,000
+  steps,** the spread of KIM-92's four.
 
-With 4 chains, arm A needs 20 draws (3,702 serial) and arm B 25 (4,147). Discarding each
-chain's first 10 draws adds 70 serial steps to arm A at K = 8 (3,702) and 174 to arm B
-(4,088) (job 22192363).
+With 4 chains, arm A needs 20 draws (3,595 serial; min ESS 152.2, the cap; max R̂ 1.305)
+and arm B 25 (3,128; min ESS 102.2; max R̂ 1.139). Discarding each chain's first 10 draws
+(their steps counted) moves the 8-chain crossing to 3,595 serial steps in arm A and
+3,053 in arm B, at max R̂ 1.341 and 1.372 (job 22208041).
 
-**ESS per gradient** (from `summary.tsv`, job 22192363). The ESS is the min bulk ESS
+**ESS per gradient** (from `summary.tsv`, job 22208041). The ESS is the min bulk ESS
 over the 21 parameters. Two rates are given, each over the gradients after the warm-up:
 
 - **per serial gradient:** gradients on the longest chain;
@@ -124,19 +134,22 @@ The last column adds the warm-up to the serial count.
 |---|---|---|---|---|---|---|
 | 0 | 4 × 100 | 549 | 1,500 | 0.37 | 0.096 | 0.10 |
 | 0 | 4 × 400 (as it ran) | 2,302 | 5,928 | 0.39 | 0.101 | 0.24 |
-| A | 4 × 100 | 730 | 700 | 1.04 | 0.26 | 0.17 |
-| A | 16 × 100 | 4,069 | 700 | 5.8 | 0.36 | 0.95 |
-| B | 4 × 100 | 438 | 1,380 | 0.32 | 0.081 | 0.085 |
-| B | 16 × 100 | 2,016 | 1,404 | 1.44 | 0.093 | 0.39 |
+| A | 4 × 100 | 730 | 700 | 1.04 | 0.26 | 0.18 |
+| A | 16 × 100 | 4,069 | 700 | 5.8 | 0.36 | 0.98 |
+| B | 4 × 100 | 438 | 1,380 | 0.32 | 0.081 | 0.11 |
+| B | 16 × 100 | 2,016 | 1,404 | 1.44 | 0.093 | 0.48 |
 
-- **The dense metric gives 2.7–3.6× the diagonal metric's ESS per gradient** on all
-  cores: 0.26–0.36 against 0.096–0.101.
+- **The dense metric gives 2.7–3.6× the diagonal metric's bulk ESS per gradient** on
+  all cores: 0.26–0.36 against 0.096–0.101. Bulk ESS only: on the squared centred draws
+  over 16 × 100, arm A gets 511 from 11,176 post-warm-up gradients and arm B 560 from
+  21,576, so 1.8×.
 - **Arm B matches arm 0,** as it should, since it reuses arm 0's metric and step size.
 - **With the warm-up counted, a scheme's rate depends mostly on the warm-up's length
   and on K.**
 
-The warm-ups counted are 3,780 serial for arm 0 and arm B, and 3,562 for arm A. On all
-cores they are 13,284 (arm 0, four warm-ups), 3,562 (arm A) and 2,761 (arm B).
+The warm-ups counted are 3,780 serial for arm 0 (the slowest of its four), 3,455 for
+arm A and 2,761 for arm B. On all cores they are 13,284 (arm 0, four warm-ups), 3,455
+(arm A) and 2,761 (arm B).
 
 **Setup.** Arms A and C need the MAP and −H at it; arm B uses them only for its starts.
 Arm 0 used −H at θ_ref.
@@ -147,7 +160,8 @@ Arm 0 used −H at θ_ref.
 | −H at the fitted MAP (A, B's starts, C) | 42 gradients, 1,872 s | KIM-178 21727400 | 42, or 1–2 with the columns in parallel |
 | diagonal −H at θ_ref (arm 0) | 42 gradients | KIM-92 metric 20651329 | 42, or 1–2 with the columns in parallel |
 
-The setup is about 5% of a chain scheme's serial gradients. It is most of arm C's.
+The setup, about 188 serial gradients, is about 5% of arm A's serial count. It is most
+of arm C's.
 
 **Compute spent** (sacct): arm A 39.7 CPU-h warm-up and 149.1 CPU-h chains, arm B
 255.4 CPU-h, arm C 4.2 CPU-h. That is 448 CPU-h, inside the 360–590 CPU-h sizing posted

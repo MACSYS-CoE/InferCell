@@ -1,6 +1,6 @@
 # KIM-229: serial gradients per posterior, by scheme
 
-Commit `43b08ea`, merge job 22192363. Seconds per gradient for the wall-clock column: 35.43 s (check job 22025387, ForwardDiff median of 3). KIM-92's own chains ran at 42.8–48.4 s per leapfrog step. Thresholds: bulk ESS ≥ 100 on all 21 parameters, R̂ ≤ 1.02 (gate 5's draft, reported).
+Commit `91f0236`, merge job 22208041. Seconds per gradient for the wall-clock column: 35.43 s (check job 22025387, ForwardDiff median of 3). KIM-92's own chains ran at 42.8–48.4 s per leapfrog step. Thresholds: bulk ESS ≥ 100 on all 21 parameters, R̂ ≤ 1.02 (gate 5's draft, reported).
 
 ## Setup, before any chain or draw
 
@@ -14,30 +14,30 @@ Commit `43b08ea`, merge job 22192363. Seconds per gradient for the wall-clock co
 ## Arm 0: KIM-92's diagonal warm metric (as it ran)
 
 Warm-up: 2761, 3333, 3410, 3780 leapfrog steps per chain over Stan's 200-iteration schedule (max 3780). Kept: 14.24 steps per draw. Not counted in these steps: the initial step-size search, 61–107, 61–107, 62–108, 61–107 gradients per chain (deduced from its start step sizes 1.6, 1.6, 3.2, 1.6; baseline.md).
-- ESS ≥ 100: n = 25 per chain, 4155 serial steps (40.9 h at 35.4 s), 14688 total.
-- and R̂ ≤ 1.02: n = 220 per chain, 7040 serial steps (69.3 h at 35.4 s), 25708 total.
+- ESS ≥ 100: n = 25 per chain, 4155 serial steps (40.9 h at 35.4 s), 14688 total; min ESS 133.7, max R̂ 1.134.
+- and R̂ ≤ 1.02: n = 220 per chain, 7040 serial steps (69.3 h at 35.4 s), 25708 total; min ESS 1232.9, max R̂ 1.016.
 
 ## Arm A: dense Laplace metric, step size adapted alone, K short chains
 
-Warm-up (job 22026445): a step-size search of 107 gradients (4326 s, counted), then 75 iterations, 3455 leapfrog steps, 1 numerical errors, max depth 10; the tables count both. step size 1.6 → 0.6204. Replayed x̄ (its end matches the adapted step size to 0) stays within 10% of its final value from iteration 49, after 3392 gradients with the search: what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).
+Warm-up (job 22026445): a step-size search of 107 gradients (4326 s, counted; in no table, as for arms 0 and B), then 75 iterations, 3455 leapfrog steps, 1 numerical errors, max depth 10; the tables count the leapfrog steps. step size 1.6 → 0.6204. Replayed x̄ (its end matches the adapted step size to 0) stays within 10% of its final value from iteration 49, after 3285 leapfrog steps (the search not included): what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).
 
 By tree depth: 6 of the 75 iterations reached depth 5 or more and took 2942 of the 3455 steps (iteration 1: depth 6, 63 steps at step size 1.600; iteration 4: depth 10, 1023 steps at step size 0.815; iteration 14: depth 7, 127 steps at step size 0.796; iteration 15: depth 9, 511 steps at step size 0.777; iteration 16: depth 10, 1023 steps at step size 1.425; iteration 30: depth 7, 195 steps at step size 0.769); the other 69 took 513, 7.4 per iteration.
 
 Chains: 16 × 100 draws; 6.99 steps per draw (mean), max depth 3, 0 numerical errors, mean acceptance 0.873. Hours per chain: 7.9–10.2.
 
-| chains | first n with ESS ≥ 100 | serial steps | wall-clock at 35.4 s | total steps | first n with R̂ ≤ 1.02 too | serial steps |
-|---|---|---|---|---|---|---|
-| 4 | 20 | 3702.0 | 36.4 h | 4122.0 | — | — |
-| 8 | 10 | 3632.0 | 35.7 h | 4118.0 | — | — |
-| 16 | 10 | 3632.0 | 35.7 h | 4678.0 | — | — |
+| chains | first n with ESS ≥ 100 | there | serial steps | wall-clock at 35.4 s | total steps | first n with R̂ ≤ 1.02 too | serial steps |
+|---|---|---|---|---|---|---|---|
+| 4 | 20 | min ESS 152.2 = the cap 152.2, max R̂ 1.305 | 3595.0 | 35.4 h | 4015.0 | — | — |
+| 8 | 10 | min ESS 152.2 = the cap 152.2, max R̂ 1.242 | 3525.0 | 34.7 h | 4011.0 | — | — |
+| 16 | 10 | min ESS 352.7 = the cap 352.7, max R̂ 1.247 | 3525.0 | 34.7 h | 4571.0 | — | — |
 
 With the first 10 draws of each chain discarded (their steps counted as warm-up):
 
-| chains | first n kept with ESS ≥ 100 | serial steps | first n with R̂ ≤ 1.02 too | serial steps |
-|---|---|---|---|---|
-| 4 | 20 | 3772.0 | — | — |
-| 8 | 10 | 3702.0 | — | — |
-| 16 | 10 | 3702.0 | — | — |
+| chains | first n kept with ESS ≥ 100 | there | serial steps | first n with R̂ ≤ 1.02 too | serial steps |
+|---|---|---|---|---|---|
+| 4 | 20 | min ESS 118.7, max R̂ 1.272 | 3665.0 | — | — |
+| 8 | 10 | min ESS 152.2 = the cap 152.2, max R̂ 1.341 | 3595.0 | — | — |
+| 16 | 10 | min ESS 352.7 = the cap 352.7, max R̂ 1.293 | 3595.0 | — | — |
 
 All 16 × 100 draws: min bulk ESS 4068.7, max R̂ 1.0342. SD ratio to KIM-92 0.946–1.023; mean shift -0.05 to 0.08 reference SD; 18 of 21 log ratios within 2 MC SE.
 
@@ -45,23 +45,23 @@ R̂ split: max bulk R̂ 0.9960, max tail (folded) R̂ 1.0342 (log_S_JCVISYN3A_03
 
 ## Arm B: KIM-92's adapted state (chain 1), K short chains
 
-Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), 2761 steps; the K chains' serial warm-up is counted as the slowest KIM-92 warm-up, 3780 steps, without its step-size search (as arm 0). Step size 0.3742.
+Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), 2761 leapfrog steps, the warm-up the K chains reused and the one the tables count; its step-size search (61–107 gradients, deduced) is in no table, as for arm 0. KIM-92's four warm-ups, on four seeds and starts, took 2761, 3333, 3410, 3780 steps. Step size 0.3742.
 
 Chains: 16 × 100 draws; 13.48 steps per draw (mean), max depth 5, 0 numerical errors, mean acceptance 0.906. Hours per chain: 14.0–17.2.
 
-| chains | first n with ESS ≥ 100 | serial steps | wall-clock at 35.4 s | total steps | first n with R̂ ≤ 1.02 too | serial steps |
-|---|---|---|---|---|---|---|
-| 4 | 25 | 4147.0 | 40.8 h | 4109.0 | — | — |
-| 8 | 10 | 3914.0 | 38.5 h | 3769.0 | — | — |
-| 16 | 10 | 3922.0 | 38.6 h | 4849.0 | — | — |
+| chains | first n with ESS ≥ 100 | there | serial steps | wall-clock at 35.4 s | total steps | first n with R̂ ≤ 1.02 too | serial steps |
+|---|---|---|---|---|---|---|---|
+| 4 | 25 | min ESS 102.2, max R̂ 1.139 | 3128.0 | 30.8 h | 4109.0 | — | — |
+| 8 | 10 | min ESS 143.1, max R̂ 1.261 | 2895.0 | 28.5 h | 3769.0 | — | — |
+| 16 | 10 | min ESS 312.1, max R̂ 1.197 | 2903.0 | 28.6 h | 4849.0 | — | — |
 
 With the first 10 draws of each chain discarded (their steps counted as warm-up):
 
-| chains | first n kept with ESS ≥ 100 | serial steps | first n with R̂ ≤ 1.02 too | serial steps |
-|---|---|---|---|---|
-| 4 | 30 | 4348.0 | — | — |
-| 8 | 10 | 4088.0 | — | — |
-| 16 | 10 | 4088.0 | — | — |
+| chains | first n kept with ESS ≥ 100 | there | serial steps | first n with R̂ ≤ 1.02 too | serial steps |
+|---|---|---|---|---|---|
+| 4 | 30 | min ESS 109.2, max R̂ 1.139 | 3313.0 | — | — |
+| 8 | 10 | min ESS 129.8, max R̂ 1.372 | 3053.0 | — | — |
+| 16 | 10 | min ESS 269.7, max R̂ 1.215 | 3053.0 | — | — |
 
 All 16 × 100 draws: min bulk ESS 2015.9, max R̂ 1.0224. SD ratio to KIM-92 0.951–1.078; mean shift -0.06 to 0.06 reference SD; 15 of 21 log ratios within 2 MC SE.
 
