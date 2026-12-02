@@ -7,7 +7,8 @@ name: Test
 # The suite runs as two parallel jobs, one per test group (`test/runtests.jl`,
 # `INFERCELL_TEST_GROUP`). A third job turns their coverage counts into one
 # report and fails unless both groups passed. It keeps the check name the
-# single job had, "Unit tests (Julia 1.10)" (KIM-65; spec §12, 2026-10-31).
+# single job had, "Unit tests (Julia 1.11)" (KIM-65; spec §12, 2026-10-31;
+# 1.10 until KIM-236).
 
 on:
   push:
@@ -36,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        julia-version: ["1.10"]
+        julia-version: ["1.11"]
         os: [ubuntu-latest]
         group: ["1", "2"]
     steps:
@@ -97,7 +98,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        julia-version: ["1.10"]
+        julia-version: ["1.11"]
     steps:
       - uses: actions/checkout@v6
         if: needs.test.result == 'success'

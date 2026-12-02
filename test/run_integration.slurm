@@ -16,7 +16,7 @@
 # without first cutting the ABC-SMC configuration just buys a longer silence.
 # See CONTRIBUTING.md, "The integration suite is parked".
 
-module load julia/1.10.5
+source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
 
 export INFERCELL_INTEGRATION_TESTS=true
 

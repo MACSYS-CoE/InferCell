@@ -13,7 +13,17 @@ julia --project -e 'using Pkg; Pkg.instantiate()'
 ```
 
 `Manifest.toml` is committed, so `instantiate` reproduces the exact
-dependency versions CI uses.
+dependency versions CI uses. It is resolved on Julia 1.11.9 since KIM-236;
+v0.3.0 and earlier were resolved on Julia 1.10.5.
+
+On the cluster there is no Julia 1.11 module. `test/julia_env.sh` puts
+Julia 1.11.9 and its depot on the path, and every Slurm script sources it.
+Compute nodes have no network, so install from the login node first:
+
+```bash
+source test/julia_env.sh
+JULIA_PKG_OFFLINE=false JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.instantiate()'
+```
 
 ## Running tests
 
@@ -76,7 +86,7 @@ re-enable after an audit.
 
 | Check                  | Blocking? | Notes                                                     |
 | ---------------------- | --------- | --------------------------------------------------------- |
-| `Test`                 | Yes       | Unit tests + Aqua quality checks, as two parallel groups; `Unit tests (Julia 1.10)` merges their coverage and fails unless both pass. |
+| `Test`                 | Yes       | Unit tests + Aqua quality checks, as two parallel groups; `Unit tests (Julia 1.11)` merges their coverage and fails unless both pass. |
 | `Format`               | No (yet)  | JuliaFormatter diff; advisory until Stage 2.              |
 | `Documentation`        | Yes       | Documenter build of `docs/src/`; fails on an undocumented export or a dead `@ref`. |
 
