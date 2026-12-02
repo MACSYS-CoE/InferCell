@@ -14,6 +14,10 @@
 # one of the 30 (quantity, save) pairs. PM's largest |z| is reported beside it, and
 # so is the exact chain's, which tests the SSA itself.
 #
+# ENGINE=gillespie runs the walk's own `reactions` by a direct Gillespie loop
+# (dev/scripts/m13_model/ensemble.jl's `walk_arm`, recording the state at the saves)
+# instead of JumpProcesses, one Xoshiro(seed + c) per cell, with progress lines.
+#
 #   julia --project dev/scripts/m13_route/walk_ssa.jl [ncells = 10000] [seed = 243_000_001]
 
 using InferCell
@@ -27,6 +31,38 @@ include(joinpath(@__DIR__, "walk_chain.jl"))
 
 const SAVES = 60.0:60.0:600.0
 
+# The walk's own reactions by direct Gillespie, the state recorded at each save.
+function gillespie!(X, w, cols, seed)
+    rx = reactions(w)
+    u0 = [Int(only(q.value for q in parameters(w) if q.name === Symbol(s, "0"))) for s in states(w)]
+    p = [M13_WALK.k_b]
+    λ = zeros(length(rx))
+    for c in axes(X, 1)
+        rng = Xoshiro(seed + c)
+        u = copy(u0)
+        t = 0.0
+        k = 1
+        while k <= length(SAVES)
+            for (i, r) in enumerate(rx)
+                λ[i] = r.rate(u, p, t, nothing)
+            end
+            tot = sum(λ)
+            tnext = tot > 0 ? t + randexp(rng) / tot : Inf
+            while k <= length(SAVES) && SAVES[k] < tnext
+                X[c, k, :] = u[cols]
+                k += 1
+            end
+            k > length(SAVES) && break
+            t = tnext
+            x = rand(rng) * tot
+            i = something(findfirst(>=(x), cumsum(λ)), findlast(>(0), λ))
+            rx[i].affect!(u, nothing)
+        end
+        c % 1000 == 0 && (println("cell ", c); flush(stdout))
+    end
+    return X
+end
+
 function main(ncells, seed)
     w0 = DnaAOriginWalk()
     w = DnaAOriginWalk(w0.sites, 0.0, w0.k_u, w0.k_f1, w0.k_f2, w0.params)
@@ -35,18 +71,23 @@ function main(ncells, seed)
     cols = [ix(M13_DNAA), ix(m13_origin_state(0)), ix(:fork_1)]
     labels = ["D", "oriC_000", "F1"]
 
-    jprob = build_problem(AbstractSubModel[w]; tspan = (0.0, last(SAVES)))
-    Random.seed!(seed)
     X = zeros(ncells, length(SAVES), length(cols))
-    t = @elapsed for c in 1:ncells
-        sol = InferCell.solve(jprob, SSAStepper(); saveat = SAVES)
-        for (k, s) in enumerate(SAVES)
-            u = sol.u[findfirst(==(s), sol.t)]
-            X[c, k, :] = u[cols]
+    engine = get(ENV, "ENGINE", "jumpprocesses")
+    t = @elapsed if engine == "gillespie"
+        gillespie!(X, w, cols, seed)
+    else
+        jprob = build_problem(AbstractSubModel[w]; tspan = (0.0, last(SAVES)))
+        Random.seed!(seed)
+        for c in 1:ncells
+            sol = InferCell.solve(jprob, SSAStepper(); saveat = SAVES)
+            for (k, s) in enumerate(SAVES)
+                u = sol.u[findfirst(==(s), sol.t)]
+                X[c, k, :] = u[cols]
+            end
         end
     end
-    @printf("KIM-243 item 1(b): %d SSA cells of the walk, production off, seed %d, %.1f s (job %s, HEAD %s)\n\n",
-            ncells, seed, t, get(ENV, "SLURM_JOB_ID", "none"),
+    @printf("KIM-243 item 1(b): %d SSA cells of the walk (%s), production off, seed %d, %.1f s (job %s, HEAD %s)\n\n",
+            ncells, engine, seed, t, get(ENV, "SLURM_JOB_ID", "none"),
             strip(read(`git rev-parse --short HEAD`, String)))
 
     ex = walk_exact(w, M13_WALK.D0, SAVES; k_b = M13_WALK.k_b)
