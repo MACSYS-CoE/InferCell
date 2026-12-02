@@ -152,8 +152,8 @@ and exported tables in `src/organisms/syn3a/data/`, are derived from
 [`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell),
 the syn3A files through a private port of the full model. Minimal_Cell is public but
 carries no licence, so it grants no redistribution rights. The values are kept here so the
-models run and are tested, and the prior's draws can be repeated from the committed table,
-without network access or a checkout of either upstream repository. This is a declared,
+reduced model runs, the syn3A tables are tested, and the prior's draws can be repeated from
+the committed table, without network access or a checkout of either upstream repository. This is a declared,
 accepted risk. Each file records where its values came from. The reduced model's extracts
 can be regenerated from Minimal_Cell; regenerating the syn3A files also needs the private
 port. `src/ssa/` is vendored from LowPrecSSA, an unreleased package by InferCell's author, who

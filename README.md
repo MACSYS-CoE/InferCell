@@ -195,9 +195,10 @@ redistribution rights:
   `src/organisms/syn3a/data/`. These come through a private port of the full
   model.
 
-They are reshaped tables of published scientific parameter values, retained
-here so the models run and are tested without network access or a checkout of
-either upstream repository. Each directory's `README.md` records where every
+They are reshaped tables of the published model's parameter values and, in
+`syn3a/data/model/`, its species, reactions and rate laws. They are retained
+here so the reduced model runs, and the syn3A tables are tested, without network
+access or a checkout of either upstream repository. Each directory's `README.md` records where every
 file came from. The reduced model's extracts can be regenerated from
 Minimal_Cell; regenerating the syn3A tables also needs the private port. If you
 intend to redistribute them, or to build on them commercially, take that up with
