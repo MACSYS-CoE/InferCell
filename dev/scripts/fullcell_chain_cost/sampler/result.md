@@ -330,13 +330,23 @@ These points are argued, not measured.
 
 ## Reproducing
 
+The saved states (`warmup.jls`, `chain_A_*.jls`, `chain_B_*.jls` and the copy of KIM-92's
+`chain_1.jls`) hold closures from `src/`. After main's `src/` changes, merged into this
+branch at `bd1ad60`, they no longer deserialise (`UndefVarError`), so neither the arms
+nor the merge run at this PR's head. Run them at the commits that produced the results:
+
 ```bash
-# from a detached worktree at a pushed commit
+# arms: from a detached worktree at 9e1cf9e
 bash dev/scripts/fullcell_chain_cost/sampler/sampler.sh <outdir> check    # precompile, check, baseline, PSIS check
 bash dev/scripts/fullcell_chain_cost/sampler/sampler.sh <outdir> all      # starts, warm-up, arms A, B, C, merge
+# the summary: from a detached worktree at 91f0236 (43b08ea plus the review's merge fixes)
+bash dev/scripts/fullcell_chain_cost/sampler/sampler.sh <outdir> merge
+# the Gaussian check (no saved state): at 745321a or later
 julia --project dev/scripts/fullcell_chain_cost/sampler/resonance.jl <outdir>
 ```
 
 `SMOKE=1` runs every stage at toy size: 2 chains of 3 draws, 3 warm-up iterations and 8
 importance draws. The smokes are `infercell-kim229-smoke-bcda86d` and
-`infercell-kim229-smoke-9e1cf9e`.
+`infercell-kim229-smoke-9e1cf9e`. At 3 draws a chain the merge's iid R̂ floor is
+undefined, so a smoke merge at `43b08ea` or later stops there (job 22207648), after every
+arm's table.
