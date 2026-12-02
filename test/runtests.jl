@@ -85,6 +85,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_syn3a_prior_table.jl")
         # KIM-232: the full model's vendored tables against their SHA256SUMS.
         include("test_syn3a_model_data.jl")
+        include("ssa/test_ssa.jl")   # KIM-237: InferCell.SSA, LowPrecSSA's vendored subset
 
         # Phosphotransferase transport and lactate export (spec phase 7). Needs
         # corea_test_models.jl for `caught` and contribution_test_models.jl for

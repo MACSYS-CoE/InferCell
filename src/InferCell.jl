@@ -22,6 +22,9 @@ using LinearAlgebra: rank, svd, svdvals, eigvals, I, cholesky, Symmetric, logdet
                      Diagonal
 using Statistics: quantile, mean, std, median, cov, var
 
+# KIM-237: LowPrecSSA's CPU subset, vendored as the submodule `InferCell.SSA` (Base only).
+# Not `using`ed here: its `Reaction` is not InferCell's.
+include("ssa/SSA.jl")
 include("parameters.jl")
 # Reading order, not a load-time requirement: resolver.jl and loader.jl call
 # registry functions only from inside function bodies, which Julia resolves at
