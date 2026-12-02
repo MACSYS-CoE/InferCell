@@ -52,7 +52,8 @@ function steps77()
     try   # on the new stack 7.7 fails, and the file's testset throws at its end
         include(joinpath(TESTDIR, "test_corea_pts_transport.jl"))
     catch err
-        err isa Test.TestSetException || rethrow()
+        e = err isa LoadError ? err.error : err
+        e isa Test.TestSetException || rethrow()
     end
     Base.invokelatest(steps77_body)      # the include defined what the body calls
 end
