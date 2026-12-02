@@ -64,7 +64,7 @@ const MIXED_STREAMS = (:tx, :bulk)
                 delta = nothing, S = nothing, floor = 1.0,
                 sigma_prior = SIGMA_MET_PRIOR, window = 60, abstol = 1e-10,
                 reltol = 1e-8, maxiters = 10^4, box_sd = 6,
-                streams = (:tx, :bulk)) -> MixedSetup
+                streams = (:tx, :bulk), closure = :ca) -> MixedSetup
 
 A fit's fixed ingredients for a dataset `ds` with a bulk record, as
 [`m0_dataset`](@ref) returns. `delta` (panel × saves, or its `vec`) and `S`
@@ -88,12 +88,20 @@ the factors were sized for is checked only when `:tx` is scored.
 A dataset that records its `targets`, as [`corea_dataset`](@ref) does, must be
 given the same `targets` here, so a fit cannot score a different free set from
 the one its truth was drawn over.
+
+On M13 (`models = m13_models(), targets = M13_TARGETS`; KIM-243, route R1)
+`closure` picks the DnaA × site closure, `:ca` or `:pm` ([`SiteBinding`](@ref));
+charging is a product of means read from the live pools ([`PendingDebits`](@ref)).
+With `copy_number` transcription the factor scores each piece of a window at
+`k_g · Ḡ_g`, Ḡ_g the route's mean copy number averaged over that piece, and
+`kmax` doubles, since one origin at most doubles a gene.
 """
 function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
                      panel::AbstractVector{Symbol} = M0_PANEL, delta = nothing, S = nothing,
                      floor::Real = 1.0, sigma_prior::LogNormal = SIGMA_MET_PRIOR,
                      window::Real = 60, abstol::Real = 1e-10, reltol::Real = 1e-8,
-                     maxiters::Integer = 10^4, box_sd::Real = 6, streams = MIXED_STREAMS)
+                     maxiters::Integer = 10^4, box_sd::Real = 6, streams = MIXED_STREAMS,
+                     closure::Symbol = :ca)
     st = collect(Symbol, streams)
     !isempty(st) && allunique(st) && all(in(MIXED_STREAMS), st) || throw(ArgumentError(
         "streams must be distinct entries of $MIXED_STREAMS, got $(Tuple(st))"))
@@ -105,13 +113,12 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
     M = length(times)
     times == window .* (1:M) || throw(ArgumentError(
         "the record's saves must be every $window s from $window s, as the rebuild's are"))
-    rt = build_mean_field_problem(ms; tspan = (0.0, times[end]), complete = true)
-    rt.rebuild_times == times .- rt.interval || throw(ArgumentError(
-        "route (ii)'s switches $(rt.rebuild_times) are not one handshake before the saves"))
-
     tx = only(m for m in ms if m isa CoreATranscription)
     loci = [g.locus for g in tx.genes]
     lens = [g.length for g in tx.genes]
+    dosage = tx.copy_number ? [gene_state(l) for l in loci] : Symbol[]
+    rt = build_mean_field_problem(ms; tspan = (0.0, times[end]), complete = true, closure,
+                                  integrate = dosage)
     dec = only(m for m in ms if m isa CoreATranscriptDecay)
     [g.length for g in dec.genes] == lens || error(
         "transcription and decay disagree on the genes or their lengths")
@@ -122,6 +129,8 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
         length(hits) == 1 || error("route (ii) rebuilds :$name $(length(hits)) times, not once")
         only(hits)
     end
+    rt.rebuild_times == times .- rt.interval || throw(ArgumentError(
+        "route (ii)'s switches $(rt.rebuild_times) are not one handshake before the saves"))
 
     gi = [findfirst(==(l), ds.genes) for l in loci]
     any(isnothing, gi) && error("the dataset does not record every transcribed gene")
@@ -131,7 +140,7 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
         Int(v)
     end
     krnadeg_prior = _parameter_by_name(ms, :krnadeg).prior
-    kmax = TURNOVER_CEILING ./ (lens .- 1)
+    kmax = (tx.copy_number ? 2 : 1) .* TURNOVER_CEILING ./ (lens .- 1)
     μmin = quantile(krnadeg_prior, 1e-6) ./ lens
     factors = [TranscriptFactor(y0, Matrix{Int}(ds.transcripts[c, gi, :]); kmax, μmin)
                for c in axes(ds.transcripts, 1)]
@@ -309,23 +318,59 @@ function mixed_loglik(s::MixedSetup, x::AbstractVector)
     σ = exp(x[n + 1])
     r = _mixed_solve(s, θ)
     r === nothing && return oftype(σ, -Inf)
-    tx = :tx in s.streams ? _tx_factor(s, route_transcription_rates(s, r.sol, r.p), θ, σ) :
-                            zero(σ)
+    tx = :tx in s.streams ?
+         _tx_factor(s, route_transcription_rates(s, r.sol, r.p), θ, σ, route_dosage(s, r.sol)) :
+         zero(σ)
     isfinite(tx) || return tx
     bulk = :bulk in s.streams ? bulk_loglik(s, mean_field_log_bulk(s, r.sol), σ) : zero(σ)
     return tx + bulk
 end
 
 # The transcript factor at rates `k` and θ's krnadeg, or −Inf where a rate
-# leaves the support the factors were sized for.
-function _tx_factor(s::MixedSetup, k, θ, σ)
+# leaves the support the factors were sized for. With `dosage`, (Ḡ₀, Ḡ₁) from
+# `route_dosage`, each window's 59 s piece runs at `k[:, m] .* Ḡ₀[:, m]` and its last
+# second at `k[:, m + 1] .* Ḡ₁[:, m]`.
+function _tx_factor(s::MixedSetup, k, θ, σ, dosage = nothing)
     μ = θ[findfirst(==(:krnadeg), s.names)] ./ s.lengths
+    M = size(k, 2) - 1
+    k0, k1 = dosage === nothing ? (k, k) :
+             (k[:, 1:M] .* dosage[1], k[:, 2:(M + 1)] .* dosage[2])
     f1 = first(s.factors)
     for g in eachindex(μ)
         _primal(μ[g]) >= f1.μmin[g] || return oftype(σ, -Inf)
-        all(j -> _primal(k[g, j]) <= f1.kmax[g], axes(k, 2)) || return oftype(σ, -Inf)
+        all(j -> _primal(k0[g, j]) <= f1.kmax[g], axes(k0, 2)) || return oftype(σ, -Inf)
+        all(j -> _primal(k1[g, j]) <= f1.kmax[g], axes(k1, 2)) || return oftype(σ, -Inf)
     end
-    return transcript_loglik(s.factors, k, μ)
+    dosage === nothing && return transcript_loglik(s.factors, k, μ)
+    return transcript_loglik(s.factors, k0, k1, μ)
+end
+
+"""
+    route_dosage(s, sol) -> Union{Nothing, Tuple{Matrix, Matrix}}
+
+Each transcribed gene's mean copy number averaged over each piece of each window,
+from route (ii)'s running integrals of the gene states (KIM-243): `(Ḡ₀, Ḡ₁)`, genes ×
+windows, over window m's first piece, from its start to the switch `60m − 1`, and
+over its last second. `nothing` when transcription keeps the genes fixed, as on M0.
+"""
+function route_dosage(s::MixedSetup, sol)
+    rows = _dosage_rows(s)
+    rows === nothing && return nothing
+    cum(t) = (u = _state_at(sol, t); [u[i] for i in rows])
+    starts = vcat(0.0, s.saves[1:(end - 1)])
+    sw = s.switches[2:end]
+    a = reduce(hcat, [(cum(t1) .- cum(t0)) ./ (t1 - t0) for (t0, t1) in zip(starts, sw)])
+    b = reduce(hcat, [(cum(t1) .- cum(t0)) ./ (t1 - t0) for (t0, t1) in zip(sw, s.saves)])
+    return (a, b)
+end
+
+# The route's rows of each gene's running dosage integral, or `nothing`.
+function _dosage_rows(s::MixedSetup)
+    names = s.route.state_names
+    rows = [findfirst(==(Symbol(:integral_, gene_state(l))), names) for l in s.loci]
+    all(isnothing, rows) && return nothing
+    any(isnothing, rows) && error("route (ii) integrates some genes' dosage, not all")
+    return Vector{Int}(rows)
 end
 
 """
@@ -574,6 +619,8 @@ function plugin_loglik(s::MixedSetup, states::AbstractVector, x::AbstractVector)
     all(i -> lo[i] <= _primal(x[i]) <= hi[i], eachindex(lo)) || return oftype(exp(x[n + 1]), -Inf)
     θ = exp.(x[1:n])
     σ = exp(x[n + 1])
+    _dosage_rows(s) === nothing || throw(ArgumentError(
+        "the data plug-in reads no copy number; this setup transcribes at k_g · G_g"))
     p = mean_field_parameters(s.route, _mixed_writes(s, θ))
     return _tx_factor(s, transcription_rates_from_states(s, p, states), θ, σ)
 end
@@ -666,5 +713,5 @@ export MixedSetup, mixed_setup, with_reference, mixed_parameter_names, mixed_pri
        mixed_log_prior, mixed_logdensity, mixed_model, reference_theta, mixed_theta_values,
        reference_ensemble, reference_seeds, delta_and_S, mixed_chain_seeds,
        mixed_jittered_start, transcription_rates_from_states, panel_plugin_states,
-       plugin_loglik, ModularStage, modular_stage, stage_x, stage_x0, stage_logdensity,
+       plugin_loglik, route_dosage, ModularStage, modular_stage, stage_x, stage_x0, stage_logdensity,
        modular_model
