@@ -478,6 +478,14 @@ first_reaching(rows, k; rhat = false) =
     something(findfirst(r -> r.k == k && r.min_ess >= ESS_MIN && (!rhat || r.max_rhat <= RHAT_MAX), rows),
               0)
 
+# MCMCDiagnosticTools caps a bulk ESS at N·log10 N for N draws in all (k·n here). A
+# crossing whose min ESS sits at the cap was set by the estimator's ceiling, not by how
+# well the chains mix, so each crossing is reported with its min ESS and its max R̂.
+ess_cap(r) = r.k * r.n * log10(r.k * r.n)
+at_cap(r) = r.min_ess >= ess_cap(r) * (1 - 1e-9)
+at_crossing(r) = @sprintf("min ESS %.1f%s, max R̂ %.3f", r.min_ess,
+                          at_cap(r) ? @sprintf(" = the cap %.1f", ess_cap(r)) : "", r.max_rhat)
+
 # ---------------------------------------------------------------- arm 0
 
 # The gradients KIM-92's initial step-size search spent, which no iteration's `n_steps`
@@ -607,9 +615,9 @@ function run_merge(out)
     io = IOBuffer()
     p(xs...) = println(io, xs...)
     tsv = IOBuffer()
-    println(tsv, "scheme\tk\tn\tmin_ess\tmax_rhat\tserial_steps\ttotal_steps")
+    println(tsv, "scheme\tk\tn\tmin_ess\tess_cap\tmax_rhat\tserial_steps\ttotal_steps")
     for r in b.rows
-        println(tsv, "arm0\t", r.k, '\t', r.n, '\t', r.min_ess, '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
+        println(tsv, "arm0\t", r.k, '\t', r.n, '\t', r.min_ess, '\t', ess_cap(r), '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
     end
     p("# KIM-229: serial gradients per posterior, by scheme\n")
     p("Commit `", COMMIT, "`, merge job ", JOB, ". Seconds per gradient for the wall-clock column: ",
@@ -638,7 +646,7 @@ function run_merge(out)
         m, s = vec(mean(pooled(c.X); dims = 1)), vec(std(pooled(c.X); dims = 1))
         arms[arm] = (; c, warm, rows, rows_d, rh, es, parts = rhat_parts(c.X), v = versus_reference(m, s, es, b))
         for r in rows
-            println(tsv, "arm", arm, '\t', r.k, '\t', r.n, '\t', r.min_ess, '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
+            println(tsv, "arm", arm, '\t', r.k, '\t', r.n, '\t', r.min_ess, '\t', ess_cap(r), '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
         end
     end
     # Arm C.
@@ -687,8 +695,8 @@ function run_merge(out)
       " gradients per chain (deduced from its start step sizes ", join((@sprintf("%.4g", e) for e in b.eps0), ", "),
       "; baseline.md).")
     reach(rows, i) = i == 0 ? "not reached" :
-                     @sprintf("n = %d per chain, %d serial steps (%.1f h at %.1f s), %d total", rows[i].n,
-                              rows[i].serial, rows[i].serial * g / 3600, g, rows[i].cpu)
+                     @sprintf("n = %d per chain, %d serial steps (%.1f h at %.1f s), %d total; %s", rows[i].n,
+                              rows[i].serial, rows[i].serial * g / 3600, g, rows[i].cpu, at_crossing(rows[i]))
     p("- ESS ≥ 100: ", reach(b.rows, i0), ".")
     p("- and R̂ ≤ 1.02: ", reach(b.rows, i1), ".\n")
 
@@ -716,23 +724,25 @@ function run_merge(out)
         p(@sprintf("\nChains: %d × %d draws; %.2f steps per draw (mean), max depth %d, %d numerical errors, mean acceptance %.3f. Hours per chain: %.1f–%.1f.\n",
                    K, NDRAW, mean(a.c.S), maximum(a.c.D), count(a.c.E), mean(a.c.A),
                    minimum(a.c.seconds) / 3600, maximum(a.c.seconds) / 3600))
-        p("| chains | first n with ESS ≥ 100 | serial steps | wall-clock at ", @sprintf("%.1f", g), " s | total steps | first n with R̂ ≤ 1.02 too | serial steps |")
-        p("|---|---|---|---|---|---|---|")
+        p("| chains | first n with ESS ≥ 100 | there | serial steps | wall-clock at ", @sprintf("%.1f", g), " s | total steps | first n with R̂ ≤ 1.02 too | serial steps |")
+        p("|---|---|---|---|---|---|---|---|")
         for k in filter(<=(K), collect(KS))
             j0, j1 = first_reaching(a.rows, k), first_reaching(a.rows, k; rhat = true)
-            p(@sprintf("| %d | %s | %s | %s | %s | %s | %s |", k,
-                       j0 == 0 ? "—" : string(a.rows[j0].n), j0 == 0 ? "—" : string(a.rows[j0].serial),
+            p(@sprintf("| %d | %s | %s | %s | %s | %s | %s | %s |", k,
+                       j0 == 0 ? "—" : string(a.rows[j0].n), j0 == 0 ? "—" : at_crossing(a.rows[j0]),
+                       j0 == 0 ? "—" : string(a.rows[j0].serial),
                        j0 == 0 ? "—" : @sprintf("%.1f h", a.rows[j0].serial * g / 3600),
                        j0 == 0 ? "—" : string(a.rows[j0].cpu),
                        j1 == 0 ? "—" : string(a.rows[j1].n), j1 == 0 ? "—" : string(a.rows[j1].serial)))
         end
         if !isempty(a.rows_d)
             p("\nWith the first 10 draws of each chain discarded (their steps counted as warm-up):\n")
-            p("| chains | first n kept with ESS ≥ 100 | serial steps | first n with R̂ ≤ 1.02 too | serial steps |")
-            p("|---|---|---|---|---|")
+            p("| chains | first n kept with ESS ≥ 100 | there | serial steps | first n with R̂ ≤ 1.02 too | serial steps |")
+            p("|---|---|---|---|---|---|")
             for k in filter(<=(K), collect(KS))
                 j0, j1 = first_reaching(a.rows_d, k), first_reaching(a.rows_d, k; rhat = true)
-                p(@sprintf("| %d | %s | %s | %s | %s |", k, j0 == 0 ? "—" : string(a.rows_d[j0].n),
+                p(@sprintf("| %d | %s | %s | %s | %s | %s |", k, j0 == 0 ? "—" : string(a.rows_d[j0].n),
+                           j0 == 0 ? "—" : at_crossing(a.rows_d[j0]),
                            j0 == 0 ? "—" : string(a.rows_d[j0].serial), j1 == 0 ? "—" : string(a.rows_d[j1].n),
                            j1 == 0 ? "—" : string(a.rows_d[j1].serial)))
             end
