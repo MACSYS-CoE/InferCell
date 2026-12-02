@@ -179,6 +179,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_predict_variance.jl")
         include("test_predict_provenance.jl")
         include("test_posterior_predictive.jl")
+        include("test_turing_callsites.jl")     # KIM-236: sample and MAP, smoke size
 
         if get(ENV, "INFERCELL_INTEGRATION_TESTS", "false") == "true"
             include("test_txl.jl")
