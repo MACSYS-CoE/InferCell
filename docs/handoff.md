@@ -7,9 +7,9 @@
 
 - **Branch:** `tomkimpson/kim-229-fewer-serial-gradients-per-posterior-a`, in worktree
   `.claude/worktrees/kim-229`.
-- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d}`.
+- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d,745321a}`.
 - **Code:** every arm ran at 9e1cf9e. The summary is merge 22192363 at 43b08ea, and the
-  Gaussian check is 22192408 at c3a457d.
+  Gaussian check is 22192531 at 745321a.
 - **Outputs:** `/fred/oz022/tkimpson/infercell-kim229-2026-11-30`, archived with
   `SHA256SUMS` in `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-02`. About
   448 CPU-h in all.
@@ -27,9 +27,12 @@
   - But the warm-up sets the cost. ESS ≥ 100 takes 3,632 serial gradients, against
     4,155 on KIM-92's diagonal metric.
   - Six deep warm-up trees took 2,942 of 3,455 steps.
-- **A NUTS resonance on a whitened Gaussian** (job 22192408) explains those trees. Step
-  sizes near 2π/16, 2π/8 and 2π/4 run to depth 7–10. A full-cell warm-up with a dense
-  metric must avoid those windows.
+- **A NUTS resonance on a whitened Gaussian** (job 22192531) explains those trees.
+  - A leapfrog step turns each direction through 2 asin(ε/2).
+  - Trees run to depth 7–10 in windows opening at ε = 2 sin(π/n): 0.390, 0.765 and
+    1.414.
+  - Arm A's deep trees, at 0.769–0.815 and 1.425, all fall inside these windows.
+  - A full-cell warm-up with a dense metric must avoid them.
 - **Short chains** from a shared warm-up (arms A and B) reach ESS ≥ 100 at 8 × 10
   draws, but never R̂ ≤ 1.02 within 16 × 100.
   - The excess is in the tail (folded) R̂: max 1.034 and 1.022, while bulk R̂ is at most
