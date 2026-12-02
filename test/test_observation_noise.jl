@@ -6,6 +6,7 @@ using InferCell
 using OrdinaryDiffEq: Tsit5, solve
 using Random
 using Distributions: Normal, MvNormal, LogNormal, logpdf, quantile
+using LinearAlgebra: I
 using Turing: logjoint
 
 @testset "Per-modality noise (spec §11 task 15.4)" begin
@@ -18,8 +19,8 @@ using Turing: logjoint
         moved = [10.0, 0.02]
         # One additive σ sized for the large pool: the small pool is invisible.
         σ_add = 0.1 * 10.0
-        Δ_add = logpdf(MvNormal(pred, σ_add), data.observations[:, 1]) -
-                logpdf(MvNormal(moved, σ_add), data.observations[:, 1])
+        Δ_add = logpdf(MvNormal(pred, σ_add^2 * I), data.observations[:, 1]) -
+                logpdf(MvNormal(moved, σ_add^2 * I), data.observations[:, 1])
         @test abs(Δ_add) < 1e-3
         # On a log scale it moves the log-likelihood by (ln 2)²/2σ².
         nm = NoiseModel(Modality(:metabolite, :lognormal, [:big, :small]))

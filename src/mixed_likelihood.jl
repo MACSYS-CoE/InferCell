@@ -429,8 +429,8 @@ function reference_theta(s::MixedSetup; x0::AbstractVector = mixed_prior_median(
                          maxiters::Integer = 200, reltol::Real = 1e-10, xtol::Real = 1e-6)
     res = try
         lb, ub = mixed_box(s)
-        maximum_a_posteriori(mixed_model(s); initial_params = collect(Float64, x0), lb, ub,
-                             maxiters, reltol = Float64(reltol),
+        maximum_a_posteriori(mixed_model(s); initial_params = InitFromParams((; x = collect(Float64, x0))),
+                             lb = (; x = lb), ub = (; x = ub), maxiters, reltol = Float64(reltol),
                              outer_f_reltol = Float64(reltol), x_abstol = Float64(xtol),
                              outer_x_abstol = Float64(xtol))
     catch e
@@ -439,7 +439,7 @@ function reference_theta(s::MixedSetup; x0::AbstractVector = mixed_prior_median(
         nothing
     end
     if res !== nothing && successful_retcode(res.optim_result) && isfinite(res.lp)
-        return (x = collect(Float64, res.values.array), method = :map, logdensity = res.lp)
+        return (x = collect(Float64, res.params[@varname(x)]), method = :map, logdensity = res.lp)
     end
     x = mixed_prior_median(s)
     return (x = x, method = :prior_median, logdensity = mixed_logdensity(s, x))
