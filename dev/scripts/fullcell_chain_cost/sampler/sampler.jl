@@ -485,10 +485,12 @@ first_reaching(rows, k; rhat = false) =
     something(findfirst(r -> r.k == k && r.min_ess >= ESS_MIN && (!rhat || r.max_rhat <= RHAT_MAX), rows),
               0)
 
-# MCMCDiagnosticTools caps a bulk ESS at N·log10 N for N draws in all (k·n here). A
-# crossing whose min ESS sits at the cap was set by the estimator's ceiling, not by how
-# well the chains mix, so each crossing is reported with its min ESS and its max R̂.
-ess_cap(r) = r.k * r.n * log10(r.k * r.n)
+# MCMCDiagnosticTools caps a bulk ESS at N·log10 N, where N counts the draws after it
+# splits each of the k chains in two (an odd chain's last draw is dropped): N = 2k·⌊n/2⌋.
+# An ESS crossing whose min ESS sits at the cap was set by the estimator's ceiling, not
+# by how well the chains mix, so each ESS crossing is reported with its min ESS and its
+# max R̂.
+ess_cap(r) = (N = 2 * r.k * (r.n ÷ 2); N * log10(N))
 at_cap(r) = r.min_ess >= ess_cap(r) * (1 - 1e-9)
 at_crossing(r) = @sprintf("min ESS %.1f%s, max R̂ %.3f", r.min_ess,
                           at_cap(r) ? @sprintf(" = the cap %.1f", ess_cap(r)) : "", r.max_rhat)
