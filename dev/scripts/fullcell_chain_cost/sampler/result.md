@@ -77,18 +77,19 @@ node.
     0.769–0.815 and 1.425, all inside a window.
   - **The adapted step size, 0.6204, sits between windows.** It costs 7.0 steps on the
     Gaussian. Every kept draw in arm A took depth 3.
-- **Short chains reach ESS ≥ 100 but not R̂ ≤ 1.02.**
-  - In arms A and B, 8 chains of 10 draws reach bulk ESS ≥ 100. No subset of up to
-    16 × 100 draws reaches R̂ ≤ 1.02: the maximum is 1.034 in arm A and 1.022 in arm B.
-  - **The excess is in the tail (folded) R̂, not the bulk.** Bulk R̂ is at most 1.002.
-  - **The chains pin their spread slowly.** The ESS of the squared centred draws is
-    511–782 of 1,600 in arm A and 560–1,106 in arm B.
-  - **iid draws of the same shape stay low.** Their max R̂ has a median of 1.006 and a
+- **R̂ ≤ 1.02 was not reached by arms A or B within 100 draws a chain, and longer chains
+  were not run** (job 22208041).
+  - Over all 16 × 100 draws, max R̂ is 1.034 in arm A and 1.022 in arm B. The excess is
+    in the tail (folded) R̂; bulk R̂ is at most 1.002. The ESS of the squared centred
+    draws is 511–782 of 1,600 in arm A and 560–1,106 in arm B.
+  - For 21 coordinates of iid draws in 16 × 100, max R̂ has a median of 1.006 and a
     95th percentile of 1.010.
-  - **Arm 0 needed longer chains.** It reached R̂ ≤ 1.02 at 220 draws a chain, 7,040
-    serial gradients.
-  - **If gate 5's draft R̂ ≤ 1.02 governs, short chains buy little.** That is KIM-194's
-    and Tom's call.
+  - At the same 4 × 100 shape, max R̂ is 1.039 in arm A, 1.030 in arm B and 1.063 in
+    arm 0. Arm 0 reached R̂ ≤ 1.02 at 4 × 220, 7,040 serial gradients (baseline
+    22025388).
+  - Whether short chains from one warm-up reach R̂ ≤ 1.02 in fewer serial gradients than
+    arm 0 is not measured. Whether gate 5's draft R̂ ≤ 1.02 governs is KIM-194's and
+    Tom's call.
 - **Not measured:**
   - the full cell;
   - Laplace IS on a posterior far from Gaussian;
@@ -114,8 +115,6 @@ next table. All counts are from merge job 22208041.
 Notes on the table:
 
 - **Arm C's row is the run as made.** It has no warm-up or chain length to truncate.
-- **A different warm-up would move every chain scheme's count by up to about 1,000
-  steps,** the spread of KIM-92's four.
 
 With 4 chains, arm A needs 20 draws (3,595 serial; min ESS 152.2, the cap; max R̂ 1.305)
 and arm B 25 (3,128; min ESS 102.2; max R̂ 1.139). Discarding each chain's first 10 draws
