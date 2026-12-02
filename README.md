@@ -203,8 +203,9 @@ Minimal_Cell; regenerating the syn3A tables also needs the private port. If you
 intend to redistribute them, or to build on them commercially, take that up with
 the upstream authors rather than relying on the licence above.
 
-`src/ssa/` is vendored from the same author's LowPrecSSA, under the same MIT
-licence.
+`src/ssa/` is vendored from LowPrecSSA, an unreleased package by InferCell's
+author. It carries no licence upstream; its author licenses it here under
+InferCell's MIT licence.
 
 ## References
 

@@ -156,7 +156,8 @@ models run and are tested, and the prior's draws can be repeated from the commit
 without network access or a checkout of either upstream repository. This is a declared,
 accepted risk. Each file records where its values came from. The reduced model's extracts
 can be regenerated from Minimal_Cell; regenerating the syn3A files also needs the private
-port. `src/ssa/` is vendored from the same author's LowPrecSSA, under the same MIT licence. For
+port. `src/ssa/` is vendored from LowPrecSSA, an unreleased package by InferCell's author, who
+licenses it here under InferCell's MIT licence. For
 redistribution or commercial use, ask the upstream authors.
 
 ### Checked for this release
