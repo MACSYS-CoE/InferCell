@@ -9,9 +9,9 @@ One sweep is a systematic scan:
    sum is refreshed after each cell.
 2. **Block 1,** the free forward ODE constants and σ_b given every path
    ([`block1_update!`](@ref)), with the reverse constants derived.
-3. **Block 2,** each promoter and `krnadeg` given the paths and the pools, from
-   block 1's accepted replay: firings and exposures per unit θ
-   ([`rate_update`](@ref)). Given the path the pools do not depend on these, so
+3. **Block 2,** each promoter, `krnadeg` and any other free rate constant (M13's
+   `k_b` and `k_chg`) given the paths and the pools, from block 1's accepted
+   replay: firings and exposures per unit θ ([`rate_update`](@ref)). Given the path the pools do not depend on these, so
    the replay at the old value serves, and its latents are the cells' latents
    at the new θ, which the next sweep's block 3 reads through the bulk term.
 4. Every cell's t = 0 driver is rebuilt at the new θ by writing all of θ onto a
@@ -31,6 +31,9 @@ windows), the bulk record (panel × windows), the particle count, the free
 parameters with their priors, and the data streams the chain sees. Built by
 [`gibbs_setup`](@ref).
 
+`cme_reactions[k]` is the composed reactions whose propensities `cme[k]` scales
+linearly, whose firings and exposures block 2 reads (KIM-242).
+
 `path_tmap` is the transcript map block 3 bridges to: `tmap`, or an empty map
 when transcripts are not observed. Block 2 always reads `tmap`.
 """
@@ -48,6 +51,7 @@ struct GibbsSetup
     N::Int
     cme::Vector{Symbol}
     cme_priors::Vector{LogNormal{Float64}}
+    cme_reactions::Vector{Vector{Int}}
     forwards::Vector{Symbol}
     sigma_prior::LogNormal{Float64}
     streams::Vector{Symbol}
@@ -58,14 +62,20 @@ end
 const GIBBS_STREAMS = (:transcripts, :metabolites)
 
 """
-    gibbs_setup(ds; models = m0_models(), build = build_m0, N = 20, horizon,
-                panel = M0_PANEL, forwards = [:kcatF_R_ENO, :kcatF_R_FBA],
+    gibbs_setup(ds; models = m0_models(), build = build_m0, targets = M0_TARGETS, N = 20,
+                horizon, panel = M0_PANEL, forwards = [:kcatF_R_ENO, :kcatF_R_FBA],
                 window = 60, floor = 1.0, sigma_prior = SIGMA_MET_PRIOR,
                 streams = GIBBS_STREAMS) -> GibbsSetup
 
 A chain's fixed ingredients for a dataset `ds` with a bulk record, as
-[`m0_dataset`](@ref) returns. Each cell's driver is built as the dataset's was,
-under its seed, at its nominal parameters.
+[`m0_dataset`](@ref) or [`m13_dataset`](@ref) returns. Each cell's driver is built
+as the dataset's was, under its seed, at its nominal parameters, by `build`
+(`build_m13` for M13, with `models = m13_models()` and `targets = M13_TARGETS`).
+
+Block 2 updates each gene's promoter and `krnadeg`, then, in `targets` order, every
+target that is neither of those nor a forward constant (M13's `k_b` and `k_chg`).
+Each must be a rate constant some module scales reactions by: see
+[`block2_reactions`](@ref).
 
 `streams` names the data the chain conditions on (task 16b.4). Without
 `:metabolites` the panel is empty, so no bulk term enters any block, and σ_b is
@@ -74,7 +84,8 @@ block 3 bridges no gene: it simulates transcription forward with every other
 reaction and weights by the bulk term alone. Block 2 still reads the
 transcription counts from the path.
 """
-function gibbs_setup(ds; models = m0_models(), build = build_m0, N::Integer = 20,
+function gibbs_setup(ds; models = m0_models(), build = build_m0,
+                     targets::AbstractVector{Symbol} = M0_TARGETS, N::Integer = 20,
                      horizon::Real = M0_HORIZON_S, panel::AbstractVector{Symbol} = M0_PANEL,
                      forwards::AbstractVector{Symbol} = [:kcatF_R_ENO, :kcatF_R_FBA],
                      window::Integer = 60, floor::Real = 1.0,
@@ -99,6 +110,9 @@ function gibbs_setup(ds; models = m0_models(), build = build_m0, N::Integer = 20
         "the bulk record is $(size(ds.bulk)), not $(length(panel)) pools × $T windows"))
     rows = state_rows(collect(panel), _block_names(models, :ode))
     cme = vcat(promoter_param.(loci), :krnadeg)
+    append!(cme, [n for n in targets if !(n in cme) && !(n in forwards)])
+    labels = first(pristine).events.labels
+    cme_reactions = [block2_reactions(models, labels, tmap, n) for n in cme]
     cme_priors = map(n -> _parameter_by_name(models, n).prior, cme)
     all(p -> p isa LogNormal, cme_priors) || throw(ArgumentError("block 2 needs LogNormal priors"))
     cap_floor = bridge_cap(maximum(maximum, transcripts))
@@ -113,7 +127,7 @@ function gibbs_setup(ds; models = m0_models(), build = build_m0, N::Integer = 20
     end
     return GibbsSetup(collect(models), pristine, tmap, collect(panel), rows, transcripts,
                       bulk, Int(window), Float64(floor), cap_floor, Int(N),
-                      cme, [LogNormal(Float64.(params(p))...) for p in cme_priors],
+                      cme, [LogNormal(Float64.(params(p))...) for p in cme_priors], cme_reactions,
                       collect(forwards), LogNormal(Float64.(params(sigma_prior))...),
                       streams, path_tmap)
 end
@@ -228,15 +242,15 @@ function gibbs_sweep!(s::GibbsState, g::GibbsSetup; threads::Bool = Threads.nthr
     end
     t2 = @elapsed begin
         # Block 2 reads block 1's accepted replay, which ran at the current θ_CME.
+        # The promoters, then krnadeg, then any other rate constant, in g.cme's order.
         cme = copy(s.cme)
-        bound = TURNOVER_CEILING / RNAPOL_KCAT
-        for (k, j) in enumerate(g.tmap.births)
-            cme[k] = rate_update(rng, cme[k], st.counts[j], st.exposure[j], g.cme_priors[k];
-                                 bound)
+        ceiling = TURNOVER_CEILING / RNAPOL_KCAT
+        npromoters = length(g.tmap.births)
+        for (k, js) in enumerate(g.cme_reactions)
+            bound = k <= npromoters ? ceiling : Inf
+            cme[k] = rate_update(rng, cme[k], sum(st.counts[js]), sum(st.exposure[js]),
+                                 g.cme_priors[k]; bound)
         end
-        jd = g.tmap.deaths
-        cme[end] = rate_update(rng, cme[end], sum(st.counts[jd]), sum(st.exposure[jd]),
-                               g.cme_priors[end])
     end
     tb = @elapsed begin
         s.cme = cme
@@ -274,6 +288,43 @@ function gibbs_resume(r::NamedTuple, g::GibbsSetup; threads::Bool = Threads.nthr
     return GibbsState(copy(r.cme), copy(r.u), r.σ, deepcopy(r.paths), deepcopy(r.latents),
                       _gibbs_bases(g, r.cme, r.u; threads), r.sweep, copy(r.rng), copy(r.trace))
 end
+
+"""
+    block2_reactions(models, labels, tmap, name) -> Vector{Int}
+
+The composed reactions (by index into `labels`, the driver's event log) whose
+propensities the rate constant `name` scales linearly, which block 2 reads
+(KIM-242):
+- a gene's promoter strength: that gene's transcription, `k_g` (times its copy
+  number in M13), with `k_g` linear in the strength;
+- `:krnadeg`: every transcript's decay;
+- M13's `:k_b`: the DnaA walk's bindings and its initiation, each
+  `k_b · DnaA · oriC_i` (25 and 1 at 26 sites), so its exposure per unit `k_b` is
+  `∫ DnaA · Σ_i oriC_i dt` over them;
+- M13's `:k_chg`: the one charging reaction.
+
+Anything else is refused.
+"""
+function block2_reactions(models, labels, tmap::TranscriptMap, name::Symbol)
+    tx = only(m for m in models if m isa CoreATranscription)
+    g = findfirst(h -> promoter_param(h.locus) === name, tx.genes)
+    g === nothing || return [tmap.births[g]]
+    name === :krnadeg && return copy(tmap.deaths)
+    hits = [(m, r) for m in models for r in (_rate_reactions(m, name),) if r !== nothing]
+    length(hits) == 1 || throw(ArgumentError(
+        ":$name is not a rate constant block 2 can update: $(length(hits)) modules " *
+        "name reactions it scales"))
+    m, local_idx = only(hits)
+    idx = [findfirst(==(Symbol(module_id(m), :_, j)), labels) for j in local_idx]
+    any(isnothing, idx) && error("a reaction $(module_id(m)) scales by :$name is not in the event log")
+    return collect(Int, idx)
+end
+
+# The local reactions a module's rate constant scales linearly, or nothing.
+_rate_reactions(::AbstractSubModel, ::Symbol) = nothing
+_rate_reactions(m::DnaAOriginWalk, name::Symbol) =
+    name === :k_b ? vcat(2:m.sites, 2 * m.sites) : nothing     # bindings, initiation
+_rate_reactions(::TrnaChargingJump, name::Symbol) = name === :k_chg ? [1] : nothing
 
 export GibbsSetup, gibbs_setup, GibbsState, gibbs_writes, gibbs_init, gibbs_sweep!,
        gibbs_checkpoint, gibbs_resume

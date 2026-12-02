@@ -221,6 +221,58 @@ function sample_bridge(rng::AbstractRNG, t::BridgeTable, a::Integer)
     return out_t, out_d
 end
 
+"""
+    piecewise_transition_probability(c1, c2, s, τ, a, b) -> Float64
+
+`P(m(τ) = b | m(0) = a)` for a chain that runs as `c1` over `[0, s)` and as `c2`
+over `[s, τ)`: `Σ_x T₁[a, x]·T₂[x, b]`, with `T₁` the transition matrix of `c1` over
+`s` and `T₂` that of `c2` over `τ − s` (KIM-242). This is the M13 model's
+transcript count inside a window in which a fork copies the gene at `s`, so its
+birth rate `k·G` steps from `k` to `2k` (each gene is copied at most once, so one
+breakpoint is enough). The two chains share a death rate and a cap.
+"""
+function piecewise_transition_probability(c1::TranscriptChain, c2::TranscriptChain, s::Real,
+                                          τ::Real, a::Integer, b::Integer)
+    _check_pieces(c1, c2, s, τ)
+    T1 = transition_matrix(c1, s)
+    T2 = transition_matrix(c2, τ - s)
+    return sum(T1[a + 1, x] * T2[x, b + 1] for x in axes(T1, 2))
+end
+
+"""
+    sample_piecewise_bridge(rng, c1, c2, s, τ, a, b) -> (times, deltas)
+
+One exact draw of the transcript path over `[0, τ)` given `m(0) = a` and
+`m(τ) = b`, for the chain of [`piecewise_transition_probability`](@ref): the count
+`x` at the breakpoint `s` is drawn in proportion to `T₁[a, x]·T₂[x, b]`, then the
+two pieces are bridged by [`sample_bridge`](@ref), `a → x` over `s` under `c1` and
+`x → b` over `τ − s` under `c2`. Given `x` the pieces are independent (Markov), so
+this is the bridge of the whole interval.
+"""
+function sample_piecewise_bridge(rng::AbstractRNG, c1::TranscriptChain, c2::TranscriptChain,
+                                 s::Real, τ::Real, a::Integer, b::Integer)
+    _check_pieces(c1, c2, s, τ)
+    0 <= a <= c1.cap && 0 <= b <= c1.cap ||
+        throw(ArgumentError("endpoints $a and $b must lie in 0:$(c1.cap)"))
+    T1 = transition_matrix(c1, s)
+    T2 = transition_matrix(c2, τ - s)
+    p = [T1[a + 1, x] * T2[x, b + 1] for x in axes(T1, 2)]
+    total = sum(p)
+    total > 0 || throw(ArgumentError(
+        "count $b cannot be reached from $a in $τ s with a breakpoint at $s"))
+    x = _draw_index(rng, p, total) - 1
+    t1, d1 = sample_bridge(rng, c1, s, a, x)
+    t2, d2 = sample_bridge(rng, c2, τ - s, x, b)
+    return vcat(t1, t2 .+ s), vcat(d1, d2)
+end
+
+function _check_pieces(c1::TranscriptChain, c2::TranscriptChain, s::Real, τ::Real)
+    c1.cap == c2.cap || throw(ArgumentError("the two pieces need a common cap"))
+    c1.μ == c2.μ || throw(ArgumentError("the two pieces need a common death rate"))
+    0 <= s <= τ || throw(ArgumentError("the breakpoint $s must lie in [0, $τ]"))
+    return nothing
+end
+
 function _draw_index(rng::AbstractRNG, p, total)
     u = rand(rng) * total
     c = 0.0
