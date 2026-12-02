@@ -54,8 +54,14 @@ https://github.com/MACSYS-CoE/InferCell.
   - A prior table for its 838 kinetic constants: `src/organisms/syn3a/data/prior_table.tsv`.
   - First-order variance indices and a rule that selects a block of parameters from them:
     `first_order_indices` and `select_block`.
+  - The full model's exported tables (species, reactions, rate rules and the expression
+    DAG), vendored under `src/organisms/syn3a/data/model/`.
+  - `InferCell.SSA`, a CPU stochastic simulator vendored from LowPrecSSA. Its names are
+    not exported.
+  - M13, an exact-check model: M0 with one replicating origin, a DnaA threshold walk,
+    and tRNA charging as a jump reaction (`build_m13`, `m13_dataset`).
 
-No export was removed since v0.2.0, and 84 were added. InferCell still targets
+No export was removed since v0.2.0, and 102 were added. InferCell still targets
 Julia 1.10.
 
 ### Results
@@ -141,15 +147,17 @@ From here on, Q is the population mean of the lactate a cell exports over the fu
 ### Licence of the vendored parameter values
 
 InferCell's MIT licence covers this project's code. **It does not cover the parameter
-values it imports.** The extracts under `src/organisms/coreA/data/` and the prior table in
-`src/organisms/syn3a/data/` are derived from
+values it imports.** The extracts under `src/organisms/coreA/data/`, and the prior table
+and exported tables in `src/organisms/syn3a/data/`, are derived from
 [`Luthey-Schulten-Lab/Minimal_Cell`](https://github.com/Luthey-Schulten-Lab/Minimal_Cell),
-the prior table through a private port of the full model. Minimal_Cell is public but
+the syn3A files through a private port of the full model. Minimal_Cell is public but
 carries no licence, so it grants no redistribution rights. The values are kept here so the
-model runs, and the prior's draws can be repeated from the committed table, without network
-access or a checkout of either upstream repository. This is a declared, accepted risk. Each
-file records where its values came from. The reduced model's extracts can be regenerated
-from Minimal_Cell; regenerating the prior table also needs the private port. For
+reduced model runs, the syn3A tables are tested, and the prior's draws can be repeated from
+the committed table, without network access or a checkout of either upstream repository. This is a declared,
+accepted risk. Each file records where its values came from. The reduced model's extracts
+can be regenerated from Minimal_Cell; regenerating the syn3A files also needs the private
+port. `src/ssa/` is vendored from LowPrecSSA, an unreleased package by InferCell's author, who
+licenses it here under InferCell's MIT licence. For
 redistribution or commercial use, ask the upstream authors.
 
 ### Checked for this release

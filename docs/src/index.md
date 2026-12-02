@@ -38,8 +38,16 @@ replaced by its mean field.
   with exact transcript likelihoods, an ensemble-corrected bulk term and NUTS.
   `infer(models, ds; route = :exact)` or `route = :mixed` runs either route on an
   M0 dataset ([Inference](api/inference.md)).
+- **[Prediction](api/predict.md).** `predict` turns a posterior into forward and
+  intervention predictions of a quantity Q, keeping the posterior, the forward
+  description, the completion policy, the estimand and the intervention apart.
+  `variance_split` splits the predictive variance between the inferred and the
+  held parameters.
 - **[Synthetic data](api/corea-observables.md).** Observables, noise models and a
   dataset generator that records its truth, seeds and reductions.
+- **Groundwork for the full syn3A model.** A prior table for its 838 kinetic
+  constants, the full model's exported tables, and `InferCell.SSA`, a vendored
+  stochastic simulator. This release makes no claim about the full model.
 - **Toy models.** The [ODE](user-guide/ode-inference.md) and
   [stochastic](user-guide/ssa-inference.md) models the package started from, with
   a single `infer()` call.
