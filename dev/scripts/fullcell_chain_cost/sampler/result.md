@@ -63,27 +63,30 @@ node.
     152.2, the estimator's cap of N·log10 N for N = 80 draws, so the cap, not the
     chains, set the crossing. Arm B's is 143.1. Max R̂ there is 1.242 (A) and 1.261 (B).
     Arm 0's crossing at 4 × 25 is below its cap, at max R̂ 1.134.
-- **The deep trees are a NUTS resonance on a well-whitened target. This is a finding,
-  not an arm.**
-  - **The Gaussian check (job 22192531).** It ran Turing's NUTS kernel on a
+- **Most of arm A's deep warm-up trees came at step sizes where NUTS on a whitened
+  Gaussian also builds long trees.** This is consistent with a cause, not a proof of one.
+  - **The Gaussian check (job 22192531, post hoc).** It ran Turing's NUTS kernel on a
     21-dimensional standard normal with the identity metric, which is what an exact
     dense metric makes of a Gaussian. A leapfrog step of size ε turns each direction
     through 2 asin(ε/2), so n steps make one full turn at ε = 2 sin(π/n): 0.3902,
     0.7654 and 1.4142 for n = 16, 8 and 4.
-  - **Each window opens sharply at that ε.** 0.76 costs 6.7 steps on average and
-    0.7654 costs 937. 1.4142 costs 3.0 and 1.42 costs 757. Each window stays open for
-    some way above the opening, out to about 0.40, 0.82 and 1.57.
-  - **Arm A's warm-up passed through two windows.** Its deep trees came at step sizes
-    0.769–0.815 and 1.425, all inside a window.
-  - **The adapted step size, 0.6204, sits between windows.** It costs 7.0 steps on the
-    Gaussian. Every kept draw in arm A took depth 3.
+  - **Mean tree length jumps at each of these step sizes, from below only.** 0.76 costs
+    6.7 steps on average and 0.7654 costs 937. 1.4142 costs 3.0 and 1.42 costs 757. The
+    trees stay long for some way above, to about 0.40, 0.82 and 1.57.
+  - **Five of arm A's six deep trees fall in those ranges,** at 0.769–0.815 and 1.425.
+    The sixth, depth 6 at 1.6 in the first iteration, does not.
+  - **The Gaussian does not match every depth.** At 0.815 arm A's tree reached depth 10;
+    the Gaussian's deepest at 0.80 and 0.82 are 7 and 9. At 0.777 arm A reached depth 9;
+    the Gaussian's deepest is 10 at 0.77 and 8 at 0.78.
+  - **The adapted step size, 0.6204, is outside those ranges.** It costs 7.0 steps on the
+    Gaussian, and every kept draw in arm A took depth 3 or less.
 - **R̂ ≤ 1.02 was not reached by arms A or B within 100 draws a chain, and longer chains
   were not run** (job 22208041).
   - Over all 16 × 100 draws, max R̂ is 1.034 in arm A and 1.022 in arm B. The excess is
     in the tail (folded) R̂; bulk R̂ is at most 1.002. The ESS of the squared centred
     draws is 511–782 of 1,600 in arm A and 560–1,106 in arm B.
   - For 21 coordinates of iid draws in 16 × 100, max R̂ has a median of 1.006 and a
-    95th percentile of 1.010.
+    95th percentile of 1.0095.
   - At the same 4 × 100 shape, max R̂ is 1.039 in arm A, 1.030 in arm B and 1.063 in
     arm 0. Arm 0 reached R̂ ≤ 1.02 at 4 × 220, 7,040 serial gradients (baseline
     22025388).
@@ -205,12 +208,12 @@ on the issue.
   - min bulk ESS 4,069 over 1,600 draws. NUTS draws on a whitened Gaussian are
     anticorrelated, so the ESS exceeds the draw count.
 
-**The resonance** (job 22192531, `resonance.md`). In a Gaussian whitened by its own
+**The Gaussian check** (job 22192531, `resonance.md`). In a Gaussian whitened by its own
 covariance, every direction is the same unit-frequency oscillator. One leapfrog step of
 size ε turns it through θ = 2 asin(ε/2), so n steps make one full turn at
-ε = 2 sin(π/n). When a tree's length nears a whole number of turns, the trajectory
-comes back near its start and the no-U-turn check does not fire until a deep tree. The
-windows found (mean steps per iteration, 2,000 iterations each) are:
+ε = 2 sin(π/n). The check measures tree length at fixed step sizes; it does not test a
+mechanism. The windows of long trees (mean steps per iteration, 2,000 iterations each)
+open just above these values:
 
 - **n = 16, opening at 0.3902:** 0.38 takes 12.5 steps; 0.3902–0.40 take 141–643.
 - **n = 8, opening at 0.7654:** 0.76 takes 6.7 steps; 0.7654–0.82 take 88–937, and
@@ -225,13 +228,15 @@ Outside the windows:
 - 1.0–1.4142 take 3, at acceptance 0.39–0.64.
 
 The real posterior is not exactly Gaussian and the metric not exactly its covariance,
-so these edges are approximate there. Arm A's deep warm-up trees came at:
+so these edges need not sit at the same step sizes there. Arm A's deep warm-up trees
+came at:
 
-- 0.769–0.815, inside the n = 8 window;
+- 0.769–0.815, inside the n = 8 window, though deeper than the Gaussian at 0.815 (depth
+  10, against at most 7 at 0.80 and 9 at 0.82);
 - 1.425, inside the n = 4 window, where the Gaussian takes 734 steps on average and
   arm A's tree took 1,023;
-- 1.6, where the Gaussian takes 21 steps on average and reaches depth 6, as arm A's
-  iteration 1 did.
+- 1.6, outside every window, where the Gaussian takes 21 steps on average and reaches
+  depth 6, as arm A's first iteration did.
 
 ## Arm B: K short chains from KIM-92's adaptation
 
@@ -301,8 +306,9 @@ These points are argued, not measured.
   4. the k̂ read from those densities.
 - **If k̂ passes,** this order costs about one MAP of serial time. If it fails, the same
   −H gives the dense metric for chains.
-- **A dense metric needs its warm-up kept out of the resonance windows.** In arm A the
-  warm-up, not the draws, set the cost.
+- **In arm A the warm-up, not the draws, set the serial cost,** and six deep trees set
+  most of the warm-up. Whether a dense-metric warm-up on the full cell does the same was
+  not measured.
 - **The full-cell adjoint gradient is not bit-reproducible run to run (KIM-227).** That
   bears on HMC's reversibility. Importance sampling needs no gradient after the MAP and
   −H. The reduced model's ForwardDiff gradient, used here, is deterministic.
