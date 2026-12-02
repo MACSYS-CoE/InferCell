@@ -11,13 +11,15 @@ KIM-194, milestone M11. It feeds KIM-194's projection of days per chain, and T1.
   `resonance.md`, `resonance.tsv` and `jobs.tsv`.
 - **Code:** every arm ran at `9e1cf9e`. The summary is merge job 22192363 at `43b08ea`,
   which adds the R̂ split and the warm-up's depth breakdown to the first merge, 22026449.
-  The Gaussian check is job 22192408 at `c3a457d`.
+  The Gaussian check is job 22192531 at `745321a`. An earlier run of it, 22192408 at
+  `c3a457d`, used a grid placed at 2π/n and is superseded.
 - **Citations:** every number below cites its job.
 
 Wall-clock is serial gradients × 35.43 s, the median ForwardDiff gradient in check job
 22025387. The nodes ran slower:
 
-- arm A's warm-up took 38.5 s per gradient (job 22026445);
+- arm A's warm-up took 39.7 s per gradient: 137,206 s over 3,455 steps, without the
+  search (job 22026445);
 - KIM-92's chains took 42.8–48.4 s per gradient.
 
 The hours below are therefore comparable across schemes, not predictions for a given
@@ -33,10 +35,12 @@ node.
     reference SD. 19 of 21 log SD ratios are within 2 MC SE.
   - The draws need densities only: 1.99 s median, 2.38 CPU-h in all, and 0.21 h of
     wall-clock on 16 tasks.
-  - With the setup it shares with arm A, it costs about 2.2 h of wall-clock. The setup
-    is the MAP (5,187 s) and −H (1,872 s, 42 gradients), both from KIM-178's job
-    21727400.
-  - The chains need 35.7–40.9 h, which is 16–19× more wall-clock.
+  - **Wall-clock, setup included on both sides.** The setup is the MAP (5,187 s) and −H
+    (1,872 s, 42 gradients), both from KIM-178's job 21727400.
+    - Arm C: 5,187 + 1,872 s, plus 0.21 h on 16 tasks, comes to 2.2 h.
+    - Arm A, with the same setup: 2.0 h + 35.7 h = 37.7 h.
+    - Arm 0, with its diagonal −H (42 gradients, 0.4 h at 35.4 s): 41.3 h.
+    - The ratio is 17–19×. With −H's columns in parallel, arm C is 1.7 h.
 - **Why it works here may not carry to the full cell.** This posterior is close to
   Gaussian: the unweighted Laplace SD ratios are already 0.960–1.025. Whether the full
   cell's posterior is close enough is what its k̂ will say. One draw set of a few
@@ -51,14 +55,18 @@ node.
     took 2,942 of its 3,455 steps (job 22026445).
 - **The deep trees are a NUTS resonance on a well-whitened target. This is a finding,
   not an arm.**
-  - **The Gaussian check (job 22192408).** It ran Turing's NUTS kernel on a
+  - **The Gaussian check (job 22192531).** It ran Turing's NUTS kernel on a
     21-dimensional standard normal with the identity metric, which is what an exact
-    dense metric makes of a Gaussian. Step sizes of 0.45–0.75 cost about 7 steps.
-    Near 2π/16, 2π/8 and 2π/4 (≈ 0.39, 0.785 and 1.571), iterations run to depth
-    7–10 and cost 83–995 steps on average.
-  - **Arm A's warm-up passed through those windows.** Its deep trees came at step sizes
-    0.769–0.815 and 1.425.
-  - **The adapted step size, 0.6204, sits between them.** Every kept draw took depth 3.
+    dense metric makes of a Gaussian. A leapfrog step of size ε turns each direction
+    through 2 asin(ε/2), so n steps make one full turn at ε = 2 sin(π/n): 0.3902,
+    0.7654 and 1.4142 for n = 16, 8 and 4.
+  - **Each window opens sharply at that ε.** 0.76 costs 6.7 steps on average and
+    0.7654 costs 937. 1.4142 costs 3.0 and 1.42 costs 757. Each window stays open for
+    some way above the opening, out to about 0.40, 0.82 and 1.57.
+  - **Arm A's warm-up passed through two windows.** Its deep trees came at step sizes
+    0.769–0.815 and 1.425, all inside a window.
+  - **The adapted step size, 0.6204, sits between windows.** It costs 7.0 steps on the
+    Gaussian. Every kept draw in arm A took depth 3.
 - **Short chains reach ESS ≥ 100 but not R̂ ≤ 1.02.**
   - In arms A and B, 8 chains of 10 draws reach bulk ESS ≥ 100. No subset of up to
     16 × 100 draws reaches R̂ ≤ 1.02: the maximum is 1.034 in arm A and 1.022 in arm B.
@@ -75,7 +83,7 @@ node.
   - the full cell;
   - Laplace IS on a posterior far from Gaussian;
   - a warm-up that avoids the resonance windows, for example by starting the step size
-    below 0.75, jittering it, or adapting a dense metric in windows.
+    below 0.76, jittering it, or adapting a dense metric in windows.
 
 ## Per scheme
 
@@ -88,11 +96,47 @@ the next table. "Total" counts every gradient on every core.
 | 0: KIM-92's diagonal warm metric, Stan windows | 3,780 (max of 4), plus a search of 61–107 not counted | 14.24 | 4 × 25 | 4,155 | 40.9 h | 14,688 | at 4 × 220: 7,040 serial | (the reference) | — | 20660933–36, baseline 22025388 |
 | A: dense (−H)⁻¹ at the MAP, step size adapted alone | 107 search + 3,455 | 6.99 | 8 × 10 | 3,632 | 35.7 h | 4,118 | no (max 1.034 at 16 × 100) | 0.946–1.023 | −0.05 to 0.08 | 22026445, 22026446 |
 | B: KIM-92 chain 1's adapted state, short chains | 3,780 (KIM-92's slowest), search not counted | 13.48 | 8 × 10 | 3,914 | 38.5 h | 3,769 | no (max 1.022 at 16 × 100) | 0.951–1.078 | −0.06 to 0.06 | 20660933, 22026447 |
-| C: Laplace IS with PSIS | none | — (4,000 densities, no gradients) | PSIS ESS 3,929 | 0, and 1 density per core (11.4 s max) | 0.21 h on 16 tasks | 4,000 densities, 2.38 CPU-h | — | 0.952–1.033 | −0.07 to 0.08 | 22026444, 22026448 |
+| C: Laplace IS with PSIS | none | — (4,000 densities, no gradients) | 4,000 draws (PSIS ESS 3,929) | 0, and 1 density per core (11.4 s max) | 0.21 h on 16 tasks | 4,000 densities, 2.38 CPU-h | — | 0.952–1.033 | −0.07 to 0.08 | 22026444, 22026448 |
+
+Notes on the table:
+
+- **Arm C's row is the run as made.** It has no warm-up or chain length to truncate: its
+  serial cost is one density a core whatever S is. Its PSIS ESS of 3,929 is far above
+  100, but k̂ needs a few thousand draws to be read. Fewer draws would cut CPU-h, not
+  wall-clock.
+- **Arm B's total (3,769) is below its serial count (3,914).** The total counts the
+  shared warm-up once, as chain 1's 2,761 steps. The serial count takes KIM-92's slowest
+  warm-up, 3,780.
 
 With 4 chains, arm A needs 20 draws (3,702 serial) and arm B 25 (4,147). Discarding each
 chain's first 10 draws adds 70 serial steps to arm A at K = 8 (3,702) and 174 to arm B
 (4,088) (job 22192363).
+
+**ESS per gradient** (from `summary.tsv`, job 22192363). The ESS is the min bulk ESS
+over the 21 parameters. Two rates are given, each over the gradients after the warm-up:
+
+- **per serial gradient:** gradients on the longest chain;
+- **per gradient on all cores:** every chain's gradients.
+
+The last column adds the warm-up to the serial count.
+
+| arm | chains × draws | min bulk ESS | post-warm-up serial gradients | ESS per serial gradient | ESS per gradient, all cores | ESS per serial gradient with the warm-up |
+|---|---|---|---|---|---|---|
+| 0 | 4 × 100 | 549 | 1,500 | 0.37 | 0.096 | 0.10 |
+| 0 | 4 × 400 (as it ran) | 2,302 | 5,928 | 0.39 | 0.101 | 0.24 |
+| A | 4 × 100 | 730 | 700 | 1.04 | 0.26 | 0.17 |
+| A | 16 × 100 | 4,069 | 700 | 5.8 | 0.36 | 0.95 |
+| B | 4 × 100 | 438 | 1,380 | 0.32 | 0.081 | 0.085 |
+| B | 16 × 100 | 2,016 | 1,404 | 1.44 | 0.093 | 0.39 |
+
+- **The dense metric gives 2.7–3.6× the diagonal metric's ESS per gradient** on all
+  cores: 0.26–0.36 against 0.096–0.101.
+- **Arm B matches arm 0,** as it should, since it reuses arm 0's metric and step size.
+- **With the warm-up counted, a scheme's rate depends mostly on the warm-up's length
+  and on K.**
+
+The warm-ups counted are 3,780 serial for arm 0 and arm B, and 3,562 for arm A. On all
+cores they are 13,284 (arm 0, four warm-ups), 3,562 (arm A) and 2,761 (arm B).
 
 **Setup.** Arms A and C need the MAP and −H at it; arm B uses them only for its starts.
 Arm 0 used −H at θ_ref.
@@ -148,24 +192,32 @@ on the issue.
   - min bulk ESS 4,069 over 1,600 draws. NUTS draws on a whitened Gaussian are
     anticorrelated, so the ESS exceeds the draw count.
 
-**The resonance** (job 22192408, `resonance.md`). In a Gaussian whitened by its own
-covariance, every direction has period 2π in leapfrog time. When the step size puts a
-tree's doubling lengths (1, 2, 4, …, 1,024 steps) at a multiple of a full period, the
-trajectory comes back to its start and the no-U-turn check does not fire until a deep
-tree. The windows found are:
+**The resonance** (job 22192531, `resonance.md`). In a Gaussian whitened by its own
+covariance, every direction is the same unit-frequency oscillator. One leapfrog step of
+size ε turns it through θ = 2 asin(ε/2), so n steps make one full turn at
+ε = 2 sin(π/n). When a tree's length nears a whole number of turns, the trajectory
+comes back near its start and the no-U-turn check does not fire until a deep tree. The
+windows found (mean steps per iteration, 2,000 iterations each) are:
 
-- near 2π/16 ≈ 0.393: step sizes 0.3927–0.40 take 134–354 steps on average;
-- near 2π/8 ≈ 0.785: step sizes 0.77–0.82 take 83–786 steps on average;
-- near 2π/4 ≈ 1.571: step sizes 1.45–1.571 take 92–995 steps on average.
+- **n = 16, opening at 0.3902:** 0.38 takes 12.5 steps; 0.3902–0.40 take 141–643.
+- **n = 8, opening at 0.7654:** 0.76 takes 6.7 steps; 0.7654–0.82 take 88–937, and
+  0.85 takes 32.
+- **n = 4, opening at 1.4142:** 1.4142 takes 3.0 steps; 1.42–1.571 take 92–985, and
+  1.60 takes 21.
 
-Outside the windows, step sizes of 0.45–0.75 take 6.8–7.0 steps and 0.30–0.35 take
-14–15. Step sizes of 1.0–1.4 take 3 steps, at acceptance 0.39–0.64. The real posterior is not exactly
-Gaussian and the metric not exactly its covariance, so the windows are not exact there.
-Arm A's deep warm-up trees came at:
+Outside the windows:
 
-- 0.769–0.815, inside the 2π/8 window;
-- 1.425, between the grid's 1.40 (3 steps) and 1.45 (995 steps);
-- 1.6, where the Gaussian takes 22 steps on average and reaches depth 6, as arm A's
+- 0.45–0.75 take 6.7–7.0 steps;
+- 0.30–0.38 take 12.5–14.9;
+- 1.0–1.4142 take 3, at acceptance 0.39–0.64.
+
+The real posterior is not exactly Gaussian and the metric not exactly its covariance,
+so these edges are approximate there. Arm A's deep warm-up trees came at:
+
+- 0.769–0.815, inside the n = 8 window;
+- 1.425, inside the n = 4 window, where the Gaussian takes 734 steps on average and
+  arm A's tree took 1,023;
+- 1.6, where the Gaussian takes 21 steps on average and reaches depth 6, as arm A's
   iteration 1 did.
 
 ## Arm B: K short chains from KIM-92's adaptation
@@ -219,6 +271,9 @@ Arm A's deep warm-up trees came at:
   roughly 0.85–1.15 even with no bias.
 - **At this run's ESS** (arm A 4,069, arm B 2,016, arm C 3,929) the expected spread is
   narrower. The ratios observed are 0.946–1.078.
+- **The "within 2 MC SE" counts are too strict.** They use bulk ESS (2,016–4,069) for
+  the SD's own ESS. The ESS of the squared centred draws is lower, 511–1,106 in arms A
+  and B, so the true MC SE of an SD is larger and more ratios would fall within 2 SE.
 - **No scheme shows a bias beyond 8% in SD or 0.08 SD in mean** on any of the 21
   parameters. The per-parameter table is in `results/summary.md`.
 
