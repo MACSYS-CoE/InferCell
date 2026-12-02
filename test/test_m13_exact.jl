@@ -126,16 +126,58 @@ end
     @test InferCell._stepwise(base, spec)
     # A fresh particle's window ends on y, and replaying its events as the
     # reference gives the same driver, bitwise, and the same weight.
+    nchecked = 0
     for seed in 1:3
         e = restore(base)
         lw, ev = advance_window!(Xoshiro(seed), e, spec, y0, y[:, 1], nothing)
         isfinite(lw) || continue
+        nchecked += 1
         f = restore(base)
         lw2, ev2 = advance_window!(Xoshiro(99), f, spec, y0, y[:, 1], nothing; fixed = ev)
         @test ev2.times == ev.times && ev2.reactions == ev.reactions
         @test lw2 == lw
         @test f.ode.u == e.ode.u && f.jump.u == e.jump.u && f.jump.p == e.jump.p
     end
+    @test nchecked > 0
+    # The fork's breakpoint, directly: a walk drawn over 60 s from t = 0 that copies a
+    # gene. Each copied gene's birth rate steps at the fork step's time, from k to 2k
+    # (k·G with G from 1 to 2), and the window's log transition probability is the
+    # two-piece one, checked against a dense matrix exponential at a large cap.
+    forks = tm.walk[(end - 1):end]
+    u0 = copy(base.jump.u)
+    walk = InferCell._NO_EVENTS
+    for seed in 1:200
+        walk = propose_events(Xoshiro(seed), base, spec, InferCell._NO_EVENTS, 0.0, 60.0;
+                              free = tm.walk)
+        any(in(forks), walk.reactions) && break
+    end
+    @test any(in(forks), walk.reactions)
+    pieces = InferCell._birth_pieces(base, tm, u0, walk, 0.0, 60.0)
+    copied = 0
+    for (g, pc) in enumerate(pieces)
+        pc.s < 0 && continue
+        copied += 1
+        # The fork step that copies gene g: the first one after which its rate moves.
+        tf = walk.times[findfirst(in(forks), walk.reactions)]
+        @test pc.s in [x for (x, r) in zip(walk.times, walk.reactions) if r in forks]
+        @test pc.s >= tf
+        @test pc.k2 ≈ 2 * pc.k rtol = 1e-14
+        k, μ = InferCell._birth_death(base, tm, g, u0)
+        @test pc.k == k && pc.μ == μ
+    end
+    @test copied >= 1
+    yend = [y0[g] + 2 for g in eachindex(y0)]
+    lt = InferCell._log_transitions(base, spec, u0, y0, yend, 60.0; walk, t0 = 0.0)
+    G = InferCell.generator
+    ref = sum(eachindex(pieces)) do g
+        pc = pieces[g]
+        cap = 120
+        c1 = TranscriptChain(pc.k, pc.μ, cap)
+        P = pc.s < 0 ? exp(G(c1) * 60.0) :
+            exp(G(c1) * pc.s) * exp(G(TranscriptChain(pc.k2, pc.μ, cap)) * (60.0 - pc.s))
+        log(P[y0[g] + 1, yend[g] + 1])
+    end
+    @test lt ≈ ref rtol = 1e-9
     # The recorded path as the reference scores finite, through its fork.
     f = restore(base)
     lw, _ = advance_window!(Xoshiro(1), f, spec, y0, y[:, 1], nothing; fixed = path[1])
@@ -154,6 +196,52 @@ end
     d0 = build_m0(; tspan = (0.0, 60.0))
     spec0 = CSMCSpec(transcript_map(d0, m0_models()), Int[]; sigma = 0.1, cap_floor = 30)
     @test isempty(spec0.tmap.walk) && !InferCell._stepwise(d0, spec0)
+end
+
+# The second-by-second proposal's law, against the forward SSA (slow; KIM-242 review).
+# With no transcripts bridged, every reaction of a window is free, so a fresh
+# particle's window is a forward simulation proposed one handshake at a time:
+# exchange, then that second's events at the fresh constants and drained counters.
+# Its distribution of firings must be the model's. So the mean counts per window of
+# charging (whose propensity reads the drained counters and the 1 s rebuild), of the
+# walk and of initiation are compared with `handshake_step!`'s SSA from the same t = 0
+# driver: each |z| (Welch) at most 4. ~25 CPU-min on one core.
+if get(ENV, "INFERCELL_SLOW_TESTS", "false") == "true"
+    @testset "second-by-second proposal against the SSA (slow)" begin
+        Random.seed!(242_005)
+        base = build_m13(; tspan = (0.0, 60.0), walk = M13X_WALK)
+        tm = transcript_map(base, m13_models(; walk = M13X_WALK))
+        labels = base.events.labels
+        chg = findfirst(==(:TrnaChargingJump_1), labels)
+        init = tm.walk[end - 2]
+        walkset = Set(tm.walk)
+        empty_spec = CSMCSpec(TranscriptMap(Int[], Int[], Int[]), Int[]; sigma = 0.1, cap_floor = 30)
+        @test InferCell._stepwise(base, empty_spec)
+        tally(rs) = [count(==(chg), rs), count(in(walkset), rs), count(==(init), rs)]
+        R = 200
+        prop = zeros(R, 3)
+        ssa = zeros(R, 3)
+        for i in 1:R
+            e = restore(base)
+            _, ev = advance_window!(Xoshiro(242_100 + i), e, empty_spec, Int[], Int[], nothing)
+            prop[i, :] = tally(ev.reactions)
+            d = restore(base)
+            record_path!(d)
+            Random.seed!(242_400 + i)
+            for _ in 1:60
+                handshake_step!(d)
+            end
+            ssa[i, :] = tally(recorded_path(d).reactions)
+        end
+        for j in 1:3
+            se = sqrt(var(prop[:, j]) / R + var(ssa[:, j]) / R)
+            z = se == 0 ? 0.0 : (mean(prop[:, j]) - mean(ssa[:, j])) / se
+            println("law test, count $j: proposal ", mean(prop[:, j]), ", SSA ", mean(ssa[:, j]),
+                    ", z = ", round(z; digits = 2))
+            @test abs(z) <= 4
+        end
+        @test mean(prop[:, 1]) > 1000            # charging is exercised at its full rate
+    end
 end
 
 @testset "M13 Gibbs setup and targets (item 3)" begin
