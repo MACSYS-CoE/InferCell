@@ -67,6 +67,10 @@ m13_with_walk(w; kw...) = AbstractSubModel[m isa DnaAOriginWalk ? w : m for m in
         notes = reduction_notes(ca)
         @test any(x -> occursin("conservation-aware", string(last(x))), notes)
         @test any(x -> occursin("product of means", string(last(x))), reduction_notes(pm))
+        # Only a group with no closure calls its means exact without qualification.
+        firstorder(ms) = any(x -> occursin("first order, so", string(last(x))), ms)
+        @test !firstorder(notes) && !firstorder(reduction_notes(pm))
+        @test firstorder(reduction_notes(gene_expression_mean_field(; edges = :none)))
     end
 
     @testset "item 1(a): with production off, CA is the exact chain's means" begin

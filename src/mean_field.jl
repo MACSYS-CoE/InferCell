@@ -388,11 +388,16 @@ end
 
 function reduction_notes(m::MeanField)
     ids = join(string.(module_id.(m.members)), ", ")
+    # Exact only with no closure: a role's reactions are not first order, and its
+    # note below says what its closure drops.
+    exact = isempty(m.roles) ?
+            "The network is first order, so given the rate constants the means are exact. " :
+            "Given the rate constants the means are exact except where a closure below " *
+            "approximates a reaction that is not first order. "
     own = Any[
-        :formalism => "$(ids) run as their mean equations ($(m.id)). The network is " *
-            "first order, so given the rate constants the means are exact. What is " *
-            "dropped is cell-to-cell variation: a nonlinear module fed these means " *
-            "sees the Jensen gap (spec/phases/approximate-method.md §3).",
+        :formalism => "$(ids) run as their mean equations ($(m.id)). " * exact *
+            "What is dropped is cell-to-cell variation: a nonlinear module fed these " *
+            "means sees the Jensen gap (spec/phases/approximate-method.md §3).",
         :coarse_drain => "$(m.id)'s counters accrue the expected drain continuously, " *
             "not in whole events.",
     ]
