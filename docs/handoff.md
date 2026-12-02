@@ -1,18 +1,21 @@
 # Handoff
 
-## Latest: KIM-229, fewer serial gradients per posterior (2026-12-02)
+## Latest: KIM-229, fewer serial gradients per posterior (2026-12-03)
 
-**State.** Every run is complete. The result note is
+**State.** Every run is complete. PR #232 is through `/check-PR` (MERGE AFTER FIXES on
+2026-12-03); the review's fixes are in and await the fix gate. The result note is
 `dev/scripts/fullcell_chain_cost/sampler/result.md`.
 
 - **Branch:** `tomkimpson/kim-229-fewer-serial-gradients-per-posterior-a`, in worktree
-  `.claude/worktrees/kim-229`.
-- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d,745321a}`.
-- **Code:** every arm ran at 9e1cf9e. The summary is merge 22192363 at 43b08ea, and the
-  Gaussian check is 22192531 at 745321a.
+  `.claude/worktrees/kim-229`. The merge fixes were made on
+  `tomkimpson/kim-229-merge-fixes` (from 43b08ea) and merged in.
+- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d,745321a,91f0236}`.
+- **Code:** every arm ran at 9e1cf9e. The summary is merge 22208041 at 91f0236, and the
+  Gaussian check is 22192531 at 745321a. The saved states do not deserialise at the PR
+  head (main's src/ changes renamed closures they hold), so reruns use those commits.
 - **Outputs:** `/fred/oz022/tkimpson/infercell-kim229-2026-11-30`, archived with
-  `SHA256SUMS` in `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-02`. About
-  448 CPU-h in all.
+  `SHA256SUMS` in `infercell-kim229-archive-2026-12-02` and, for merge 22208041,
+  `infercell-kim229-archive-2026-12-03`. About 448 CPU-h in all.
 
 **The result** (all on the reduced model; KIM-92's 1,600 draws are the reference):
 
@@ -20,26 +23,22 @@
   - k̂ 0.230 and PSIS ESS 3,929 of 4,000;
   - SD ratios 0.952–1.033;
   - 2.38 CPU-h of densities, 0.21 h on 16 tasks;
-  - about 2.2 h of wall-clock with the MAP and −H, against 36–41 h for any chain
-    scheme.
-- **The dense Laplace metric** (jobs 22026445 and 22026446):
-  - It halves the steps per draw, 6.99 against 14.24.
-  - But the warm-up sets the cost. ESS ≥ 100 takes 3,632 serial gradients, against
-    4,155 on KIM-92's diagonal metric.
-  - Six deep warm-up trees took 2,942 of 3,455 steps.
-- **A NUTS resonance on a whitened Gaussian** (job 22192531) explains those trees.
-  - A leapfrog step turns each direction through 2 asin(ε/2).
-  - Trees run to depth 7–10 in windows opening at ε = 2 sin(π/n): 0.390, 0.765 and
-    1.414.
-  - Arm A's deep trees, at 0.769–0.815 and 1.425, all fall inside these windows.
-  - A full-cell warm-up with a dense metric must avoid them.
-- **Short chains** from a shared warm-up (arms A and B) reach ESS ≥ 100 at 8 × 10
-  draws, but never R̂ ≤ 1.02 within 16 × 100.
-  - The excess is in the tail (folded) R̂: max 1.034 and 1.022, while bulk R̂ is at most
-    1.002.
-  - KIM-92's chains needed 220 draws each.
+  - about 2.2 h of wall-clock with the MAP and −H. The chain schemes need 28.5–40.9 h
+    of serial gradients to their first bulk ESS ≥ 100, before setup (job 22208041).
+- **The dense Laplace metric** (jobs 22026445 and 22026446) halves the steps per kept
+  draw: 6.99 against 13.48 in arm B on the same starts, and 14.24 in arm 0.
+- **Serial gradients to ESS ≥ 100 are mostly warm-up and do not rank the schemes**
+  (job 22208041): A 3,525, B 2,895 and arm 0 4,155, with warm-ups of 3,455, 2,761 and
+  3,780. KIM-92's four warm-ups alone span 2,761–3,780. Arm A's 8 × 10 crossing is
+  the ESS estimator's cap (152.2) at R̂ 1.24.
+- **Five of arm A's six deep warm-up trees** came at step sizes where NUTS on a
+  whitened Gaussian also builds long trees (job 22192531). This is consistent with a
+  cause, not shown to be one.
+- **R̂ ≤ 1.02** was not reached by arms A or B within 16 × 100 (max 1.034 and 1.022,
+  all tail R̂). At 4 × 100 max R̂ is A 1.039, B 1.030 and arm 0 1.063; arm 0 reached
+  1.02 at 4 × 220. Longer short chains were not run.
 
-**Next.** The PR "KIM-229: …" says "Refs KIM-194". It goes through `/check-PR`, then the
+**Next.** The `/check-PR` fix gate on PR #232, then merge on a clean verdict and the
 story check against T1. KIM-194 takes these numbers into its projection. Whether R̂ ≤
 1.02 governs (gate 5's draft) is Tom's call.
 
