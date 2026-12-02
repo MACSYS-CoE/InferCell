@@ -401,6 +401,26 @@ function diagnostics(X)
     return MDT.rhat(A), MDT.ess(A; kind = :bulk)
 end
 
+# What drives the rank-normalised R̂ above: its bulk and tail (folded) halves, the tail
+# ESS, and the ESS of the squared centred draws (how well each chain pins its spread).
+function rhat_parts(X)
+    A = permutedims(X, (1, 3, 2))
+    sq = similar(A)
+    for p in axes(A, 3)
+        sq[:, :, p] .= (A[:, :, p] .- mean(A[:, :, p])) .^ 2
+    end
+    return (; bulk = MDT.rhat(A; kind = :bulk), tail = MDT.rhat(A; kind = :tail),
+            ess_tail = MDT.ess(A; kind = :tail), ess_sq = MDT.ess(sq; kind = :basic))
+end
+
+# The largest rank-normalised R̂ over P coordinates of iid N(0, 1) draws in k chains of n:
+# the noise floor of max R̂ with no autocorrelation at all (median and 95th percentile).
+function iid_rhat_floor(n, k, P; reps = 200, seed = 229)
+    rng = Xoshiro(seed)
+    mx = [maximum(MDT.rhat(randn(rng, n, k, P))) for _ in 1:reps]
+    return (; median = median(mx), q95 = quantile(mx, 0.95))
+end
+
 draws(ch, P; skip = 0) = Array(ch[(skip + 1):end, [Symbol("x[$i]") for i in 1:P], 1])
 pooled(X) = reshape(permutedims(X, (1, 3, 2)), :, size(X, 2))
 
@@ -616,7 +636,7 @@ function run_merge(out)
                                          warm_cpu = warm_cpu + sum(c.S[1:10, :])) : NamedTuple[]
         rh, es = diagnostics(c.X)
         m, s = vec(mean(pooled(c.X); dims = 1)), vec(std(pooled(c.X); dims = 1))
-        arms[arm] = (; c, warm, rows, rows_d, rh, es, v = versus_reference(m, s, es, b))
+        arms[arm] = (; c, warm, rows, rows_d, rh, es, parts = rhat_parts(c.X), v = versus_reference(m, s, es, b))
         for r in rows
             println(tsv, "arm", arm, '\t', r.k, '\t', r.n, '\t', r.min_ess, '\t', r.max_rhat, '\t', r.serial, '\t', r.cpu)
         end
@@ -682,6 +702,13 @@ function run_merge(out)
                        count(vec(w.chain[:numerical_error]) .> 0), maximum(w.chain[:tree_depth])),
               @sprintf("step size %.4g → %.4g. Replayed x̄ (its end matches the adapted step size to %.1g) stays within 10%% of its final value from iteration %d, after %d gradients with the search: what a warm-up stopped there would have cost (post hoc; no chain ran on that step size).",
                        w.eps0, w.eps, replay_err, wsettle, wsettle_steps))
+            ws, wd, we = vec(w.chain[:n_steps]), vec(w.chain[:tree_depth]), vec(w.chain[:step_size])
+            deep = findall(>=(5), wd)
+            p(@sprintf("\nBy tree depth: %d of the %d iterations reached depth 5 or more and took %d of the %d steps (",
+                       length(deep), length(ws), sum(ws[deep]), wsteps),
+              join((@sprintf("iteration %d: depth %d, %d steps at step size %.3f", i, wd[i], ws[i], we[i]) for i in deep), "; "),
+              @sprintf("); the other %d took %d, %.1f per iteration.", length(ws) - length(deep),
+                       wsteps - sum(ws[deep]), (wsteps - sum(ws[deep])) / max(1, length(ws) - length(deep))))
         else
             p(@sprintf("Warm-up: KIM-92 chain 1's 200 iterations (job 20660933), %d steps; the K chains' serial warm-up is counted as the slowest KIM-92 warm-up, %d steps, without its step-size search (as arm 0). Step size %.4g.",
                        b.warm[1], maximum(b.warm), a.c.eps))
@@ -712,7 +739,15 @@ function run_merge(out)
         end
         p(@sprintf("\nAll %d × %d draws: min bulk ESS %.1f, max R̂ %.4f. SD ratio to KIM-92 %.3f–%.3f; mean shift %.2f to %.2f reference SD; %d of %d log ratios within 2 MC SE.\n",
                    K, NDRAW, minimum(a.es), maximum(a.rh), extrema(a.v.ratio)..., extrema(a.v.shift)..., a.v.within2, P))
+        q = a.parts
+        p(@sprintf("R̂ split: max bulk R̂ %.4f, max tail (folded) R̂ %.4f (%s); min tail ESS %.0f; ESS of the squared centred draws %.0f–%.0f of %d.\n",
+                   maximum(q.bulk), maximum(q.tail), b.names[argmax(q.tail)], minimum(q.ess_tail),
+                   extrema(q.ess_sq)..., K * NDRAW))
     end
+    fl = iid_rhat_floor(NDRAW, K, P)
+    fl0 = iid_rhat_floor(220, 4, P)
+    p(@sprintf("Noise floor of max R̂ over %d iid N(0, 1) coordinates (200 replicates, seed 229): %d chains × %d draws, median %.4f, 95th percentile %.4f; 4 chains × 220 draws, median %.4f, 95th percentile %.4f.\n",
+               P, K, NDRAW, fl.median, fl.q95, fl0.median, fl0.q95))
 
     p("## Arm C: Laplace importance sampling (PSIS)\n")
     p(@sprintf("%d draws from N(MAP, (−H)⁻¹), %d tasks (jobs %s). k̂ = %.3f (threshold %.2f): %s. PSIS ESS %.0f; raw ESS %.0f. %d draw(s) failed to evaluate.\n",
@@ -735,7 +770,8 @@ function run_merge(out)
     end
     p("\nMC SE of a log SD ratio is taken as √(1/(2 ESS) + 1/(2 ESS_ref)), with bulk ESS standing in for the SD's own ESS. ",
       "At ESS ≈ 100 a ratio's own noise is about 7%, so the 21 ratios would spread over roughly 0.85–1.15 with no bias.")
-    save(out, "summary", (; arms = Dict(k => (; v.rows, v.rows_d, v.rh, v.es, v.v, v.warm) for (k, v) in arms),
+    save(out, "summary", (; arms = Dict(k => (; v.rows, v.rows_d, v.rh, v.es, v.parts, v.v, v.warm) for (k, v) in arms),
+                          rhat_floor = (; fl, fl0),
                           psis = (; ps.k, ps.ess, ps.threshold, ps.M, ess_raw), v_is, v_lap, lp, lw, secs,
                           task_secs, nerr, g); stage = "merge")
     write(joinpath(out, "summary.md"), String(take!(io)))
