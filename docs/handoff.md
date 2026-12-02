@@ -1,6 +1,46 @@
 # Handoff
 
-## Latest: KIM-231, which constants separate the viable draws (2026-12-01)
+## Latest: KIM-229, fewer serial gradients per posterior (2026-12-02)
+
+**State.** Every run is complete. The result note is
+`dev/scripts/fullcell_chain_cost/sampler/result.md`.
+
+- **Branch:** `tomkimpson/kim-229-fewer-serial-gradients-per-posterior-a`, in worktree
+  `.claude/worktrees/kim-229`.
+- **Run worktrees:** `.worktrees/kim229-run-{bcda86d,9e1cf9e,43b08ea,c3a457d}`.
+- **Code:** every arm ran at 9e1cf9e. The summary is merge 22192363 at 43b08ea, and the
+  Gaussian check is 22192408 at c3a457d.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim229-2026-11-30`, archived with
+  `SHA256SUMS` in `/fred/oz022/tkimpson/infercell-kim229-archive-2026-12-02`. About
+  448 CPU-h in all.
+
+**The result** (all on the reduced model; KIM-92's 1,600 draws are the reference):
+
+- **Laplace IS with PSIS** (jobs 22026444 and 22026448):
+  - k̂ 0.230 and PSIS ESS 3,929 of 4,000;
+  - SD ratios 0.952–1.033;
+  - 2.38 CPU-h of densities, 0.21 h on 16 tasks;
+  - about 2.2 h of wall-clock with the MAP and −H, against 36–41 h for any chain
+    scheme.
+- **The dense Laplace metric** (jobs 22026445 and 22026446):
+  - It halves the steps per draw, 6.99 against 14.24.
+  - But the warm-up sets the cost. ESS ≥ 100 takes 3,632 serial gradients, against
+    4,155 on KIM-92's diagonal metric.
+  - Six deep warm-up trees took 2,942 of 3,455 steps.
+- **A NUTS resonance on a whitened Gaussian** (job 22192408) explains those trees. Step
+  sizes near 2π/16, 2π/8 and 2π/4 run to depth 7–10. A full-cell warm-up with a dense
+  metric must avoid those windows.
+- **Short chains** from a shared warm-up (arms A and B) reach ESS ≥ 100 at 8 × 10
+  draws, but never R̂ ≤ 1.02 within 16 × 100.
+  - The excess is in the tail (folded) R̂: max 1.034 and 1.022, while bulk R̂ is at most
+    1.002.
+  - KIM-92's chains needed 220 draws each.
+
+**Next.** The PR "KIM-229: …" says "Refs KIM-194". It goes through `/check-PR`, then the
+story check against T1. KIM-194 takes these numbers into its projection. Whether R̂ ≤
+1.02 governs (gate 5's draft) is Tom's call.
+
+## Earlier: KIM-231, which constants separate the viable draws (2026-12-01)
 
 **State.** KIM-231's run is complete, and its result note is
 `dev/scripts/fullcell_viability_ranking/result.md`.
