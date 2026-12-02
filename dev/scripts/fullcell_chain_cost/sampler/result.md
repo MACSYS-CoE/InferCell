@@ -62,7 +62,9 @@ node.
     needs 4,155 at 4 × 25, of which its slowest warm-up is 3,780.
   - Each scheme's warm-up is one realisation. KIM-92's four warm-ups took 2,761–3,780
     steps, and six of arm A's 75 iterations, at depth 6–10, took 2,942 of its 3,455
-    (job 22026445). The gaps between schemes are inside that spread.
+    (job 22026445). Arm A's warm-up lies inside KIM-92's spread. Arm B's is KIM-92
+    chain 1's, the shortest of the four, while arm 0's count takes the longest, so most
+    of the gap between B and 0 is which warm-up is counted.
   - **For arms A and B the crossing is not convergence.** At 8 × 10 arm A's min ESS is
     152.2, the estimator's cap of N·log10 N for N = 80 draws, so the cap, not the
     chains, set the crossing. Arm B's is 143.1. Max R̂ there is 1.242 (A) and 1.261 (B).
