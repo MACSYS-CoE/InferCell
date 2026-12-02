@@ -460,14 +460,16 @@ end
 
 # Truncation table for K chains of draws X (n × P × K) with per-iteration leapfrog steps
 # S (n × K): for each chain count k in KS (≤ K) and each n in `ns`, the smallest bulk
-# ESS and the largest R̂ over the parameters, and the serial and total leapfrog steps
-# after `warm` (serial) and `warm_cpu` (total) warm-up steps.
-function truncation(X, S, ns; warm = 0, warm_cpu = warm, ks = filter(<=(size(X, 3)), collect(KS)))
+# ESS and the largest R̂ over draws skip + 1 to skip + n of chains 1 to k, and the serial
+# and total leapfrog steps after `warm` (serial) and `warm_cpu` (total) warm-up steps.
+# The steps count each of the k chains from its first draw, the `skip` discarded ones
+# included, and the serial count is the slowest of those k chains.
+function truncation(X, S, ns; skip = 0, warm = 0, warm_cpu = warm, ks = filter(<=(size(X, 3)), collect(KS)))
     rows = NamedTuple[]
     for k in ks, n in ns
-        n <= size(X, 1) || continue
-        rh, es = diagnostics(X[1:n, :, 1:k])
-        cs = vec(sum(S[1:n, 1:k]; dims = 1))
+        skip + n <= size(X, 1) || continue
+        rh, es = diagnostics(X[(skip + 1):(skip + n), :, 1:k])
+        cs = vec(sum(S[1:(skip + n), 1:k]; dims = 1))
         push!(rows, (; k, n, min_ess = minimum(es), argmin_ess = argmin(es), max_rhat = maximum(rh),
                      serial = warm + maximum(cs), cpu = warm_cpu + sum(cs)))
     end
@@ -642,9 +644,7 @@ function run_merge(out)
         warm_cpu = warm
         ns = vcat(5:5:NDRAW)
         rows = truncation(c.X, c.S, ns; warm, warm_cpu)
-        rows_d = NDRAW > 10 ? truncation(c.X[11:end, :, :], c.S[11:end, :], 5:5:(NDRAW - 10);
-                                         warm = warm + maximum(sum(c.S[1:10, :]; dims = 1)),
-                                         warm_cpu = warm_cpu + sum(c.S[1:10, :])) : NamedTuple[]
+        rows_d = truncation(c.X, c.S, 5:5:(NDRAW - 10); skip = 10, warm, warm_cpu)
         rh, es = diagnostics(c.X)
         m, s = vec(mean(pooled(c.X); dims = 1)), vec(std(pooled(c.X); dims = 1))
         arms[arm] = (; c, warm, rows, rows_d, rh, es, parts = rhat_parts(c.X), v = versus_reference(m, s, es, b))
