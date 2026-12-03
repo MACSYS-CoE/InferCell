@@ -1,6 +1,55 @@
 # Handoff
 
-## Latest: KIM-229, fewer serial gradients per posterior (2026-12-03)
+## Latest: KIM-236, InferCell onto Julia 1.11 and the pin's SciML generation (2026-12-04)
+
+**State.** Every checklist item has run. The PR, CI and `/check-PR` are next. The final
+suite is job 22258355 at e2205e4.
+
+- **Branch:** `tomkimpson/kim-236-infercell-onto-julia-111-and-the-pins`, in worktree
+  `.claude/worktrees/kim-236`. Run worktrees are `.worktrees/kim236-{old,new}-<sha>`.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim236-2026-12-02/`. The old-stack
+  baselines are in `old/`, the hashes, suite and gradient timing at 64766ab in `final/`,
+  and the tolerance and seed sweeps in `tol/`.
+
+**The stack.**
+- InferCell now runs on Julia 1.11.9 with SciMLBase 3, ForwardDiff 1, OrdinaryDiffEq 7
+  and Turing 0.49.0.
+- The cluster has no 1.11 module, so every Slurm script sources `test/julia_env.sh`.
+  That file puts `/fred/oz022/tkimpson/julia-1.11.9` and the depot
+  `/fred/oz022/tkimpson/infercell-depot-1.11` on the path.
+- Historical `dev/scripts/*` that name `julia/1.10.5` stay as they are. They record past
+  runs.
+- SciMLSensitivity is dropped. `sensealg` now defaults to `nothing`, so ForwardDiff's
+  duals run straight through the solve.
+- With SciMLSensitivity gone, Enzyme is gone too, and every package InferCell shares
+  with the pin is at the pin's version (`dev/scripts/kim236_stack/results/pin_diff.txt`).
+
+**What moved, and why** (Decision log, 2026-12-03 and 2026-12-04):
+- **Fixtures.** `txl_reference` moved because Tsit5 now takes 23 steps where it took
+  24. `ssa_reference` moved in BGE only, because Julia 1.11's `randexp` and `randn`
+  differ. Both were regenerated at 473c276.
+- **Dataset hashes.** `m0_dataset` and `corea_dataset` reproduce within one Julia
+  version and Manifest, but not across them. The Spec's check was scoped to match.
+- **Tolerances**, all three post-hoc:
+  - 7.7's flat ulp bound went from 100 to 1,000.
+  - 14.2 check 1b's slack went from 1e-3 to 1e-2 particles. It failed in 14 of 160
+    replays on both stacks.
+  - 14.9 check 6 is now seeded with B_SEED. Unseeded, it failed at 27 of 500 seeds on
+    both stacks.
+
+**Timing.** A reduced-model gradient now takes 28.7 s at the truth, against 37.2 s on
+the old stack (0.77×). At the prior median it takes 23.0 s against 26.9 s. Both were
+timed on dave303 (jobs 22225741 and 22192210).
+
+**Next.**
+- Open the PR, run `/check-PR`, merge, then do the story check.
+- After the merge, change CLAUDE.md's conventions line to Julia 1.11 via
+  `test/julia_env.sh`. CLAUDE.md is gitignored, so that is a local edit.
+- KIM-250 (StableRNGs) waits in Backlog.
+- KIM-235 suggests rerunning its spike's digests on this environment, before KIM-238's
+  port.
+
+## Earlier: KIM-229, fewer serial gradients per posterior (2026-12-03)
 
 **State.** Every run is complete. PR #232 is through `/check-PR` (MERGE AFTER FIXES on
 2026-12-03); the review's fixes are in and await the fix gate. The result note is
