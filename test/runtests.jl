@@ -130,6 +130,9 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_corea_smoothed_drain.jl")
         # Phase 15: observables and synthetic data.
         include("test_corea_observables.jl")
+        # KIM-236: Turing's sample and MAP call sites, at smoke size. In group 1, the
+        # shorter group (job 22225739: about 46 min against group 2's 97).
+        include("test_turing_callsites.jl")
     else
         # Group 2 alone still needs the doubles group 1 includes, in the same
         # order, though none of group 1's tests.
@@ -179,7 +182,6 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_predict_variance.jl")
         include("test_predict_provenance.jl")
         include("test_posterior_predictive.jl")
-        include("test_turing_callsites.jl")     # KIM-236: sample and MAP, smoke size
 
         if get(ENV, "INFERCELL_INTEGRATION_TESTS", "false") == "true"
             include("test_txl.jl")
