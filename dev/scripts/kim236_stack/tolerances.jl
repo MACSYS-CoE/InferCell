@@ -2,7 +2,7 @@
 # 7.7's ulp ladder and 14.2 check 1b's moiety drift, on whichever stack runs it.
 # Diagnostic only: it asserts nothing, so it prints what the tests compare.
 #
-#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142
+#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142|142seeds <n>
 using Test, InferCell, JumpProcesses, Random, Logging, Printf
 using OrdinaryDiffEq: Rodas5P, solve
 
@@ -86,4 +86,36 @@ function steps77_body()
     end
 end
 
+# 14.2 check 1b's two arms over many replays, to size the slack on `drift <= booked`:
+# per replay and moiety, the drift, what was booked and the excess, in particles,
+# and the signed leak at the last handshake, w·(u - u_ref) - booked. Replays are
+# MersenneTwister(3 + r), r = 1:n, so the test's four are the first four.
+function check142seeds(n)
+    B_SEED = 1410
+    ms = corea_models()
+    pn = unique(Symbol[q.name for m in ms if formalism(m) === :ode
+                       for q in InferCell.model_free_params(parameters(m))])
+    lb = LangevinBlock(ms, pn)
+    Random.seed!(B_SEED)
+    d = build_corea(tspan = (0.0, 60.0))
+    Random.seed!(B_SEED)
+    fp = record_frozen_path(lb, ms, d, 60; h = 0.05)
+    Ω = fp.Ω[end]
+    W = langevin_moieties(lb)
+    println("arm\treplay\tmoiety\tdrift_p\tbooked_p\texcess_p\tleak_end_p\tclamped")
+    for (arm, mp) in (("partition", InferCell.CONTINUUM_MEDIAN), ("mutation", 0))
+        for r in 1:n
+            tr, st = replay(lb, fp, MersenneTwister(3 + r); min_particles = mp)
+            for (j, (m, w)) in enumerate(W)
+                leak = w' * (tr[end] .- fp.u_ref[end]) - st.booked[j]
+                @printf("%s\t%d\t%s\t%.9g\t%.9g\t%.6g\t%.6g\t%d\n", arm, r, m,
+                        st.drift[j] * Ω, st.booked[j] * Ω, (st.drift[j] - st.booked[j]) * Ω,
+                        leak * Ω, st.clamped)
+            end
+            flush(stdout)
+        end
+    end
+end
+
+ARGS[1] == "142seeds" ? check142seeds(parse(Int, ARGS[2])) :
 ARGS[1] == "77" ? check77() : ARGS[1] == "77steps" ? steps77() : ARGS[1] == "142" ? check142() : error("77 or 142")
