@@ -278,8 +278,9 @@ end
 maxrel(a, b) = maximum(abs.(a .- b)) / maximum(abs, b)
 fmt(v) = join((@sprintf("%.2f", x) for x in v), ", ")
 
+# The model is loaded in combined_main, before the stage runs under invokelatest: load_model
+# evals the flux function, which a function already running cannot call (world age).
 function setup()
-    MF.MODEL_REF[] = MF.load_model()
     m = MF.get_model()
     r = deserialize(joinpath(MF.K195_RUN, "ranking.jls"))
     d = TX.deserialize(joinpath(TX.KIM185_RUN, "data.jls")).result
@@ -537,6 +538,11 @@ function combined_main()
     length(ARGS) == 2 || error("usage: combined.jl <stage> <out>")
     stage, out = ARGS[1], abspath(ARGS[2])
     mkpath(out)
+    MF.MODEL_REF[] = MF.load_model()
+    Base.invokelatest(combined_stage, stage, out)
+end
+
+function combined_stage(stage, out)
     stage == "check" ? stage_check(out) :
     stage == "time" ? stage_time(out) :
     stage == "cells" ? stage_cells(out) :
