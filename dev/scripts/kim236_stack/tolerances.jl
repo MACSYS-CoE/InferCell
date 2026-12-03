@@ -2,7 +2,7 @@
 # 7.7's ulp ladder and 14.2 check 1b's moiety drift, on whichever stack runs it.
 # Diagnostic only: it asserts nothing, so it prints what the tests compare.
 #
-#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142|142seeds <n>|149seeds <n>
+#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142|142seeds <n>|149seeds <n>|149seed <s>|kim99
 using Test, InferCell, JumpProcesses, Random, Logging, Printf
 using OrdinaryDiffEq: Rodas5P, solve
 
@@ -118,12 +118,14 @@ function check142seeds(n)
 end
 
 # 14.9 check 6 asserts `growth_report(d).fractional > 1.0` after 60 handshakes of
-# `build_corea`. Its jumps draw from the global RNG, which the test does not seed, so
-# the testset runs on whatever seed the process started with. Here: the same body at
-# seeds 1:n, and the fractional growth each one ends at.
-function check149seeds(n)
+# `build_corea`. Its jumps draw from the global RNG. Until e2205e4 the test did not seed
+# it, so the testset ran on whatever seed the process started with; it now seeds with
+# B_SEED (1410). Here: the same body at seeds 1:n (`149seeds n`) or at one seed
+# (`149seed s`), and the fractional growth each one ends at.
+check149seeds(n) = check149seeds(1:n)
+function check149seeds(seeds::AbstractVector)
     println("seed\tfractional\tminus_one")
-    for s in 1:n
+    for s in seeds
         Random.seed!(s)
         d = build_corea(tspan = (0.0, 60.0))
         for _ in 1:60
@@ -135,6 +137,29 @@ function check149seeds(n)
     end
 end
 
+# KIM-99's density test (test/test_corea_mixed.jl) holds the reduced model's route (ii)
+# log-density to its fixture within 1e-10 on the fixture's CPU and Julia version, and
+# 1e-8 elsewhere. Here: |ℓ(x) − fixture| at the fixture's four x, on whichever stack
+# runs it, with the CPU, so the strict bound's gate can be set from a measurement.
+function check_kim99()
+    include(joinpath(TESTDIR, "fixtures", "route_ii_density_kim99.jl"))
+    Base.invokelatest() do
+        ds = corea_dataset(17_200_001; ncells = 2, horizon = 120.0, targets = COREA_TARGETS)
+        s = mixed_setup(ds; models = d11_models(), targets = COREA_TARGETS)
+        mixed_parameter_names(s) == ROUTE_II_DENSITY_NAMES || error("names differ")
+        println("julia ", VERSION, " cpu ", Sys.cpu_info()[1].model)
+        println("x\tfixture\tnow\tabs_diff")
+        for (i, (x, ℓ)) in enumerate(zip(ROUTE_II_DENSITY_X, ROUTE_II_DENSITY))
+            v = mixed_logdensity(s, x)
+            @printf("%d\t%s\t%s\t%.3g\n", i, repr(ℓ), repr(v), abs(v - ℓ))
+        end
+    end
+end
+
+const MODES = "77, 77steps, 142, 142seeds <n>, 149seeds <n>, 149seed <s> or kim99"
 ARGS[1] == "142seeds" ? check142seeds(parse(Int, ARGS[2])) :
 ARGS[1] == "149seeds" ? check149seeds(parse(Int, ARGS[2])) :
-ARGS[1] == "77" ? check77() : ARGS[1] == "77steps" ? steps77() : ARGS[1] == "142" ? check142() : error("77 or 142")
+ARGS[1] == "149seed" ? check149seeds([parse(Int, ARGS[2])]) :
+ARGS[1] == "kim99" ? check_kim99() :
+ARGS[1] == "77" ? check77() : ARGS[1] == "77steps" ? steps77() : ARGS[1] == "142" ? check142() :
+error("mode: ", MODES)
