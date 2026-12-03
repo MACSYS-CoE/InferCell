@@ -2,8 +2,9 @@
 
 ## Latest: KIM-236, InferCell onto Julia 1.11 and the pin's SciML generation (2026-12-04)
 
-**State.** Every checklist item has run. The PR, CI and `/check-PR` are next. The final
-suite is job 22258355 at e2205e4.
+**State.** Every checklist item has run. PR #233 went through `/check-PR` (MERGE AFTER
+FIXES); the fixes are in, and the fix gate, CI and the final suite at the PR's head are
+next.
 
 - **Branch:** `tomkimpson/kim-236-infercell-onto-julia-111-and-the-pins`, in worktree
   `.claude/worktrees/kim-236`. Run worktrees are `.worktrees/kim236-{old,new}-<sha>`.
@@ -30,12 +31,15 @@ suite is job 22258355 at e2205e4.
   `randexp` differs in its tail). Both were regenerated at 473c276.
 - **Dataset hashes.** `m0_dataset` and `corea_dataset` reproduce within one Julia
   version and Manifest, but not across them. The Spec's check was scoped to match.
-- **Tolerances**, all three post-hoc:
+- **Tolerances**, all four post-hoc:
   - 7.7's flat ulp bound went from 100 to 1,000.
   - 14.2 check 1b's slack went from 1e-3 to 1e-2 particles. It failed in 14 of 160
     replays on both stacks.
   - 14.9 check 6 is now seeded with B_SEED. Unseeded, it failed at 27 of 500 seeds on
     both stacks.
+  - KIM-99's density bound is 1e-8 on every machine. Its 1e-10 branch was gated on Julia
+    1.10.5, and on 1.11.9 the fixture's CPU differs by 2.5e-10 to 4.1e-10 (job
+    22259235).
 
 **Timing.** A reduced-model gradient now takes 28.7 s at the truth, against 37.2 s on
 the old stack (0.77×). At the prior median it takes 23.0 s against 26.9 s. Both were
