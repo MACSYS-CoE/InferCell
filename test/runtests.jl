@@ -5,7 +5,8 @@ using Aqua
 
 # The suite runs in two groups, split where phase 16a starts, so that CI can
 # run them as parallel jobs (KIM-65; spec §12, 2026-10-31). Group 1 is Aqua
-# through phase 15 and group 2 is phase 16a on. `INFERCELL_TEST_GROUP` picks
+# through phase 15, plus KIM-236's Turing smoke test, and group 2 is phase 16a
+# on. `INFERCELL_TEST_GROUP` picks
 # "1" or "2"; unset, or "all", runs both, as a local or Slurm run does.
 const TEST_GROUP = get(ENV, "INFERCELL_TEST_GROUP", "all")
 TEST_GROUP in ("all", "1", "2") ||

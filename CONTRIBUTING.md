@@ -32,7 +32,8 @@ JULIA_PKG_OFFLINE=false JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pk
 # Unit tests (about 2.5 h on one cluster core on Julia 1.11; CI runs them on every PR)
 julia --project -e 'using Pkg; Pkg.test()'
 
-# One group, as each CI job runs it: 1 is Aqua through phase 15, 2 is phase 16a on
+# One group, as each CI job runs it: 1 is Aqua through phase 15 and the Turing
+# smoke test, 2 is phase 16a on
 INFERCELL_TEST_GROUP=2 julia --project -e 'using Pkg; Pkg.test()'
 
 # Unit + integration tests (parked: CI does not run them, see below)

@@ -481,8 +481,9 @@ end
         # KIM-236, post-hoc): on Julia 1.11 and OrdinaryDiffEq 7, Rodas5P takes
         # the same steps with twice the Jacobians, and Crr's residual at the
         # tightest rung is 124 ulps (job 22207401) against 18 before (job
-        # 22207156), each the largest over the saves, as below. It is roundoff, not a leak; the bitwise `du` check above
-        # and the leaking mutant below are what catch a leak.
+        # 22207156), each the largest over the saves, as below. It is roundoff,
+        # not a leak; the bitwise `du` check above and the leaking mutant below
+        # are what catch a leak.
         ladder = [(1e-4, 1e-2), (1e-6, 1e-4), (1e-8, 1e-6),
                   (1e-10, 1e-8), (1e-12, 1e-10), (1e-14, 1e-12)]
         for (unphos, phos, _) in PTS_CARRIERS
