@@ -2,7 +2,7 @@
 # 7.7's ulp ladder and 14.2 check 1b's moiety drift, on whichever stack runs it.
 # Diagnostic only: it asserts nothing, so it prints what the tests compare.
 #
-#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142|142seeds <n>
+#   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142|142seeds <n>|149seeds <n>
 using Test, InferCell, JumpProcesses, Random, Logging, Printf
 using OrdinaryDiffEq: Rodas5P, solve
 
@@ -117,5 +117,24 @@ function check142seeds(n)
     end
 end
 
+# 14.9 check 6 asserts `growth_report(d).fractional > 1.0` after 60 handshakes of
+# `build_corea`. Its jumps draw from the global RNG, which the test does not seed, so
+# the testset runs on whatever seed the process started with. Here: the same body at
+# seeds 1:n, and the fractional growth each one ends at.
+function check149seeds(n)
+    println("seed\tfractional\tminus_one")
+    for s in 1:n
+        Random.seed!(s)
+        d = build_corea(tspan = (0.0, 60.0))
+        for _ in 1:60
+            handshake_step!(d)
+        end
+        g = growth_report(d)
+        @printf("%d\t%.12g\t%.6g\n", s, g.fractional, g.fractional - 1)
+        flush(stdout)
+    end
+end
+
 ARGS[1] == "142seeds" ? check142seeds(parse(Int, ARGS[2])) :
+ARGS[1] == "149seeds" ? check149seeds(parse(Int, ARGS[2])) :
 ARGS[1] == "77" ? check77() : ARGS[1] == "77steps" ? steps77() : ARGS[1] == "142" ? check142() : error("77 or 142")
