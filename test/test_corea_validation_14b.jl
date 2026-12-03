@@ -196,10 +196,14 @@ const B_SHORT = 600
         # moieties, so a replay leaves them only through what its clamps
         # inject, and never by more. With the partition the noise rarely
         # clamps (4 or 5 steps per replay in job 17558769, against 368 to 390
-        # without) and the carriers stay on the reference.
+        # without) and the carriers stay on the reference. The slack of a
+        # hundredth of a particle is for drift no clamp books; over 40 replays
+        # per arm on each of two stacks it reached 1.4e-3 particles, and a leak
+        # moves whole particles (Decision log 2026-12-03, KIM-236, post-hoc;
+        # jobs 22219161, 22219162; it was 1e-3, set from four replays).
         Ω = fp.Ω[end]
         for st in b.stats
-            @test all(st.drift .<= st.booked .+ 1e-3 / Ω)
+            @test all(st.drift .<= st.booked .+ 1e-2 / Ω)
             @test st.clamped <= 20
             @test 0.1 < st.frozen < 0.5                     # 27.5% in job 17558769
         end
@@ -211,7 +215,7 @@ const B_SHORT = 600
         # particles, 5 to 64 of them per carrier in job 17558769.
         b0 = langevin_band(lb, fp, [:M_atp_c, :M_pep_c]; n = 4, seed = 3, min_particles = 0)
         for st in b0.stats
-            @test all(st.drift .<= st.booked .+ 1e-3 / Ω)
+            @test all(st.drift .<= st.booked .+ 1e-2 / Ω)
             @test st.clamped > 200
             @test st.frozen == 0
         end
