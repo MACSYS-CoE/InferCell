@@ -1,6 +1,7 @@
-# KIM-236 item 4: the numbers behind the two tolerance checks KIM-235 saw move,
-# 7.7's ulp ladder and 14.2 check 1b's moiety drift, on whichever stack runs it.
-# Diagnostic only: it asserts nothing, so it prints what the tests compare.
+# KIM-236: the numbers behind the checks the stack change moved, on whichever stack
+# runs it: 7.7's ulp ladder, 14.2 check 1b's moiety drift, 14.9 check 6's growth and
+# KIM-99's density. Diagnostic only: it asserts nothing, so it prints what the tests
+# compare.
 #
 #   julia --project dev/scripts/kim236_stack/tolerances.jl 77|77steps|142|142seeds <n>|149seeds <n>|149seed <s>|kim99
 using Test, InferCell, JumpProcesses, Random, Logging, Printf
@@ -138,9 +139,9 @@ function check149seeds(seeds::AbstractVector)
 end
 
 # KIM-99's density test (test/test_corea_mixed.jl) holds the reduced model's route (ii)
-# log-density to its fixture within 1e-10 on the fixture's CPU and Julia version, and
-# 1e-8 elsewhere. Here: |ℓ(x) − fixture| at the fixture's four x, on whichever stack
-# runs it, with the CPU, so the strict bound's gate can be set from a measurement.
+# log-density to its fixture. Here: |ℓ(x) − fixture| at the fixture's four x, on
+# whichever stack runs it, with the CPU. It measured the gap that set the bound to 1e-8
+# on every machine (jobs 22259234, 22259235; Decision log 2026-12-04).
 function check_kim99()
     include(joinpath(TESTDIR, "fixtures", "route_ii_density_kim99.jl"))
     Base.invokelatest() do
