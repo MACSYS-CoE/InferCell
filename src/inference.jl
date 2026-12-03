@@ -60,9 +60,13 @@ free params).
 model per modality (spec §11 task 15.4). The observation parameters are then
 the `:lognormal` modalities' scales, `sigma_<name>`, and the models' own
 `:observation` parameters are not sampled.
+
+`sensealg` is passed to `solve`. The default, `nothing`, carries ForwardDiff's dual
+numbers through the solver, which is how NUTS takes its gradients here. Any other
+sensitivity algorithm needs SciMLSensitivity loaded by the caller (KIM-236).
 """
 function build_turing_model(models::Vector{<:AbstractSubModel}, data::ObservedData, prob;
-                             solver=Tsit5(), sensealg=ForwardDiffSensitivity(),
+                             solver=Tsit5(), sensealg=nothing,
                              priors_override::Union{Nothing, Dict{Symbol, <:Distribution}}=nothing,
                              noise::Union{Nothing, NoiseModel}=nothing)
     all_model_free = unique_params(reduce(vcat, model_free_params.(parameters.(models))))
@@ -124,7 +128,7 @@ the method `infer(models, ds; route)`.
 """
 function infer(models::Vector{<:AbstractSubModel}, data::ObservedData;
                sampler=NUTS(), n_samples=1000,
-               solver=Tsit5(), sensealg=ForwardDiffSensitivity(),
+               solver=Tsit5(), sensealg=nothing,
                prob=nothing, tspan=nothing,
                priors_override::Union{Nothing, Dict{Symbol, <:Distribution}}=nothing,
                noise::Union{Nothing, NoiseModel}=nothing,
@@ -313,7 +317,7 @@ function _infer_mixed(models, ds; rng::AbstractRNG,
 end
 
 function _infer_nuts(models, data; sampler=NUTS(), n_samples=1000,
-                     solver=Tsit5(), sensealg=ForwardDiffSensitivity(),
+                     solver=Tsit5(), sensealg=nothing,
                      prob=nothing, tspan=nothing,
                      priors_override::Union{Nothing, Dict{Symbol, <:Distribution}}=nothing,
                      noise::Union{Nothing, NoiseModel}=nothing)

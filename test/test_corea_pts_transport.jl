@@ -524,7 +524,7 @@ end
 
     @testset "7.8 the rate law differentiates, in both parameter element types" begin
         # Every gradient-based path carries ForwardDiff.Dual in `p`:
-        # `infer` defaults to ForwardDiffSensitivity and
+        # `infer`'s NUTS pushes ForwardDiff's duals through the solve and
         # `check_identifiability` differentiates the forward map. Splicing a
         # Dual into an SVector{N, Float64} throws, so this is the assertion
         # that keeps PtsTransport inside the AD contract

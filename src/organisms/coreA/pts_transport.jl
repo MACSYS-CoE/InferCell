@@ -360,9 +360,9 @@ _scalar(m::PtsTransport, name::Symbol) =
 # returns a new `SVector`, so this allocates nothing and stays type-stable.
 #
 # **The element type comes from `p`, not from the struct.** Every
-# gradient-based path carries `ForwardDiff.Dual` in `p` — `infer` defaults to
-# `ForwardDiffSensitivity` and `check_identifiability` differentiates the
-# forward map — and splicing a `Dual` into an `SVector{N, Float64}` would try
+# gradient-based path carries `ForwardDiff.Dual` in `p` — `infer`'s NUTS pushes
+# ForwardDiff's duals through the solve and `check_identifiability`
+# differentiates the forward map — and splicing a `Dual` into an `SVector{N, Float64}` would try
 # to convert it to `Float64` and throw a `MethodError`. Promoting first is what
 # keeps this module inside the AD contract `test/test_contributions.jl` asserts
 # for every other composition.
