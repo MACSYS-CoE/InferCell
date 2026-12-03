@@ -6,8 +6,8 @@
 #        | check | time | cells (each after a precompile job)
 #   precompile  one cpu: loads both sides, KIM-185's data.jls and KIM-195's model
 #   check       17 threads (the factor on 16 workers): checks (a)–(d)
-#   time        one whole milan node (--exclusive), 17 threads
-#   cells       one whole milan node (--exclusive), 17 threads
+#   time        one whole milan node (all 64 cores reserved), 17 threads
+#   cells       one whole milan node (all 64 cores reserved), 17 threads
 # SMOKE=1 in the environment: a plumbing pass (300 s window, 3 cells, 12 genes).
 # Julia 1.11.9 and this directory's environment. The depot's first entry is on /fred
 # (JULIA_DEPOT_PATH, default /fred/oz022/tkimpson/julia-depot-kim194), since the home
@@ -40,7 +40,7 @@ check() {
 }
 whole() {   # $1 stage, $2 extra dependency
     local id
-    id=$(sub "$ex" --dependency=afterok:$pre${2:+:$2} --exclusive --mem=0 --time=$tt --job-name=kim194_$1 \
+    id=$(sub "$ex" --dependency=afterok:$pre${2:+:$2} --cpus-per-task=64 --mem=240G --time=$tt --job-name=kim194_$1 \
              --wrap "$jl $th $script $1 $outdir")
     record "$1" "$id"; echo "$id"
 }

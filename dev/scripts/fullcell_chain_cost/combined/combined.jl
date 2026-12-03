@@ -63,7 +63,7 @@
 #
 # Stages (each writes <out>/<stage>.md and <stage>.jls):
 #   check  (a)–(d), in that order; an error on any FAIL
-#   time   one exclusive milan node, B = 6 and 20 on BOTH, NREPEAT interleaved repeats after
+#   time   one whole milan node (all 64 cores reserved; the site refuses --exclusive), B = 6 and 20 on BOTH, NREPEAT interleaved repeats after
 #          a warm-up over T_WARM: KIM-195's dual gradient (its defaults); KIM-227's adjoint
 #          alone (abstol 1e-6, reltol 1e-8, coloured); the pool gradient alone at the
 #          mean-field pools on 1 and 16 workers; the composite adjoint on 1 and 16 workers;
