@@ -265,19 +265,18 @@ using Turing: logjoint
 
     # KIM-99: route (ii)'s speed-up keeps the log-density. The fixture froze it at
     # main's code before the speed-up (its header names the commit), on this file's
-    # corea_case(120.0) at four x. KIM-99's bound, 1e-10, holds only on the fixture's
-    # CPU and Julia version: on CI (GitHub's runner, run 42789293994 at fc46f50) the
-    # four values moved by 1.3e-10 to 3.1e-10 from the fixture's, about 3e-12 relative,
-    # as roundoff shifts the solver's steps. Elsewhere the bound is 1e-8, as
-    # test_predict_reference.jl does. The gradient is held looser, since it is not the
-    # criterion.
+    # corea_case(120.0) at four x. KIM-99's bound, 1e-10, held only on the fixture's
+    # CPU and Julia version (1.10.5): on CI (GitHub's runner, run 42789293994 at
+    # fc46f50) the four values moved by 1.3e-10 to 3.1e-10 from the fixture's, about
+    # 3e-12 relative, as roundoff shifts the solver's steps. Since KIM-236 the bound is
+    # 1e-8 on every machine, as test_predict_reference.jl's is: on Julia 1.11.9 the
+    # fixture's own CPU differs by 2.5e-10 to 4.1e-10 (job 22259235; Decision log
+    # 2026-12-04, post-hoc). The gradient is held looser, since it is not the criterion.
     @testset "the reduced model's density is the frozen one (KIM-99)" begin
         include(joinpath(@__DIR__, "fixtures", "route_ii_density_kim99.jl"))
         @test mixed_parameter_names(c.s) == ROUTE_II_DENSITY_NAMES
         @test ROUTE_II_DENSITY_X[1] == c.xt
-        fixture_machine = VERSION == v"1.10.5" &&
-                          startswith(Sys.cpu_info()[1].model, "AMD EPYC 7543")
-        bound = fixture_machine ? 1e-10 : 1e-8
+        bound = 1e-8
         for (x, ℓ) in zip(ROUTE_II_DENSITY_X, ROUTE_II_DENSITY)
             @test abs(mixed_logdensity(c.s, x) - ℓ) <= bound
         end
