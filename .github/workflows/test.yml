@@ -28,12 +28,13 @@ jobs:
   test:
     name: Unit tests (Julia ${{ matrix.julia-version }}, group ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
-    # The ceiling is per group. As one job, the suite took 38 to 81 min of
-    # tests, by the runner it landed on. On main, run 345 (1f51f2e) hit the
-    # 90-min ceiling: 81 min of tests after 7.5 min precompiling with no
-    # cache. The groups are 54% and 46% of the suite, so the slowest runner
-    # seen gives about 44 min of tests a group, plus the cold start.
-    timeout-minutes: 90
+    # The ceiling is per group. On Julia 1.10 the groups took 46 and 76 min on
+    # CI (run 46986278348, 89b2b3b). On Julia 1.11 the suite is about 35%
+    # slower: 104 -> 144 min of tests on one Slurm core (jobs 22192208,
+    # 22225739), with group 2 about 84 min of that once the Turing smoke test
+    # moved to group 1 (KIM-236). 150 min leaves room for a slower runner and
+    # for the cold cache a new Julia version starts with.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
