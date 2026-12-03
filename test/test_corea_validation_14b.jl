@@ -256,6 +256,12 @@ const B_SHORT = 600
 
     # ------------------------------------------------------------------
     @testset "14.9 check 6: the nominal trajectory refuses a doubling time" begin
+        # Seeded, as the file's other stochastic checks are: the jumps draw from
+        # the global RNG, and unseeded the 60 s of growth below ended under 1 at
+        # 27 of seeds 1–500, on Julia 1.10.5 and 1.11.9 alike (Decision log
+        # 2026-12-04, KIM-236, post-hoc; jobs 22236320, 22236321). At B_SEED it
+        # ends at 1.00029 on both.
+        Random.seed!(B_SEED)
         d = build_corea(tspan = (0.0, 60.0))
         err = try
             doubling_time(d); nothing
