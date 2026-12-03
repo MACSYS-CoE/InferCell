@@ -36,6 +36,7 @@ for tree in "$@"; do
      if [ -f test/julia_env.sh ]; then
          source test/julia_env.sh
      else
+         unset JULIA_DEPOT_PATH JULIA_PKG_OFFLINE
          set +u; module load julia/1.10.5; set -u
      fi
      echo "julia $(julia --version)"
