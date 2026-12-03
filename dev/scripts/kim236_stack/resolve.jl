@@ -15,6 +15,11 @@
 #     dev/scripts/kim236_stack/resolve.jl > dev/scripts/kim236_stack/results/resolve.txt
 #
 # The diff goes to dev/scripts/kim236_stack/results/manifest_diff.txt.
+#
+# One step of two. Its committed outputs (results/resolve.txt, results/manifest_diff.txt)
+# describe the Manifest at e26d290, with SciMLSensitivity. drop_sensitivity.jl then made
+# the Manifest committed since 64766ab, so to rebuild that, run this script and then
+# that one. Run alone at a later commit, this script would undo the second step.
 
 using Pkg
 using TOML

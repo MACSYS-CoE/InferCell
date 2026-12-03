@@ -16,6 +16,8 @@
 #     dev/scripts/kim236_stack/drop_sensitivity.jl > dev/scripts/kim236_stack/results/drop_sensitivity.txt
 #
 # The diff goes to dev/scripts/kim236_stack/results/pin_diff.txt.
+#
+# The second step of two, after resolve.jl; its outputs describe the Manifest at 64766ab.
 
 using Pkg
 using TOML

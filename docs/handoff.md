@@ -26,8 +26,8 @@ suite is job 22258355 at e2205e4.
 
 **What moved, and why** (Decision log, 2026-12-03 and 2026-12-04):
 - **Fixtures.** `txl_reference` moved because Tsit5 now takes 23 steps where it took
-  24. `ssa_reference` moved in BGE only, because Julia 1.11's `randexp` and `randn`
-  differ. Both were regenerated at 473c276.
+  24. `ssa_reference` moved in BGE only, by one changed `randexp` draw (Julia 1.11's
+  `randexp` differs in its tail). Both were regenerated at 473c276.
 - **Dataset hashes.** `m0_dataset` and `corea_dataset` reproduce within one Julia
   version and Manifest, but not across them. The Spec's check was scoped to match.
 - **Tolerances**, all three post-hoc:
@@ -39,13 +39,21 @@ suite is job 22258355 at e2205e4.
 
 **Timing.** A reduced-model gradient now takes 28.7 s at the truth, against 37.2 s on
 the old stack (0.77×). At the prior median it takes 23.0 s against 26.9 s. Both were
-timed on dave303 (jobs 22225741 and 22192210).
+timed on dave303 (jobs 22225741 and 22192210). The unit suite got slower, though: 144
+min of tests on one Slurm core against 104 (jobs 22225739 and 22192208), not yet
+diagnosed. CI's per-group ceiling went from 90 to 150 min.
 
 **Next.**
 - Open the PR, run `/check-PR`, merge, then do the story check.
 - After the merge, change CLAUDE.md's conventions line to Julia 1.11 via
   `test/julia_env.sh`. CLAUDE.md is gitignored, so that is a local edit.
-- KIM-250 (StableRNGs) waits in Backlog.
+- KIM-250 (StableRNGs) waits in Backlog. The handshake driver's randomness comes
+  from the global stream (the SSA's `JumpProblem` and `round_to_counts!`'s `rand()`),
+  so a version-stable RNG has to be threaded through `build_problem` to reach it.
+- Scripts written for Turing 0.39 break on 0.49 and were left as records. One is
+  still in use: `dev/scripts/m13_route/smoke.jl:81` passes a vector
+  `initial_params`, which 0.49 refuses. Port it to `InitFromParams((; x = …))`
+  before KIM-244 reuses it.
 - KIM-235 suggests rerunning its spike's digests on this environment, before KIM-238's
   port.
 
