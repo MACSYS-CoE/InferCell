@@ -50,12 +50,16 @@
 #       the composite adjoint against the composite duals, max|Δg| ≤ 1e-6·max|g_dual|,
 #       for each term on its own (misfit only, factor only: the adjoint is linear in its
 #       jumps) and for the sum. A sum alone could hide a wrong small term;
-#   (c) the composite duals of (b) at B = 6 against central differences (h = 1e-4, both
-#       terms from the same tight primal solves, the factor's difference summed gene by
-#       gene) on two coordinates: the one with the largest |∂ℓ_tx/∂θ| in (b)'s B = 6 duals,
-#       and the one with the largest |∂ℓ_mis/∂θ| (if the same, the second-largest
-#       |∂ℓ_tx/∂θ|); |dual − FD| ≤ 1e-6·max|g_dual| for each term on its own, KIM-195's
-#       scale-relative FD criterion. h = 1e-3 is reported beside it, not gated;
+#   (c) the composite duals of (b) at B = 6 against central differences (both terms from
+#       the same tight primal solves, the factor's difference summed gene by gene) on two
+#       coordinates: the one with the largest |∂ℓ_tx/∂θ| in (b)'s B = 6 duals, and the one
+#       with the largest |∂ℓ_mis/∂θ| (if the same, the second-largest |∂ℓ_tx/∂θ|);
+#       |dual − FD| ≤ 1e-6·max|g_dual| for each term on its own, KIM-195's scale-relative
+#       FD criterion. Each term is gated at its own step: the misfit at h = 1e-4, the
+#       factor at h = 1e-3; both steps are reported for both terms. Amended after smoke
+#       job 22224466 (KIM-194 Decision log entry, 2026-12-03): as first fixed, both terms
+#       were gated at h = 1e-4, and the factor failed there on roundoff (2.33e-6; 2.28e-7
+#       at h = 1e-3) while the misfit failed at h = 1e-3 on truncation;
 #   (d) at the full window and KIM-227's working tolerances (abstol 1e-6, reltol 1e-8),
 #       B = 6 at θ*: TX.pool_gradient on 16 workers equals 1 worker bit for bit (value
 #       and ∂ℓ_tx/∂P), and ℓ_tx is finite at the mean-field pools.
@@ -369,8 +373,9 @@ function stage_check(out)
                  rel_mis = abs(gd.grad_mis[b] - f1[1]) / sm, rel_tx = abs(gd.grad_tx[b] - f1[2]) / st,
                  wide_rel_mis = abs(gd.grad_mis[b] - f2[1]) / sm, wide_rel_tx = abs(gd.grad_tx[b] - f2[2]) / st)
             end
-            cpass = all(x -> x.rel_mis <= CHK_REL && x.rel_tx <= CHK_REL, rows)
-            foreach(x -> say(@sprintf("(c) coordinate %d: misfit dual %.8g FD %.8g (|Δ|/max %.2e; h=1e-3 %.2e); factor dual %.8g FD %.8g (|Δ|/max %.2e; h=1e-3 %.2e)", x.b, x.dual_mis, x.fd_mis,
+            # The misfit is gated at FD_H, the factor at FD_H_WIDE (the header's (c)).
+            cpass = all(x -> x.rel_mis <= CHK_REL && x.wide_rel_tx <= CHK_REL, rows)
+            foreach(x -> say(@sprintf("(c) coordinate %d: misfit dual %.8g FD %.8g (|Δ|/max %.2e gated; h=1e-3 %.2e); factor dual %.8g FD %.8g (|Δ|/max %.2e; h=1e-3 %.2e gated)", x.b, x.dual_mis, x.fd_mis,
                                       x.rel_mis, x.wide_rel_mis, x.dual_tx, x.fd_tx, x.rel_tx, x.wide_rel_tx)), rows)
             say("(c) " * (cpass ? "PASS" : "FAIL"))
             crow = (coords = coords, rows = rows, pass = cpass)
@@ -413,9 +418,9 @@ function stage_check(out)
                                  maximum(abs, x.dual.grad_mis), maximum(abs, x.dual.grad_tx), x.pass))
         end
         println(io)
-        println(io, "**(c)** B = 6 duals against central differences (h = $FD_H; h = $FD_H_WIDE reported), |Δ| / max|g_dual| of the term (tolerance $CHK_REL):")
+        println(io, "**(c)** B = 6 duals against central differences, |Δ| / max|g_dual| of the term (tolerance $CHK_REL); the misfit gated at h = $FD_H, the factor at h = $FD_H_WIDE (amended after smoke job 22224466). FD columns are at h = $FD_H:")
         println(io)
-        println(io, "| coordinate | misfit dual | misfit FD | rel | rel (h = 1e-3) | factor dual | factor FD | rel | rel (h = 1e-3) |")
+        println(io, "| coordinate | misfit dual | misfit FD | rel (gated) | rel (h = 1e-3) | factor dual | factor FD | rel | rel (h = 1e-3, gated) |")
         println(io, "|---|---|---|---|---|---|---|---|---|")
         for x in crow.rows
             println(io, @sprintf("| %d | %.8g | %.8g | %.2e | %.2e | %.8g | %.8g | %.2e | %.2e |", x.b, x.dual_mis, x.fd_mis,
