@@ -12,7 +12,9 @@
 # Julia 1.11.9 and this directory's environment. The depot's first entry is on /fred
 # (JULIA_DEPOT_PATH, default /fred/oz022/tkimpson/julia-depot-kim194), since the home
 # quota was full on 2026-12-03 (job 22223141: "Disk quota exceeded" in precompile); the
-# package sources still come from the default depots behind it.
+# package sources come from ~/.julia, named after it (an empty trailing entry would
+# expand to the defaults without the user depot: job 22223345, "ForwardDiff ... is
+# required but does not seem to be installed").
 # Job ids go to <outdir>/jobs.tsv, logs to <outdir>/logs.
 set -euo pipefail
 outdir=$(realpath -m "$1")
@@ -25,8 +27,8 @@ depot=${KIM194_DEPOT:-/fred/oz022/tkimpson/julia-depot-kim194}
 mkdir -p "$depot"
 env=dev/scripts/fullcell_chain_cost/combined
 script=$env/combined.jl
-if [ "$smoke" = 1 ]; then t=02:00:00; tt=02:00:00; else t=24:00:00; tt=12:00:00; fi
-jl='export PATH=/fred/oz022/tkimpson/julia-1.11.9/bin:$PATH; export JULIA_DEPOT_PATH='"$depot"': ; export JULIA_PKG_OFFLINE=true; julia --project='"$env"
+if [ "$smoke" = 1 ]; then t=04:00:00; tt=04:00:00; else t=24:00:00; tt=12:00:00; fi
+jl='export PATH=/fred/oz022/tkimpson/julia-1.11.9/bin:$PATH; export JULIA_DEPOT_PATH='"$depot:$HOME/.julia:"' ; export JULIA_PKG_OFFLINE=true; julia --project='"$env"
 ex="--export=ALL,SMOKE=$smoke,OPENBLAS_NUM_THREADS=1"
 pre=$(sub "$ex" --cpus-per-task=1 --mem=24G --time=02:00:00 --job-name=kim194_pre \
           --wrap "$jl -e 'include(\"$script\"); MF.load_model(); println(\"precompiled\")'")
