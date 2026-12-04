@@ -1,6 +1,37 @@
 # Handoff
 
-## Latest: KIM-236, InferCell onto Julia 1.11 and the pin's SciML generation (2026-12-04)
+## Latest: KIM-194, the full-cell chain's wall-clock (2026-12-04)
+
+**State.** Every run is in and the note is written
+(`dev/notes/2026-12-03-kim194-chain-wall-clock/README.md`). PR #234: `/check-PR` gave
+MERGE AFTER FIXES (four text findings, all fixed on 2026-12-05); merged after the fixes.
+
+- **Branch:** `tomkimpson/kim-194-bring-the-full-cell-chains-wall-clock`, in worktree
+  `.claude/worktrees/kim-194`. Run worktrees are `.worktrees/kim194-run-<sha>`.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim194-2026-12-03/` (`run/`, `smoke1`–`smoke5`).
+- **The result.** The composite adjoint (KIM-227's adjoint + KIM-228's pool gradient on 16
+  workers, 17 threads) takes 42.5 s a gradient at B = 6 and 46.0 s at B = 20 (job
+  22258327): 4.4 and 4.8 days a chain at KIM-195's argued 9,000 gradients, under the
+  7-day target, which holds to 14,200. R1's stop condition 1 is not met. Checks (a)–(d)
+  pass at full size (job 22258326).
+- **Check (c) was amended after smoke job 22224466** (Decision log 2026-12-03): each term
+  at its own FD step. The full run would also have passed the original rule.
+- **Open.** The factor takes 21.4 s on 16 workers here against KIM-228's 7.3 s; the post-hoc
+  `factor` stage (job 22286407) rules out the pools. The candidates, none measured: Julia
+  1.11; the GC threads (9 here, 17 in KIM-228's 32-thread jobs; cheapest to test); the
+  shared heap. The adjoint's 1- vs 16-worker spread is 4.9e-5 of max|g| at B = 20 (8.7e-4
+  on coordinate 18). The real block's terms are argued in the note's §6a; the
+  mRNA-degradation kcat's extra factor partial is the largest, bounded by the 24.7 s
+  headroom a gradient.
+- **Reproduce** at d5bb156 (check, time, cells) and de793f3 (factor): the branch merges
+  main's KIM-236; at the head the combined environment loads InferCell with a warning but
+  would mix the two stacks.
+
+**Next.** Record the result on KIM-194 and story-check it against T1; the route call
+(KIM-187, R1 provisionally) is Tom's. Untimed: main's stack (ForwardDiff 1, SciMLBase 3)
+and 4 chains of 17 cores sharing a node.
+
+## Earlier: KIM-236, InferCell onto Julia 1.11 and the pin's SciML generation (2026-12-04)
 
 **State.** Every checklist item has run. PR #233 went through `/check-PR` (MERGE AFTER
 FIXES); the fixes are in, and the fix gate, CI and the final suite at the PR's head are
