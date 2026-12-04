@@ -11,7 +11,7 @@
 #   factor      one whole milan node (all 64 cores reserved), 17 threads (post hoc)
 # SMOKE=1 in the environment: a plumbing pass (300 s window, 3 cells, 12 genes).
 # Julia 1.11.9 and this directory's environment. The depot's first entry is on /fred
-# (JULIA_DEPOT_PATH, default /fred/oz022/tkimpson/julia-depot-kim194), since the home
+# (KIM194_DEPOT, default /fred/oz022/tkimpson/julia-depot-kim194), since the home
 # quota was full on 2026-12-03 (job 22223141: "Disk quota exceeded" in precompile); the
 # package sources come from ~/.julia, named after it (an empty trailing entry would
 # expand to the defaults without the user depot: job 22223345, "ForwardDiff ... is
