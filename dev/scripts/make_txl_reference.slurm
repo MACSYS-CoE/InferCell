@@ -10,7 +10,7 @@
 # Regenerates test/fixtures/txl_reference.jl on the unchanged tree and shows
 # the result is deterministic: the script runs twice in two processes and the
 # two files must be byte-identical.
-module load julia/1.10.5
+source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
 
 echo "Generating TXL byte-identity reference at $(date) on $(hostname)"
 echo "HEAD: $(git rev-parse --short HEAD)"

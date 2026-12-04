@@ -7,7 +7,8 @@ name: Test
 # The suite runs as two parallel jobs, one per test group (`test/runtests.jl`,
 # `INFERCELL_TEST_GROUP`). A third job turns their coverage counts into one
 # report and fails unless both groups passed. It keeps the check name the
-# single job had, "Unit tests (Julia 1.10)" (KIM-65; spec §12, 2026-10-31).
+# single job had, "Unit tests (Julia 1.11)" (KIM-65; spec §12, 2026-10-31;
+# 1.10 until KIM-236).
 
 on:
   push:
@@ -27,16 +28,17 @@ jobs:
   test:
     name: Unit tests (Julia ${{ matrix.julia-version }}, group ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
-    # The ceiling is per group. As one job, the suite took 38 to 81 min of
-    # tests, by the runner it landed on. On main, run 345 (1f51f2e) hit the
-    # 90-min ceiling: 81 min of tests after 7.5 min precompiling with no
-    # cache. The groups are 54% and 46% of the suite, so the slowest runner
-    # seen gives about 44 min of tests a group, plus the cold start.
-    timeout-minutes: 90
+    # The ceiling is per group. On Julia 1.10 the groups took 46 and 76 min on
+    # CI (run 46986278348, 89b2b3b). On Julia 1.11 the suite is about 40%
+    # slower: 104 -> 144 min of tests on one Slurm core (jobs 22192208,
+    # 22225739), with group 2 about 84 min of that once the Turing smoke test
+    # moved to group 1 (KIM-236). 150 min leaves room for a slower runner and
+    # for the cold cache a new Julia version starts with.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        julia-version: ["1.10"]
+        julia-version: ["1.11"]
         os: [ubuntu-latest]
         group: ["1", "2"]
     steps:
@@ -97,7 +99,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        julia-version: ["1.10"]
+        julia-version: ["1.11"]
     steps:
       - uses: actions/checkout@v6
         if: needs.test.result == 'success'

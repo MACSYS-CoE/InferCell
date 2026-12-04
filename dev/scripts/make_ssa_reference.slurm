@@ -12,7 +12,7 @@
 # two files must be byte-identical. The committed header names a pre-phase-2
 # commit because the generator was run against a worktree at that commit; see
 # the comment at the top of make_ssa_reference.jl.
-module load julia/1.10.5
+source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
 
 echo "Generating seeded SSA reference at $(date) on $(hostname)"
 echo "HEAD: $(git rev-parse --short HEAD)"

@@ -1,0 +1,3 @@
+# root Manifest (julia 1.11.9) against the pin's (dev/scripts/fullcell_params_kim56/Manifest.toml): 177 pin packages, 165 shared, 0 at a different version
+pin_only	Atomix, CEnum, KernelAbstractions, LLVM, LLVMExtra_jll, LowPrecSSA, OpenBLAS32_jll, SpeedyCell, SuiteSparse32_jll, Sundials, Sundials_jll, UnsafeAtomics
+root_only	76 packages

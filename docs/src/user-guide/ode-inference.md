@@ -7,7 +7,7 @@ CurrentModule = InferCell
 !!! note "Toy model"
     This page covers one of the toy models InferCell started from, not the reduced syn3A model.
 
-InferCell dispatches sub-models with `inference_mode = :differentiable` to the No-U-Turn Sampler (NUTS) via [Turing.jl](https://turing.ml). Gradients flow through DifferentialEquations.jl via `ForwardDiffSensitivity`.
+InferCell dispatches sub-models with `inference_mode = :differentiable` to the No-U-Turn Sampler (NUTS) via [Turing.jl](https://turing.ml). Gradients are forward mode: ForwardDiff's dual numbers are carried through the ODE solve.
 
 ## Minimal example
 

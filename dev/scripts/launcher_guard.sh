@@ -44,4 +44,11 @@ nodes=(--partition=milan --exclude="$excluded")
 sub() { sbatch --parsable "${nodes[@]}" --ntasks=1 --output="$outdir/logs/%x_%j.log" "$@"; }
 record() { printf '%s\t%s\n' "$1" "$2" >> "$outdir/jobs.tsv"; }
 # Single quotes: the default is taken in the job, from its own environment.
-run='module load julia/1.10.5; OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} julia --project'
+# The job starts in the tree's root, where the launcher submitted it or --chdir put
+# it. A tree with test/julia_env.sh runs on Julia 1.11.9 and its depot (KIM-236); an
+# older tree, such as a launcher's pinned worktree, on the julia/1.10.5 module it was
+# made with, and the default depot: sbatch passes the submitter's environment on, so
+# what julia_env.sh exports is unset first. The rule keys on the job's directory, so a
+# launcher that points --project at another tree (m13_exact/launch.sh) gets the stack
+# of the tree it runs in, not of its project.
+run='if [ -f test/julia_env.sh ]; then source test/julia_env.sh; else unset JULIA_DEPOT_PATH JULIA_PKG_OFFLINE; module load julia/1.10.5; fi; OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} julia --project'
