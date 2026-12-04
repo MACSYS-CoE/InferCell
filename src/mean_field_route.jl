@@ -279,9 +279,9 @@ function _route_callbacks(rt::MeanFieldRoute, debited::Vector{Int})
     times = Set(rt.rebuild_times)
     rebuild = DiscreteCallback(
         (u, t, integ) -> t in times,
-        integ -> (_route_rebuild!(integ.p, integ.u, integ.t, rt); u_modified!(integ, true));
+        integ -> (_route_rebuild!(integ.p, integ.u, integ.t, rt); derivative_discontinuity!(integ, true));
         initialize = (c, u, t, integ) -> (_route_rebuild!(integ.p, u, t, rt);
-                                          u_modified!(integ, true)),
+                                          derivative_discontinuity!(integ, true)),
         save_positions = (false, false))
     isempty(debited) && return CallbackSet(rebuild)
     overdrawn(u, i) = u[i] * _route_geometry(rt, rt.n_idx == 0 ? 0.0 : u[rt.n_idx]).factor <

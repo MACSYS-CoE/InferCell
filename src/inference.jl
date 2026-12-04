@@ -19,7 +19,7 @@
 
     sigma = theta[n_ode + 1]
     for i in eachindex(data_times)
-        data_obs[:, i] ~ MvNormal(sol.u[i][rows], sigma)
+        data_obs[:, i] ~ MvNormal(sol.u[i][rows], sigma^2 * I)
     end
 end
 
@@ -60,9 +60,13 @@ free params).
 model per modality (spec §11 task 15.4). The observation parameters are then
 the `:lognormal` modalities' scales, `sigma_<name>`, and the models' own
 `:observation` parameters are not sampled.
+
+`sensealg` is passed to `solve`. The default, `nothing`, carries ForwardDiff's dual
+numbers through the solver, which is how NUTS takes its gradients here. Any other
+sensitivity algorithm needs SciMLSensitivity loaded by the caller (KIM-236).
 """
 function build_turing_model(models::Vector{<:AbstractSubModel}, data::ObservedData, prob;
-                             solver=Tsit5(), sensealg=ForwardDiffSensitivity(),
+                             solver=Tsit5(), sensealg=nothing,
                              priors_override::Union{Nothing, Dict{Symbol, <:Distribution}}=nothing,
                              noise::Union{Nothing, NoiseModel}=nothing)
     all_model_free = unique_params(reduce(vcat, model_free_params.(parameters.(models))))
@@ -124,7 +128,7 @@ the method `infer(models, ds; route)`.
 """
 function infer(models::Vector{<:AbstractSubModel}, data::ObservedData;
                sampler=NUTS(), n_samples=1000,
-               solver=Tsit5(), sensealg=ForwardDiffSensitivity(),
+               solver=Tsit5(), sensealg=nothing,
                prob=nothing, tspan=nothing,
                priors_override::Union{Nothing, Dict{Symbol, <:Distribution}}=nothing,
                noise::Union{Nothing, NoiseModel}=nothing,
@@ -304,7 +308,8 @@ function _infer_mixed(models, ds; rng::AbstractRNG,
     d = delta_and_S(cells, mean_field_log_bulk(s0, r.sol); C = size(ds.transcripts, 1))
     s = with_reference(s0, d.delta, d.S)
     chain = sample(rng, mixed_model(s), NUTS(Int(n_adapt), Float64(target_accept); max_depth = Int(max_depth)), n_draws;
-                   initial_params = ref.x, progress = false)
+                   initial_params = InitFromParams((; x = ref.x)), progress = false,
+                   chain_type = Chains)
     chain = replacenames(chain, ("x[$i]" => string(n)
                                  for (i, n) in enumerate(mixed_parameter_names(s)))...)
     return setinfo(chain, merge(chain.info, (route = :mixed, theta_ref = ref, delta = d.delta,
@@ -312,7 +317,7 @@ function _infer_mixed(models, ds; rng::AbstractRNG,
 end
 
 function _infer_nuts(models, data; sampler=NUTS(), n_samples=1000,
-                     solver=Tsit5(), sensealg=ForwardDiffSensitivity(),
+                     solver=Tsit5(), sensealg=nothing,
                      prob=nothing, tspan=nothing,
                      priors_override::Union{Nothing, Dict{Symbol, <:Distribution}}=nothing,
                      noise::Union{Nothing, NoiseModel}=nothing)
@@ -325,7 +330,7 @@ function _infer_nuts(models, data; sampler=NUTS(), n_samples=1000,
         models, data, prob; solver=solver, sensealg=sensealg,
         priors_override=priors_override, noise=noise)
 
-    chain = sample(turing_model, sampler, n_samples)
+    chain = sample(turing_model, sampler, n_samples; chain_type = Chains)
 
     return _rename_chain(chain, param_names)
 end

@@ -17,7 +17,10 @@
 # Usage, from the generator's worktree at a pushed commit:
 #   sbatch --output=<outdir>/%x_%j.log dev/scripts/make_predict_reference.slurm \
 #       <outdir> <tree> [<tree>...]
-module load julia/1.10.5
+# Each tree runs on its own stack (KIM-236): a tree with test/julia_env.sh on Julia
+# 1.11.9 and its depot, an older one on the julia/1.10.5 module. The bodies differ
+# across that change (Decision log 2026-12-03), so the bitwise check holds only
+# between trees on the same stack.
 set -euo pipefail
 
 outdir=$(realpath -m "$1"); shift
@@ -29,7 +32,15 @@ i=0
 for tree in "$@"; do
     i=$((i + 1))
     echo "== $i: $tree at $(git -C "$tree" rev-parse --short HEAD), $(date)"
-    (cd "$tree" && julia --project=. --threads=4 "$gen" "$outdir/predict_reference_$i.jl")
+    (cd "$tree"
+     if [ -f test/julia_env.sh ]; then
+         source test/julia_env.sh
+     else
+         unset JULIA_DEPOT_PATH JULIA_PKG_OFFLINE
+         set +u; module load julia/1.10.5; set -u
+     fi
+     echo "julia $(julia --version)"
+     julia --project=. --threads=4 "$gen" "$outdir/predict_reference_$i.jl")
 done
 
 # The body less its first line, which names the tree's own commit.

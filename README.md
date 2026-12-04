@@ -112,7 +112,7 @@ claims more than it has.
 
 ## Quick start
 
-InferCell targets Julia 1.10. Clone it and instantiate the project:
+InferCell targets Julia 1.11 (v0.3.0 and earlier, Julia 1.10). Clone it and instantiate the project:
 
 ```bash
 git clone https://github.com/MACSYS-CoE/InferCell.git

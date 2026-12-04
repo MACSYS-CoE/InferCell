@@ -14,7 +14,7 @@
 # INFERCELL_N_REPLICATES=10,INFERCELL_N_NUTS=100 \
 #     test/run_talk_bursty_boundary.slurm
 
-module load julia/1.10.5
+source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
 
 echo "ISAB boundary figure run at $(date)"
 echo "Node: $(hostname)"
@@ -23,15 +23,13 @@ echo ""
 # Compute nodes have no route to the internet -- Pkg cannot reach the registry
 # from here, so package DOWNLOADS must be done first from the login node:
 #
-#   export EBROOTJULIA=/apps/modules/software/Julia/1.10.5
-#   export PATH="$EBROOTJULIA/bin:$PATH"
-#   JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.instantiate()'
+#   source test/julia_env.sh
+#   JULIA_PKG_OFFLINE=false JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.instantiate()'
 #
 # (JULIA_PKG_PRECOMPILE_AUTO=0 keeps the heavy precompile off the login node;
 # it happens here instead, on the first `using`, and needs no network.)
-# The depot under ~/.julia was found empty in Aug 2026 -- it was populated for
-# the May integration runs and has been cleared since -- so this is not a
-# one-off. OFFLINE=1 makes a missing package fail fast and legibly rather than
+# The depot under ~/.julia was found empty in Aug 2026, which is why
+# test/julia_env.sh keeps the 1.11 depot on /fred (KIM-236). OFFLINE=1 makes a missing package fail fast and legibly rather than
 # hanging on a DNS timeout.
 export JULIA_PKG_OFFLINE=1
 echo "Verifying project environment (offline)..."

@@ -5,7 +5,8 @@ using Aqua
 
 # The suite runs in two groups, split where phase 16a starts, so that CI can
 # run them as parallel jobs (KIM-65; spec §12, 2026-10-31). Group 1 is Aqua
-# through phase 15 and group 2 is phase 16a on. `INFERCELL_TEST_GROUP` picks
+# through phase 15, plus KIM-236's Turing smoke test, and group 2 is phase 16a
+# on. `INFERCELL_TEST_GROUP` picks
 # "1" or "2"; unset, or "all", runs both, as a local or Slurm run does.
 const TEST_GROUP = get(ENV, "INFERCELL_TEST_GROUP", "all")
 TEST_GROUP in ("all", "1", "2") ||
@@ -130,6 +131,9 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_corea_smoothed_drain.jl")
         # Phase 15: observables and synthetic data.
         include("test_corea_observables.jl")
+        # KIM-236: Turing's sample and MAP call sites, at smoke size. In group 1, the
+        # shorter group (job 22225739: about 46 min against group 2's 97).
+        include("test_turing_callsites.jl")
     else
         # Group 2 alone still needs the doubles group 1 includes, in the same
         # order, though none of group 1's tests.

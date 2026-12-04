@@ -2,7 +2,7 @@
 
 ## Installation
 
-InferCell is a Julia package targeting Julia 1.10. Clone the repository and
+InferCell is a Julia package targeting Julia 1.11. Clone the repository and
 instantiate the project:
 
 ```bash

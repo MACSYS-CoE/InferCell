@@ -1699,7 +1699,7 @@ function _set_ode_state!(integ, i::Int, v)
     else
         u[i] = v
     end
-    u_modified!(integ, true)
+    derivative_discontinuity!(integ, true)
     return nothing
 end
 

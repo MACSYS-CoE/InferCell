@@ -7,7 +7,7 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=test/integ_iter_%j.log
 
-module load julia/1.10.5
+source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
 
 echo "Running iterative-boundary integration at $(date)"
 echo "Node: $(hostname)"

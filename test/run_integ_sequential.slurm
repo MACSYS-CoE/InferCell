@@ -7,7 +7,7 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=test/test_integ_%j.log
 
-module load julia/1.10.5
+source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
 
 echo "Starting sequential inference integration test at $(date)"
 echo "Node: $(hostname)"

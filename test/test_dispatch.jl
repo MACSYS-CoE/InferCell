@@ -5,7 +5,7 @@ using Test
 using InferCell
 using InferCell: _mixed_solve, AbstractSubModel
 using Random
-using Turing: sample, NUTS
+using Turing: sample, NUTS, InitFromParams
 using MCMCChains: Chains
 
 @testset "B6: the dispatcher" begin
@@ -102,7 +102,8 @@ using MCMCChains: Chains
             s = with_reference(s0, d.delta, d.S)
             hand = sample(Xoshiro(rand(Xoshiro(7), UInt64)), mixed_model(s),
                           NUTS(kw.n_adapt, 0.8; max_depth = kw.max_depth), kw.n_draws;
-                          initial_params = ref.x, progress = false)
+                          initial_params = InitFromParams((; x = ref.x)), progress = false,
+                          chain_type = Chains)
 
             @test ch.info.route === :mixed
             @test Symbol.(ch.name_map.parameters) == names == mixed_parameter_names(s)
