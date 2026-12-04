@@ -75,6 +75,14 @@
 #          on 1 and 16 workers. The node and its other jobs are recorded.
 #   cells  the pool gradient alone at 50, 100 and 200 cells (all genes, every window), on 1
 #          and 16 workers, at the mean-field pools at θ* (B = 6)
+#   factor (added after the full run, post hoc: the factor took 76–83 s serial and 21–22 s
+#          on 16 workers there, against KIM-228's 52.6 s and 7.3–8.3 s on the same data)
+#          the pool gradient alone on all 200 cells at the mean-field pools at θ* (B = 6)
+#          and at KIM-185's own pools, on 1 and 16 workers, NREPEAT interleaved repeats;
+#          and, at 50, 100 and 200 cells and both pool sets, the work the factor's cache
+#          leaves: the distinct (window, start count, cap) keys, and Σ over them of
+#          (cap + 1) × the uniformisation terms of the window's two halves
+#          (src/transcript_factor.jl's _poisson_terms on (k + μ·cap)·t). One whole node.
 # SMOKE=1: the window cut to 300 s (KIM-195's SMOKE), the factor to 3 cells and 12 genes,
 # 2 repeats, cells (1, 2, 3); a plumbing pass, never a result.
 
@@ -84,6 +92,7 @@ using Serialization
 using Printf
 using Statistics: median
 using Dates
+import InferCell   # stage factor reads its internal _poisson_terms
 
 module MF
 include(joinpath(@__DIR__, "..", "meanfield", "levers.jl"))
@@ -539,6 +548,69 @@ function stage_cells(out)
     end
 end
 
+# The work proxy of `factor`: keys and Σ (cap + 1) × terms over the distinct keys, all genes.
+function factor_work(F, P)
+    keys, work = 0, 0
+    for (g, b) in enumerate(F.bs)
+        k = TX.gene_rates(b, exp(F.xf[g]), P)
+        μ = exp(F.xf[end]) / b.len
+        seen = Set{NTuple{3, Int}}()
+        for f in b.fs, m in 1:F.M
+            cap = only(f.caps)
+            key = (m, m == 1 ? f.y0[1] : f.y[1, m - 1], cap)
+            key in seen && continue
+            push!(seen, key)
+            n0 = InferCell._poisson_terms((k[m] + μ * cap) * (f.τ - f.switch))
+            n1 = InferCell._poisson_terms((k[m + 1] + μ * cap) * f.switch)
+            work += (cap + 1) * (n0 + n1)
+        end
+        keys += length(seen)
+    end
+    return (keys = keys, work = work)
+end
+
+function stage_factor(out)
+    env = MF.environment()
+    co = cotenants()
+    say("factor on $(env.host), job $(env.job), $(Threads.nthreads()) threads; node's jobs:\n$co")
+    m, r, d, ntp, oc, desc = setup()
+    W = min(W_MAX, Threads.nthreads())
+    ow = MF.Opts(WORK.abstol, WORK.reltol, oc.jac, nothing)
+    blk = MF.make_block(m, r, :BOTH, 6)
+    F = factor_for(d, MF.T_END)
+    pools = ["mean field" => all_pools(m, first(MF.simulate2(m, blk, MF.θstar(6), ow)), ntp),
+             "KIM-185" => TX.pool_inputs(F.d)]
+    work = Any[]
+    for n in CELLS, (pn, P) in pools
+        w = factor_work(factor_for(d, MF.T_END; cells = n), P)
+        push!(work, (cells = n, pools = pn, keys = w.keys, work = w.work))
+        say(@sprintf("work: %d cells, %s pools: %d keys, Σ (cap + 1) × terms %d", n, pn, w.keys, w.work))
+    end
+    factor_grad(factor_for(d, MF.T_WARM; cells = 1), pools[1][2][1:2]; workers = W)
+    cfg = [(pn, w) for (pn, _) in pools for w in unique((1, W))]
+    walls = Dict(c => Float64[] for c in cfg)
+    for _ in 1:NREPEAT, (pn, w) in cfg   # interleaved
+        P = Dict(pools)[pn]
+        push!(walls[(pn, w)], (GC.gc(); @elapsed factor_grad(F, P; workers = w)))
+        say(@sprintf("%s pools, %d workers: %.2f s", pn, w, walls[(pn, w)][end]))
+    end
+    rows = [(pools = pn, workers = w, walls = walls[(pn, w)], median = median(walls[(pn, w)])) for (pn, w) in cfg]
+    serialize(joinpath(out, "factor.jls"), (env = env, cotenants = co, rows = rows, work = work))
+    open(joinpath(out, "factor.md"), "w") do io
+        header(io, "factor", env)
+        println(io, "The pool gradient alone (KIM-228's TX.pool_gradient), $(F.genes) genes × $(F.cells) cells × $(F.M) " *
+                    "windows, at the mean-field pools at θ* (BOTH, B = 6, abstol $(WORK.abstol), reltol $(WORK.reltol)) and " *
+                    "at KIM-185's own pools. Median of $NREPEAT interleaved repeats. Post hoc (combined.jl's header). The node's jobs:")
+        println(io, "\n```\n", co, "\n```\n")
+        println(io, "| pools | workers | median (s) | repeats (s) |"); println(io, "|---|---|---|---|")
+        foreach(x -> println(io, @sprintf("| %s | %d | %.2f | %s |", x.pools, x.workers, x.median, fmt(x.walls))), rows)
+        println(io, "\nThe work the cache leaves, all genes: distinct (window, start count, cap) keys, and " *
+                    "Σ (cap + 1) × uniformisation terms over them:\n")
+        println(io, "| cells | pools | keys | Σ (cap + 1) × terms |"); println(io, "|---|---|---|---|")
+        foreach(x -> println(io, @sprintf("| %d | %s | %d | %d |", x.cells, x.pools, x.keys, x.work)), work)
+    end
+end
+
 function combined_main()
     length(ARGS) == 2 || error("usage: combined.jl <stage> <out>")
     stage, out = ARGS[1], abspath(ARGS[2])
@@ -551,6 +623,7 @@ function combined_stage(stage, out)
     stage == "check" ? stage_check(out) :
     stage == "time" ? stage_time(out) :
     stage == "cells" ? stage_cells(out) :
+    stage == "factor" ? stage_factor(out) :
     error("unknown stage $stage")
 end
 

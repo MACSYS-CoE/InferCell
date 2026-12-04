@@ -3,11 +3,12 @@
 # at a pushed commit.
 #   dev/scripts/fullcell_chain_cost/combined/combined.sh <outdir> [what]
 # what = all (default: precompile, then check, then time and cells after check passes)
-#        | check | time | cells (each after a precompile job)
+#        | check | time | cells | factor (each after a precompile job)
 #   precompile  one cpu: loads both sides, KIM-185's data.jls and KIM-195's model
 #   check       17 threads (the factor on 16 workers): checks (a)–(d)
 #   time        one whole milan node (all 64 cores reserved), 17 threads
 #   cells       one whole milan node (all 64 cores reserved), 17 threads
+#   factor      one whole milan node (all 64 cores reserved), 17 threads (post hoc)
 # SMOKE=1 in the environment: a plumbing pass (300 s window, 3 cells, 12 genes).
 # Julia 1.11.9 and this directory's environment. The depot's first entry is on /fred
 # (JULIA_DEPOT_PATH, default /fred/oz022/tkimpson/julia-depot-kim194), since the home
@@ -19,7 +20,7 @@
 set -euo pipefail
 outdir=$(realpath -m "$1")
 what=${2:-all}
-case $what in all|check|time|cells) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
+case $what in all|check|time|cells|factor) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
 cd "$(dirname "$(realpath "$0")")/../../../.."
 source dev/scripts/launcher_guard.sh
 smoke=${SMOKE:-0}
@@ -49,7 +50,7 @@ whole() {   # $1 stage, $2 extra dependency
 case $what in
 all) cid=$(check); whole time "$cid" >/dev/null; whole cells "$cid" >/dev/null ;;
 check) check >/dev/null ;;
-time|cells) whole "$what" >/dev/null ;;
+time|cells|factor) whole "$what" >/dev/null ;;
 esac
 echo "submitted $what at $(git rev-parse --short HEAD), SMOKE=$smoke:"
 cat "$outdir/jobs.tsv"
