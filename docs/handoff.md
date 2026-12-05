@@ -1,5 +1,79 @@
 # Handoff
 
+## Latest: KIM-233, the whole-cell mean field in src/ (2026-12-05)
+
+**State.** Every checklist item has run and is ticked on KIM-233. PR #236's
+`/check-PR` round 1 gave DO NOT MERGE on two findings: the docs build (a docstring on
+the exported `route_declarations`) and login-node numbers in this section. Both were
+fixed in one round; the Phase 5 gate found nothing new, the docs build passes, and
+the gate suite passed. READY TO MERGE, awaiting the manager. The deferred findings are
+a comment on KIM-233.
+
+- **Branch:** `tomkimpson/kim-233-the-whole-cell-mean-field-in-src-checked`, in worktree
+  `.claude/worktrees/KIM-233`.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim233-2026-12-05/`. The reference jobs'
+  outputs are in `refs/`: `jobs.tsv`, logs, both one-minute states, and the dumps. The
+  SpeedyCell depot is `depot/`. `probe_*.jl` and `scratch/` are login-node plumbing, not
+  results.
+
+**What is where.**
+- `src/organisms/syn3a/model/` is the model definition (KIM-261 builds on it):
+  - the vendored tables, read by `syn3a_model()`;
+  - the rate DAG `params/nodes.csv`, whose 33 CME constants are `param` leaves;
+  - the hook DAG, the published `nodes.csv`, which gives p and y0;
+  - the hook's constants and payments;
+  - θ, which is 838 multipliers in `prior_table.tsv`'s order (`syn3a_param_names`,
+    `syn3a_multipliers`);
+  - the per-minute rebuild, `syn3a_rebuild!`.
+- `src/organisms/syn3a/mean_field/` holds the mean field:
+  - `fluxes.jl` generates `syn3a_flux!` at precompile time, with `include_dependency`
+    on the tables;
+  - `whole_cell.jl` holds `build_syn3a_mean_field`, `Syn3ASegRHS`, `Syn3ASegJac`,
+    `solve_syn3a_mean_field` (Rodas5P with KLU, abstol 1e-10, reltol 1e-8) and
+    `route_declarations`, which gives 5 `ReductionLabel`s.
+- **Nothing is exported.** The docs build fails on any export that no API page
+  documents (`checkdocs = :exports`), and `docs/` is outside this issue's Touches. An
+  `@autodocs` page also matches its files by suffix, which is why the file is
+  `whole_cell.jl` and not `mean_field.jl`. Call the API as `InferCell.syn3a_model()`
+  and so on.
+
+**Results.** Every number here comes from a cited Slurm job; the host is named.
+- **Port against KIM-195.** In group 2, at θ = 1, the rates equal the published rules'
+  bitwise and the RHS equals the one built from the published literal fluxes bitwise,
+  at x0 and x1. A login-node comparison against KIM-195's `model.jl` itself (rates, p,
+  V, RHS, Jacobian) also matched bitwise; it is not a test and its output was not kept.
+- **Item 1.** The reference is KIM-195's script, run unchanged except that lines
+  104–173 are left out: KIM-184's dual-only DualSparseKLU block, whose line 109 fails
+  on LinearSolve 5. That was Tom's call: Decision log (from 2026-12-05), "KIM-233: the
+  one-minute reference leaves out KIM-195's dual-only block". The driver checks both
+  files' sha256 against 680d534 and matches the cut's boundary lines.
+  - Fixture: job 22312984 (dave8, EPYC 7543, root stack, at ddf10bc), 866 steps.
+  - Pinned stack (LinearSolve 3.87.0, OrdinaryDiffEq 6.107.0): job 22312985 (dave10,
+    EPYC 7543), 866 steps. It ran at 37dd55a, not ddf10bc (the branch moved while it
+    ran); its inputs are byte-identical. `stack_gap.jl` in job 22313279 (john7):
+    1,889 of the 2,661 entries differ, the largest by 1.1e-13 on the gate's measure,
+    |Δ|/max(|pinned|, 1). Reported, not gated.
+  - The port against the fixture: 6.0e-14 (5.99e-14), 866 steps, in the gate suite,
+    job 22315243 (dave3, milan), and the same in the pre-fix suite, job 22313063 (dave17).
+- **Item 4.** SpeedyCell's dumps come from job 22312986 (dave17), at the defaults and
+  at a seeded θ (Xoshiro(233), 838 distinct multipliers in [0.5, 2]).
+- **Item 5**, gate suite job 22315243 at fa1f923 (dave3, milan; 39,641 tests pass in
+  127 min; the pre-fix suite 22313063 on dave17 gave the same maxima): against
+  SpeedyCell at both θ the rates, p, y0, fluxes and V are within 3.6e-16 (the largest
+  is p, 3.50e-16; the surface areas are gated at 1 nm² instead, since SpeedyCell rounds
+  them); the RHS against BigFloat within 1.2e-14 (1.11e-14); the Jacobian rows against
+  ForwardDiff within 8.5e-15 (8.42e-15). The test file takes 79.5 s, include to end,
+  under the 2 min limit.
+
+**Next.** The merge, with a merge commit (the fixtures name ddf10bc), on the
+manager's word; then the story check on KIM-233. Later:
+- the docs page and the exports (a `Pages` entry of "mean_field.jl" matches any file of
+  that name, so the fix belongs in `docs/`);
+- KIM-263, the conservation-aware closure;
+- KIM-234, gradients. Porting KIM-184's `DualSparseKLU` to LinearSolve 5 (which has no
+  `LinearSolveSparseArraysExt`) is believed to be for speed only: a login-node check in
+  the review suggested stock KLU differentiates a two-segment solve. Unverified.
+
 ## KIM-259, the native-engine spike against gate 1's line (2026-12-05)
 
 **State.** Every checklist item has run, and the note is written
@@ -32,7 +106,7 @@
 SpeedyCell port (KIM-238). Not timed here: the parameterised path (no `params=` hook in
 the spike), threads, and other procids and seeds.
 
-## Latest: KIM-194, the full-cell chain's wall-clock (2026-12-04)
+## Earlier: KIM-194, the full-cell chain's wall-clock (2026-12-04)
 
 **State.** Every run is in and the note is written
 (`dev/notes/2026-12-03-kim194-chain-wall-clock/README.md`). PR #234: `/check-PR` gave
