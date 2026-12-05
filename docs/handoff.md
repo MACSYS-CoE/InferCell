@@ -1,6 +1,65 @@
 # Handoff
 
-## Latest: KIM-194, the full-cell chain's wall-clock (2026-12-04)
+## Latest: KIM-233, the whole-cell mean field in src/ (2026-12-05)
+
+**State.** Every checklist item is implemented, with its fixtures and tests. The PR and
+`/check-PR` come next.
+
+- **Branch:** `tomkimpson/kim-233-the-whole-cell-mean-field-in-src-checked`, in worktree
+  `.claude/worktrees/KIM-233`.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim233-2026-12-05/`. The reference jobs'
+  outputs are in `refs/`: `jobs.tsv`, logs, both one-minute states, and the dumps. The
+  SpeedyCell depot is `depot/`. `probe_*.jl` and `scratch/` are login-node plumbing, not
+  results.
+
+**What is where.**
+- `src/organisms/syn3a/model/` is the model definition (KIM-261 builds on it):
+  - the vendored tables, read by `syn3a_model()`;
+  - the rate DAG `params/nodes.csv`, whose 33 CME constants are `param` leaves;
+  - the hook DAG, the published `nodes.csv`, which gives p and y0;
+  - the hook's constants and payments;
+  - θ, which is 838 multipliers in `prior_table.tsv`'s order (`syn3a_param_names`,
+    `syn3a_multipliers`);
+  - the per-minute rebuild, `syn3a_rebuild!`.
+- `src/organisms/syn3a/mean_field/` holds the mean field:
+  - `fluxes.jl` generates `syn3a_flux!` at precompile time, with `include_dependency`
+    on the tables;
+  - `whole_cell.jl` holds `build_syn3a_mean_field`, `Syn3ASegRHS`, `Syn3ASegJac`,
+    `solve_syn3a_mean_field` (Rodas5P with KLU, abstol 1e-10, reltol 1e-8) and
+    `route_declarations`, which gives 5 `ReductionLabel`s.
+- **Nothing is exported.** The docs build fails on any export that no API page
+  documents (`checkdocs = :exports`), and `docs/` is outside this issue's Touches. An
+  `@autodocs` page also matches its files by suffix, which is why the file is
+  `whole_cell.jl` and not `mean_field.jl`. Call the API as `InferCell.syn3a_model()`
+  and so on.
+
+**Results (all on EPYC 7543).**
+- **Port against KIM-195.** At the defaults the port gives the same bits as KIM-195's
+  `model.jl`: rates, p, V, the RHS and the Jacobian at x0 and x1 (login-node
+  comparison). The params DAG at θ = 1 reproduces the published rules bitwise. This
+  is a test in group 2.
+- **Item 1.** The reference is KIM-195's script, run unchanged except that lines
+  104–173 are left out: KIM-184's dual-only DualSparseKLU block, whose line 109 fails
+  on LinearSolve 5. That was Tom's call: Decision log (from 2026-12-05), "KIM-233: the
+  one-minute reference leaves out KIM-195's dual-only block". The driver checks both
+  files' sha256 against 680d534 and matches the cut's boundary lines.
+  - Fixture: job 22312984 (root stack).
+  - Pinned stack (LinearSolve 3.87.0, OrdinaryDiffEq 6.107.0): job 22312985. Both take
+    866 steps, and 1,889 of the 2,661 entries differ. The largest gap is 1.1e-13 by the
+    gate's measure, |Δ|/max(|ref|, 1), and 2.9e-9 counts in absolute terms (`stack_gap.jl`).
+- **Item 4.** SpeedyCell's dumps come from job 22312986, at the defaults and at a
+  seeded θ (Xoshiro(233), 838 distinct multipliers in [0.5, 2]).
+- **Item 5.** At both θ, every quantity against SpeedyCell is within 2.7e-16. The
+  RHS against BigFloat is within 1.2e-14, and the Jacobian rows within 8.5e-15. These
+  are login-node numbers; the suite job's are in its log.
+
+**Next.** Open the PR and run `/check-PR`. Later:
+- the docs page and the exports;
+- KIM-263, the conservation-aware closure;
+- KIM-234, gradients. KIM-184's `DualSparseKLU` has to be ported to LinearSolve 5,
+  which no longer has `LinearSolveSparseArraysExt`.
+
+## Earlier: KIM-194, the full-cell chain's wall-clock (2026-12-04)
 
 **State.** Every run is in and the note is written
 (`dev/notes/2026-12-03-kim194-chain-wall-clock/README.md`). PR #234: `/check-PR` gave
