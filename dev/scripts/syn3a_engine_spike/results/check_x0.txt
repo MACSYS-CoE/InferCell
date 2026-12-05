@@ -1,0 +1,16 @@
+KIM-259 item 2: the spike at x0 (procid 1) against KIM-195's model.jl
+infercell_git 78341bd9cae1515020f797b0939e2078adb68aca
+model.jl sha256 e0dd82cae32e6619b5ceded44faa44625f6966348963249cf34f2bddcd0e4e9c (git: b721f45, unmodified: true)
+slurm_job 22312903 host dave10 cpu AMD EPYC 7543 32-Core Processor
+every .csv under the vendored tables equals syn3a-ensemble's: true
+rebuild! changed x0: false (it writes CellV = 335.0; x0 has 335.0)
+x0 equal: true; ODE species equal: true; CME species equal: true
+enzyme nodes equal (as sets): true
+rate constants               n = 2365  max rel err = 2.236e-16 (entry 1158)  exact = 2358  ok
+p (enzyme nodes)             n =   79  max rel err = 3.502e-16 (entry 38)  exact = 19  ok
+y0 (init nodes)              n =  146  max rel err = 3.468e-16 (entry 12)  exact = 9  ok
+fluxes V at reference y0, p  n =  175  max rel err = 0.000e+00 (entry 1)  exact = 175  ok
+du / sum|S_ij V_j|           n =  146  max rel err = 2.150e-16 (entry 57)  exact = 134  ok
+du plain |a-b|/|b|           n =  146  max rel err = 5.626e-16 (entry 9, M_pi_c; |du| = 3.947e+00, sum|terms| = 2.827e+01)  reported, not gated
+rate constants: 2365, 2365 nonzero; the rate column of cme/reactions.csv differs from the rebuilt rates in 1435 reactions
+PASS: every entry within 1e-12 relative
