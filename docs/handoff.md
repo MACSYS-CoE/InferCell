@@ -2,8 +2,11 @@
 
 ## Latest: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
-**State.** Every checklist item is implemented, with its fixtures and tests. The PR and
-`/check-PR` come next.
+**State.** Every checklist item is implemented, with its fixtures and tests. PR #236's
+`/check-PR` round 1 gave DO NOT MERGE on two findings: the docs build (a docstring on
+the exported `route_declarations`) and login-node numbers in this section. Both are
+fixed; the fix gate suite and the Phase 5 review come next. The deferred findings
+are a comment on KIM-233.
 
 - **Branch:** `tomkimpson/kim-233-the-whole-cell-mean-field-in-src-checked`, in worktree
   `.claude/worktrees/KIM-233`.
@@ -33,31 +36,41 @@
   `whole_cell.jl` and not `mean_field.jl`. Call the API as `InferCell.syn3a_model()`
   and so on.
 
-**Results (all on EPYC 7543).**
-- **Port against KIM-195.** At the defaults the port gives the same bits as KIM-195's
-  `model.jl`: rates, p, V, the RHS and the Jacobian at x0 and x1 (login-node
-  comparison). The params DAG at θ = 1 reproduces the published rules bitwise. This
-  is a test in group 2.
+**Results.** Every number here comes from a cited Slurm job; the host is named.
+- **Port against KIM-195.** In group 2, at θ = 1, the rates equal the published rules'
+  bitwise and the RHS equals the one built from the published literal fluxes bitwise,
+  at x0 and x1. A login-node comparison against KIM-195's `model.jl` itself (rates, p,
+  V, RHS, Jacobian) also matched bitwise; it is not a test and its output was not kept.
 - **Item 1.** The reference is KIM-195's script, run unchanged except that lines
   104–173 are left out: KIM-184's dual-only DualSparseKLU block, whose line 109 fails
   on LinearSolve 5. That was Tom's call: Decision log (from 2026-12-05), "KIM-233: the
   one-minute reference leaves out KIM-195's dual-only block". The driver checks both
   files' sha256 against 680d534 and matches the cut's boundary lines.
-  - Fixture: job 22312984 (root stack).
-  - Pinned stack (LinearSolve 3.87.0, OrdinaryDiffEq 6.107.0): job 22312985. Both take
-    866 steps, and 1,889 of the 2,661 entries differ. The largest gap is 1.1e-13 by the
-    gate's measure, |Δ|/max(|ref|, 1), and 2.9e-9 counts in absolute terms (`stack_gap.jl`).
-- **Item 4.** SpeedyCell's dumps come from job 22312986, at the defaults and at a
-  seeded θ (Xoshiro(233), 838 distinct multipliers in [0.5, 2]).
-- **Item 5.** At both θ, every quantity against SpeedyCell is within 2.7e-16. The
-  RHS against BigFloat is within 1.2e-14, and the Jacobian rows within 8.5e-15. These
-  are login-node numbers; the suite job's are in its log.
+  - Fixture: job 22312984 (dave8, EPYC 7543, root stack, at ddf10bc), 866 steps.
+  - Pinned stack (LinearSolve 3.87.0, OrdinaryDiffEq 6.107.0): job 22312985 (dave10,
+    EPYC 7543), 866 steps. It ran at 37dd55a, not ddf10bc (the branch moved while it
+    queued); its inputs are byte-identical. `stack_gap.jl` in job 22313279 (john7):
+    1,889 of the 2,661 entries differ, the largest by 1.1e-13 on the gate's measure,
+    |Δ|/max(|pinned|, 1). Reported, not gated.
+  - The port against the fixture: 6.0e-14 in the pre-fix suite, job 22313063 (dave17,
+    EPYC 7543).
+- **Item 4.** SpeedyCell's dumps come from job 22312986 (dave17), at the defaults and
+  at a seeded θ (Xoshiro(233), 838 distinct multipliers in [0.5, 2]).
+- **Item 5**, pre-fix suite job 22313063 (dave17, EPYC 7543; 39,641 tests pass in
+  127 min): against SpeedyCell at both θ the rates, p, y0, fluxes and V are within
+  3.6e-16 (the largest is p, 3.50e-16; the surface areas are gated at 1 nm² instead,
+  since SpeedyCell rounds them); the RHS against BigFloat within 1.2e-14 (1.11e-14);
+  the Jacobian rows within 8.5e-15 (8.42e-15). The fix gate suite's job
+  is the one item 5 cites.
 
-**Next.** Open the PR and run `/check-PR`. Later:
-- the docs page and the exports;
+**Next.** The fix gate and READY TO MERGE (merge with a merge commit: the fixtures
+name ddf10bc). Later:
+- the docs page and the exports (a `Pages` entry of "mean_field.jl" matches any file of
+  that name, so the fix belongs in `docs/`);
 - KIM-263, the conservation-aware closure;
-- KIM-234, gradients. KIM-184's `DualSparseKLU` has to be ported to LinearSolve 5,
-  which no longer has `LinearSolveSparseArraysExt`.
+- KIM-234, gradients. Porting KIM-184's `DualSparseKLU` to LinearSolve 5 (which has no
+  `LinearSolveSparseArraysExt`) is for speed: in the review, stock KLU differentiated
+  a two-segment solve correctly (login node, not recorded).
 
 ## Earlier: KIM-194, the full-cell chain's wall-clock (2026-12-04)
 
