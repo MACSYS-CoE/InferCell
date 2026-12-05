@@ -6,6 +6,8 @@
 # and at one non-default θ, because a test at the defaults cannot see a name wired to
 # the wrong constant (Decision log from 2026-12-05).
 
+const _SYN3A_MF_T0 = time()     # item 5: this file's wall time, reported at the end
+
 using Test
 using InferCell
 # Not exported (the docs build wants every export on an API page; docs/ is outside
@@ -274,3 +276,5 @@ end
         @test err <= SYN3A_SOLVE_RTOL
     end
 end
+
+@info "KIM-233: test file wall time, include to end (s)" seconds = round(time() - _SYN3A_MF_T0; digits = 1)
