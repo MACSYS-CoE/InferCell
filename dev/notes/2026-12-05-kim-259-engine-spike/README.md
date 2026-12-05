@@ -79,7 +79,7 @@ The tolerance is 1e-12, so the check passes.
 
 **Over 105 minutes, against SpeedyCell's same cells.** The prereg (§7) asked for this
 record, reported and not gated. In job 22312920 the spike's three cells equal SpeedyCell's
-same cells **bit for bit** in every column that SpeedyCell's run in the job records:
+same cells **bit for bit** in the four simulation columns that SpeedyCell's run in the job records:
 - the CME events, the hooks, `CellSA` and `CellV` in every one of the 105 minutes;
 - 159,986,206, 148,917,920 and 149,267,645 events in all;
 - 6,195 hooks each, so 59 a minute and no collapse.
@@ -128,7 +128,7 @@ can say which techniques were **used** and what each does. It cannot say which w
 | technique | used | what it is for |
 |---|---|---|
 | Blocked two-level selection (blocks of 48), resumming only the blocks a firing affects | yes (SSA's `affected_blocks`, `block_sum`) | the CME loop, 60% of the time |
-| Restartable segments: keep the pending draw, discard it on any change to counts or rates | yes | exact SSA across hooks and minute restarts: the pending draw is kept when nothing changed and discarded when counts or rates did; every segment still recomputes all 2,365 propensities |
+| Restartable segments: keep the pending draw, discard it on any change to counts or rates | yes | exact SSA across hooks and minute restarts: across a hook the pending draw is kept when nothing changed and discarded when counts or rates did, and every minute restart discards it; every segment still recomputes all 2,365 propensities |
 | The DAG compiled to a flat program of the reachable nodes, per-cell registers | yes (and for the hook too, where SpeedyCell walks the node table) | the minute's 2,365 rates; the hook's p and y0 in 0.26–0.31 s a cell (SpeedyCell 0.44–0.65 s) |
 | Right-hand side and fluxes generated from the tables as straight-line code | yes | no interpretation per call |
 | ∂V/∂u by coloured sparse forward-mode AD, mapped through S into a fixed Jacobian pattern with the diagonal | yes (DifferentiationInterface, SparseConnectivityTracer, SparseMatrixColorings) | FBDF's Jacobian; KLU needs the pattern fixed |
