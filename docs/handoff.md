@@ -2,11 +2,12 @@
 
 ## Latest: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
-**State.** Every checklist item is implemented, with its fixtures and tests. PR #236's
+**State.** Every checklist item has run and is ticked on KIM-233. PR #236's
 `/check-PR` round 1 gave DO NOT MERGE on two findings: the docs build (a docstring on
-the exported `route_declarations`) and login-node numbers in this section. Both are
-fixed; the fix gate suite and the Phase 5 review come next. The deferred findings
-are a comment on KIM-233.
+the exported `route_declarations`) and login-node numbers in this section. Both were
+fixed in one round; the Phase 5 gate found nothing new, the docs build passes, and
+the gate suite passed. READY TO MERGE, awaiting the manager. The deferred findings are
+a comment on KIM-233.
 
 - **Branch:** `tomkimpson/kim-233-the-whole-cell-mean-field-in-src-checked`, in worktree
   `.claude/worktrees/KIM-233`.
@@ -49,28 +50,29 @@ are a comment on KIM-233.
   - Fixture: job 22312984 (dave8, EPYC 7543, root stack, at ddf10bc), 866 steps.
   - Pinned stack (LinearSolve 3.87.0, OrdinaryDiffEq 6.107.0): job 22312985 (dave10,
     EPYC 7543), 866 steps. It ran at 37dd55a, not ddf10bc (the branch moved while it
-    queued); its inputs are byte-identical. `stack_gap.jl` in job 22313279 (john7):
+    ran); its inputs are byte-identical. `stack_gap.jl` in job 22313279 (john7):
     1,889 of the 2,661 entries differ, the largest by 1.1e-13 on the gate's measure,
     |Δ|/max(|pinned|, 1). Reported, not gated.
-  - The port against the fixture: 6.0e-14 in the pre-fix suite, job 22313063 (dave17,
-    EPYC 7543).
+  - The port against the fixture: 6.0e-14 (5.99e-14), 866 steps, in the gate suite,
+    job 22315243 (dave3, milan), and the same in the pre-fix suite, job 22313063 (dave17).
 - **Item 4.** SpeedyCell's dumps come from job 22312986 (dave17), at the defaults and
   at a seeded θ (Xoshiro(233), 838 distinct multipliers in [0.5, 2]).
-- **Item 5**, pre-fix suite job 22313063 (dave17, EPYC 7543; 39,641 tests pass in
-  127 min): against SpeedyCell at both θ the rates, p, y0, fluxes and V are within
-  3.6e-16 (the largest is p, 3.50e-16; the surface areas are gated at 1 nm² instead,
-  since SpeedyCell rounds them); the RHS against BigFloat within 1.2e-14 (1.11e-14);
-  the Jacobian rows within 8.5e-15 (8.42e-15). The fix gate suite's job
-  is the one item 5 cites.
+- **Item 5**, gate suite job 22315243 at fa1f923 (dave3, milan; 39,641 tests pass in
+  127 min; the pre-fix suite 22313063 on dave17 gave the same maxima): against
+  SpeedyCell at both θ the rates, p, y0, fluxes and V are within 3.6e-16 (the largest
+  is p, 3.50e-16; the surface areas are gated at 1 nm² instead, since SpeedyCell rounds
+  them); the RHS against BigFloat within 1.2e-14 (1.11e-14); the Jacobian rows against
+  ForwardDiff within 8.5e-15 (8.42e-15). The test file takes 79.5 s, include to end,
+  under the 2 min limit.
 
-**Next.** The fix gate and READY TO MERGE (merge with a merge commit: the fixtures
-name ddf10bc). Later:
+**Next.** The merge, with a merge commit (the fixtures name ddf10bc), on the
+manager's word; then the story check on KIM-233. Later:
 - the docs page and the exports (a `Pages` entry of "mean_field.jl" matches any file of
   that name, so the fix belongs in `docs/`);
 - KIM-263, the conservation-aware closure;
 - KIM-234, gradients. Porting KIM-184's `DualSparseKLU` to LinearSolve 5 (which has no
-  `LinearSolveSparseArraysExt`) is for speed: in the review, stock KLU differentiated
-  a two-segment solve correctly (login node, not recorded).
+  `LinearSolveSparseArraysExt`) is believed to be for speed only: a login-node check in
+  the review suggested stock KLU differentiates a two-segment solve. Unverified.
 
 ## KIM-259, the native-engine spike against gate 1's line (2026-12-05)
 
