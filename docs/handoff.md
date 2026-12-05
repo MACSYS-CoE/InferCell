@@ -72,6 +72,38 @@ name ddf10bc). Later:
   `LinearSolveSparseArraysExt`) is for speed: in the review, stock KLU differentiated
   a two-segment solve correctly (login node, not recorded).
 
+## KIM-259, the native-engine spike against gate 1's line (2026-12-05)
+
+**State.** Every checklist item has run, and the note is written
+(`dev/notes/2026-12-05-kim-259-engine-spike/README.md`). The PR goes through `/check-PR`.
+
+- **Branch:** `tomkimpson/kim-259-native-engine-spike-one-full-syn3a-cell`, in worktree
+  `.claude/worktrees/KIM-259`.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim259-2026-12-05/` (`check/`, `timing/`,
+  `logs/`, and the login-node `smoke*` runs). The committed copies are in
+  `dev/scripts/syn3a_engine_spike/results/`.
+- **The rule** is frozen at tag `prereg/kim-259` (5f2c7e9), pushed before any engine code
+  or job: one cell to simulated minute 105 on one EPYC 7543 core, seed 1, procids 1, 3
+  and 5, the median of three, a pass at 120 s or less.
+- **The result: PASS.** Job 22312920 (dave10, at 9d023ea) gives 47.64, 46.16 and 44.20 s,
+  so the median is 46.16 s. SpeedyCell's same cells in the same job take 50.35, 49.01 and
+  52.01 s. Each cell allocates 1.74 GiB.
+- **The spike equals SpeedyCell bit for bit** on the EPYC 7543 over all 105 minutes: CME
+  events, hooks, CellSA and CellV against SpeedyCell in the same job, and M_pep_c,
+  genes_total and agg_ATP against SpeedyCell's published run (`port_minutes_cycle.csv`),
+  which the job's SpeedyCell run equals. The x0 check
+  against KIM-195's `model.jl` passes at 3.5e-16 at most (job 22312903).
+- **What was built.** `dev/scripts/syn3a_engine_spike/engine.jl`, outside `src/` and
+  `Pkg.test`. It runs the CME on `InferCell.SSA` with SpeedyCell's event-loop design,
+  compiles the DAG to a flat program with Python's semantics, and generates the ODE from
+  `ode/`, solved by FBDF with KLU and a coloured sparse AD Jacobian. Every SpeedyCell
+  technique was used and none was ablated, so the note says which were used, not which
+  were needed.
+
+**Next.** KIM-260 decides between building the native engine in `src/` (KIM-261) and the
+SpeedyCell port (KIM-238). Not timed here: the parameterised path (no `params=` hook in
+the spike), threads, and other procids and seeds.
+
 ## Earlier: KIM-194, the full-cell chain's wall-clock (2026-12-04)
 
 **State.** Every run is in and the note is written
