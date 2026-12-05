@@ -17,7 +17,9 @@
   so the median is 46.16 s. SpeedyCell's same cells in the same job take 50.35, 49.01 and
   52.01 s. Each cell allocates 1.74 GiB.
 - **The spike equals SpeedyCell bit for bit** on the EPYC 7543 over all 105 minutes: CME
-  events, hooks, CellSA and CellV, and the five summaries at minute 105. The x0 check
+  events, hooks, CellSA and CellV against SpeedyCell in the same job, and M_pep_c,
+  genes_total and agg_ATP against SpeedyCell's published run (`port_minutes_cycle.csv`),
+  which the job's SpeedyCell run equals. The x0 check
   against KIM-195's `model.jl` passes at 3.5e-16 at most (job 22312903).
 - **What was built.** `dev/scripts/syn3a_engine_spike/engine.jl`, outside `src/` and
   `Pkg.test`. It runs the CME on `InferCell.SSA` with SpeedyCell's event-loop design,

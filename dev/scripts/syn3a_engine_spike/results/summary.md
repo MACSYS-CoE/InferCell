@@ -18,7 +18,7 @@ SpeedyCell procid 3 split (to minute 105): CME 29.852, ODE 18.466, ODE setup 0.6
 SpeedyCell procid 5 split (to minute 105): CME 32.479, ODE 18.971, ODE setup 0.513, rest of hook 0.010, rebuild 0.032
 
 ## 3. The five summaries at minute 105
-| summary | InferCell 1 / 3 / 5 | SpeedyCell 1 / 3 / 5 | SpeedyCell seed 1: median [5%, 95%] (range) | seed 2 | both (400 cells) |
+| summary | InferCell 1 / 3 / 5 | SpeedyCell 1 / 3 / 5 (port_minutes_cycle.csv) | SpeedyCell seed 1: median [5%, 95%] (range) | seed 2 | both (400 cells) |
 |---|---|---|---|---|---|
 | CellV | 670 / 670 / 670 | 670 / 670 / 670 | 670 [670, 670] (586–670) | 670 [670, 670] (609–670) | 670 [670, 670] (586–670) |
 | CellSA | 1032576 / 1063974 / 1090519 | 1032576 / 1063974 / 1090519 | 1041306 [827633, 1094354] (729203–1145582) | 1044689 [832440, 1104071] (748394–1142899) | 1042896 [828829, 1101203] (729203–1145582) |
@@ -26,6 +26,7 @@ SpeedyCell procid 5 split (to minute 105): CME 32.479, ODE 18.971, ODE setup 0.5
 | genes_total | 1193 / 1423 / 986 | 1193 / 1423 / 986 | 1126 [858, 1446] (781–1746) | 1152 [891, 1501] (792–1593) | 1133 [872, 1486] (781–1746) |
 | agg_ATP | 1410541 / 296316 / 1756248 | 1410541 / 296316 / 1756248 | 645724 [23927, 1693751] (0–2100057) | 621958 [28562, 1484591] (0–2120574) | 638372 [25374, 1632354] (0–2120574) |
 SpeedyCell in this job equals port_minutes_cycle.csv (CellSA, CellV, hooks, events; procids 1, 3, 5; minutes 0-105): True
+InferCell equals port_minutes_cycle.csv (CellSA, CellV, hooks, events, M_pep_c, genes_total, agg_ATP; procids 1, 3, 5; minutes 0-105): True
 
 ## 4. Minute by minute against SpeedyCell's same cells (same job)
 procid 1: identical through minute 105 (all); events to minute 105 IC 159986206 vs SC 159986206 (ratio 1.0000); hooks 6195 vs 6195; max |rel diff| per minute: CellSA 0.0000, events 0.0000

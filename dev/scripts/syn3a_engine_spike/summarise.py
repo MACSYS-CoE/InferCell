@@ -8,7 +8,8 @@ SpeedyCell's published-path runs of procids 1-200 at seeds 1 and 2). Prints:
   1. each frozen cell's time to minute 105 in both engines, the median and the verdict
      (prereg/kim-259 section 5);
   2. bytes allocated, GC and the time split per InferCell cell;
-  3. the five summaries at minute 105 beside SpeedyCell's same cells and its spread;
+  3. the five summaries at minute 105 beside SpeedyCell's same cells (from
+     port_minutes_cycle.csv) and its spread, and both engines checked against that file;
   4. the minute-by-minute comparison with SpeedyCell's same cells in the same job.
 """
 import csv
@@ -70,7 +71,7 @@ def main(timing, syn3a):
         rows = [r for r in read(os.path.join(syn3a, name)) if int(r["minute"]) == T]
         assert len(rows) == 200 and all(int(r["seed"]) == seed for r in rows), name
         ref[seed] = rows
-    print("| summary | InferCell 1 / 3 / 5 | SpeedyCell 1 / 3 / 5 | SpeedyCell seed 1: median [5%, 95%] (range) | seed 2 | both (400 cells) |")
+    print("| summary | InferCell 1 / 3 / 5 | SpeedyCell 1 / 3 / 5 (port_minutes_cycle.csv) | SpeedyCell seed 1: median [5%, 95%] (range) | seed 2 | both (400 cells) |")
     print("|---|---|---|---|---|---|")
     by1 = {int(r["procid"]): r for r in ref[1]}
     for s in SUMMARIES:
@@ -89,6 +90,15 @@ def main(timing, syn3a):
             r = next(r for r in read_cache(syn3a, k) if int(r["procid"]) == p)
             same &= all(sc_min[(p, k)][c] == r[c] for c in ("CellSA", "CellV", "hooks", "events"))
     print("SpeedyCell in this job equals port_minutes_cycle.csv (CellSA, CellV, hooks, events; procids 1, 3, 5; minutes 0-%d): %s" % (T, same))
+    # The job's SpeedyCell run records no species beyond CellSA and CellV, so the spike's
+    # summaries are checked against the same file, in every column both hold.
+    cols = ("CellSA", "CellV", "hooks", "events", "M_pep_c", "genes_total", "agg_ATP")
+    same_ic = True
+    for p in FROZEN:
+        for k in range(T + 1):
+            r = next(r for r in read_cache(syn3a, k) if int(r["procid"]) == p)
+            same_ic &= all(ic_min[(p, k)][c] == r[c] for c in cols)
+    print("InferCell equals port_minutes_cycle.csv (%s; procids 1, 3, 5; minutes 0-%d): %s" % (", ".join(cols), T, same_ic))
 
     print("\n## 4. Minute by minute against SpeedyCell's same cells (same job)")
     for p in FROZEN:

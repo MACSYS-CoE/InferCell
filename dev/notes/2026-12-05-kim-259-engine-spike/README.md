@@ -79,19 +79,21 @@ The tolerance is 1e-12, so the check passes.
 
 **Over 105 minutes, against SpeedyCell's same cells.** The prereg (§7) asked for this
 record, reported and not gated. In job 22312920 the spike's three cells equal SpeedyCell's
-**bit for bit**:
+same cells **bit for bit** in every column that SpeedyCell's run in the job records:
 - the CME events, the hooks, `CellSA` and `CellV` in every one of the 105 minutes;
 - 159,986,206, 148,917,920 and 149,267,645 events in all;
-- 6,195 hooks each, so 59 a minute and no collapse;
-- the five summaries at minute 105 (next section).
+- 6,195 hooks each, so 59 a minute and no collapse.
 
-SpeedyCell's run in this job in turn equals syn3a-ensemble's own `port_minutes_cycle.csv`
-in those four columns. So on this CPU the spike computes what SpeedyCell computes: the
-rate rebuild, the exchange, the ODE and the writeback.
+That run records no other species. The other three summaries are checked against
+SpeedyCell's published-path run, syn3a-ensemble's `port_minutes_cycle.csv` at 2075809.
+SpeedyCell's run in this job equals that file in the four columns above. The spike equals
+it in those four and in `M_pep_c`, `genes_total` and `agg_ATP`, in every minute from 0 to
+105 (`summarise.py` checks both; `summary.md` §3). So on this CPU the spike computes what
+SpeedyCell computes: the rate rebuild, the exchange, the ODE and the writeback.
 
 This match is strong evidence, but it has limits:
-- It covers three cells, the four per-minute columns, and the five summaries at minute
-  105. The other 2,656 species were not compared.
+- It covers three cells and seven per-minute columns: four in this job, and three more
+  against `port_minutes_cycle.csv`. The other 2,656 species were not compared.
 - SpeedyCell's output is bit-exact only on an EPYC 7543 (KIM-183).
 - The spike's ODE stack is InferCell's root Manifest: OrdinaryDiffEqBDF 2.4.12,
   LinearSolve 5.18.2, SciMLBase 3.57.0, the versions SpeedyCell's compat names. A
@@ -141,9 +143,10 @@ can say which techniques were **used** and what each does. It cannot say which w
 These are syn3a-ensemble's five cycle columns, set beside SpeedyCell's spread over
 procids 1–200 at each of seeds 1 and 2: its published-path runs, `results/port_minutes_cycle.csv` and
 `_seed2.csv` at 2075809. They are reported, not gated. The spike's three cells equal
-SpeedyCell's same cells exactly, so the spread says only where those three cells sit.
+SpeedyCell's same cells in that file exactly, so the spread says only where those three
+cells sit.
 
-| summary | spike, procids 1 / 3 / 5 | SpeedyCell, procids 1 / 3 / 5 | SpeedyCell seed 1: median [5%, 95%] (range) | seed 2 | both (400 cells) |
+| summary | spike, procids 1 / 3 / 5 | SpeedyCell, procids 1 / 3 / 5 (`port_minutes_cycle.csv`) | SpeedyCell seed 1: median [5%, 95%] (range) | seed 2 | both (400 cells) |
 |---|---|---|---|---|---|
 | CellV | 670 / 670 / 670 | 670 / 670 / 670 | 670 [670, 670] (586–670) | 670 [670, 670] (609–670) | 670 [670, 670] (586–670) |
 | CellSA | 1032576 / 1063974 / 1090519 | same | 1041306 [827633, 1094354] (729203–1145582) | 1044689 [832440, 1104071] (748394–1142899) | 1042896 [828829, 1101203] (729203–1145582) |
