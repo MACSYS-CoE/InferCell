@@ -1,6 +1,36 @@
 # Handoff
 
-## Latest: KIM-233, the whole-cell mean field in src/ (2026-12-05)
+## Latest: KIM-245, gate 3's pilot is running (2026-12-06)
+
+**State.** Item 1 is done: the prereg `spec/prereg/kim-245.md` and the code
+`dev/scripts/m13_exact_check/` are frozen at the tag `prereg/kim-245` (1b9e203, on
+origin), with a Decision log (from 2026-12-05) entry of 2026-12-06. Item 2a, the pilot
+(prereg §5), was submitted at 1b9e203 as 43 jobs, 22330431–22330473. The issue stays
+In Progress; no PR yet.
+
+- **Branch:** `tomkimpson/kim-245-gate-3-r1-against-the-exact-reference-on`, in worktree
+  `.claude/worktrees/kim-245`.
+- **Run:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-06/`. `tree/` is the detached
+  worktree at 1b9e203 that every job runs (never edit it or move it while jobs run).
+  `run/` is the outdir, with `jobs.tsv` (name, job id, commit) and `logs/`.
+- **Smoke:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-05/` (plumbing only, own seeds;
+  jobs 22325604, 22328783).
+
+**Next.**
+1. When every pilot job has finished (`sacct`), run from `tree/`:
+   `source test/julia_env.sh; julia --project dev/scripts/m13_exact_check/check.jl project <run>`.
+   It writes `run/projection.md`.
+2. **OVER, or UNDER only on the lower bound (expected; k_chg moves about 0.1% a
+   sweep):** stop. Commit a pilot note under `dev/scripts/m13_exact_check/`, comment the
+   numbers with their job ids on KIM-245, and bring Tom the fix options: (i) a joint
+   move of k_chg and the charging paths in the exact sampler (a new `src/` issue that
+   blocks KIM-245); (ii) k_chg conditioned at the truth on both sides (a rule
+   amendment); (iii) a smaller reference. Launch nothing else.
+3. **UNDER:** write the `exact_length: <burn> <sweeps>` amendment and its Decision log
+   entry, extend the 12 exact chains (they resume), and fan out R1 (50 SBC fits and 3
+   reference fits per arm). Then `sbc` and `compare`, then the result note and archive.
+
+## Earlier: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
 **State.** Every checklist item has run and is ticked on KIM-233. PR #236's
 `/check-PR` round 1 gave DO NOT MERGE on two findings: the docs build (a docstring on
