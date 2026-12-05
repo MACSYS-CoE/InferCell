@@ -27,9 +27,9 @@ end
 """
     Syn3AMeanField
 
-The whole-cell mean field on a [`Syn3AModel`](@ref): the model, the flux function, and
+The whole-cell mean field on a `Syn3AModel`: the model, the flux function, and
 the analytic Jacobian's sparsity pattern with each term's slot in it. Build it with
-[`build_syn3a_mean_field`](@ref) and solve it with [`solve_syn3a_mean_field`](@ref).
+`build_syn3a_mean_field` and solve it with `solve_syn3a_mean_field`.
 """
 struct Syn3AMeanField{F}
     model::Syn3AModel
@@ -46,7 +46,7 @@ end
     build_syn3a_mean_field(m = syn3a_model()) -> Syn3AMeanField
 
 The whole-cell mean field on `m`, with the fluxes generated from the vendored
-`params/ode_reactions.csv` ([`syn3a_flux!`](@ref)).
+`params/ode_reactions.csv` (`syn3a_flux!`).
 """
 function build_syn3a_mean_field(m::Syn3AModel = syn3a_model(); flux = syn3a_flux!,
                                 reads = SYN3A_FLUX_READS)
@@ -130,7 +130,7 @@ end
 """
     Syn3ASegJac(rhs)
 
-The analytic Jacobian of a [`Syn3ASegRHS`](@ref), written into the non-zeros of a copy
+The analytic Jacobian of a `Syn3ASegRHS`, written into the non-zeros of a copy
 of the mean field's `proto`: exact for the CME and payment terms, and a ForwardDiff
 Jacobian of the fluxes for the ODE part.
 """
@@ -202,9 +202,9 @@ end
                            onsegment = nothing) -> NamedTuple
 
 Solve the mean field from procid 1's initial counts at the multipliers θ
-([`syn3a_multipliers`](@ref); the default is the published model) to `tend` seconds,
+(`syn3a_multipliers`; the default is the published model) to `tend` seconds,
 one minute segment at a time, at KIM-195's solver and tolerances. Each segment starts
-with [`syn3a_rebuild!`](@ref) on the state where the last one ended, and is a fresh
+with `syn3a_rebuild!` on the state where the last one ended, and is a fresh
 solve. Returns `(saves, u, stats)`: the state at each whole minute, the final state,
 and the solver's counts summed over the segments. A segment that fails throws.
 `onsegment(sol, minute)`, when given, is called after each segment.
@@ -281,6 +281,3 @@ function route_declarations(mf::Syn3AMeanField)
             "their covariance (KIM-233, route R1)"),
     ]
 end
-
-export Syn3AMeanField, build_syn3a_mean_field, solve_syn3a_mean_field,
-       syn3a_mean_field_solver, Syn3ASegRHS, Syn3ASegJac, syn3a_flux!

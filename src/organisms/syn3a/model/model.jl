@@ -17,6 +17,10 @@
 # CME constants, sorted by name. Each constant is its published value times its
 # multiplier, as `SpeedyCell.Cell.Params(m; multipliers)` makes it. θ = ones(838) is the
 # published model.
+#
+# Nothing here or in `../mean_field/` is exported yet: the docs build requires every
+# export on an API page (`checkdocs = :exports`), and the page is a later change. Use
+# `InferCell.syn3a_model()`, `InferCell.build_syn3a_mean_field()` and so on.
 
 """Rows of a CSV with a header and no quoting; `limit` keeps a free-text last column whole."""
 function _syn3a_csvrows(path; limit = 0)
@@ -145,7 +149,7 @@ end
 The full syn3A model's definition, from the vendored tables: the 2,661 CME species and
 procid 1's initial counts, the 2,365 CME reactions, the two DAGs, the ODE's species,
 enzyme and initial-state nodes and stoichiometry, the 838 named constants, and the
-hook's species and payments. Load it with [`syn3a_model`](@ref).
+hook's species and payments. Load it with `syn3a_model`.
 """
 struct Syn3AModel
     n::Int                                  # CME species
@@ -293,7 +297,7 @@ syn3a_param_names(m::Syn3AModel = syn3a_model()) = vcat(m.k_names, m.cme_names)
 """
     syn3a_param_defaults(m = syn3a_model()) -> Vector{Float64}
 
-Each named constant's published value, in [`syn3a_param_names`](@ref) order.
+Each named constant's published value, in `syn3a_param_names` order.
 """
 syn3a_param_defaults(m::Syn3AModel = syn3a_model()) = vcat(m.k_default, m.cme_default)
 
@@ -303,7 +307,7 @@ _syn3a_nparams(m::Syn3AModel) = length(m.k_names) + length(m.cme_names)
     syn3a_multipliers(m = syn3a_model(); multipliers = Dict()) -> Vector
 
 θ for the named constants in `multipliers` (`name => multiplier`, names from
-[`syn3a_param_names`](@ref)), every other multiplier 1: the convention of
+`syn3a_param_names`), every other multiplier 1: the convention of
 `SpeedyCell.Cell.Params(m; multipliers)`. A multiplier must be finite and ≥ 0, and an
 unknown name is an error. The result's element type is the multipliers' (so a dual
 number passes through), at least Float64.
@@ -426,6 +430,3 @@ function syn3a_initial_ode_state(x::AbstractVector{T}, m::Syn3AModel; smooth = f
     _syn3a_eval_dag!(h, m.hook_dag, x, Float64[], smooth)
     return T[h[i] for i in m.init_nodes]
 end
-
-export Syn3AModel, syn3a_model, syn3a_param_names, syn3a_param_defaults, syn3a_multipliers,
-       syn3a_rebuild!, Syn3AMinute
