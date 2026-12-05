@@ -30,6 +30,11 @@ end
 The whole-cell mean field on a `Syn3AModel`: the model, the flux function, and
 the analytic Jacobian's sparsity pattern with each term's slot in it. Build it with
 `build_syn3a_mean_field` and solve it with `solve_syn3a_mean_field`.
+
+`route_declarations(mf)` gives its own departures from the full model as SpeedyCell
+runs it (the route comparison's README §2.1, KIM-195) as `ReductionLabel`s: the minute
+cadence, the continuous payment, its clamp, the hook's rounding, and the
+product-of-means closure.
 """
 struct Syn3AMeanField{F}
     model::Syn3AModel
@@ -245,13 +250,10 @@ end
 # ---------------------------------------------------------------------------------------
 # What this mean field departs from
 
-"""
-    route_declarations(mf::Syn3AMeanField) -> Vector{ReductionLabel}
-
-The whole-cell mean field's own departures from the full model as SpeedyCell runs it
-(the route comparison's README §2.1, KIM-195): the minute cadence, the continuous
-payment, its clamp, the hook's rounding, and the product-of-means closure.
-"""
+# route_declarations(mf::Syn3AMeanField) -> Vector{ReductionLabel}: the whole-cell mean
+# field's own departures (see `Syn3AMeanField`). A comment, not a docstring:
+# `route_declarations` is exported, and the docs build (checkdocs = :exports) fails on a
+# documented method that no API page includes.
 function route_declarations(mf::Syn3AMeanField)
     m = mf.model
     npay = length(m.pay)
