@@ -1,0 +1,47 @@
+KIM-259 timing: procids [1, 3, 5] seed 1 minutes 106 out /fred/oz022/tkimpson/infercell-kim259-2026-12-05/timing/infercell/infercell
+date 2026-12-05T12:40:53.745
+host dave10
+lscpu Model name:                              AMD EPYC 7543 32-Core Processor
+slurm_job 22312920 cpus_per_task 1
+threads 1 gcthreads 1 blas_threads 1
+infercell_git 9d023ea0edf3af0bb8f24f59b3704629a9579d41 clean true
+sha256 98a77a9c61418416dba040b9b69ca5d5b77ace907ee7adb528f78d3f32b726a8  src/organisms/syn3a/data/model/README.md
+sha256 6c0a0b13fbcd71e70a3c7f594f09db4383ed4c83d9b283e162ab5a13dc05cfd6  src/organisms/syn3a/data/model/SHA256SUMS
+sha256 e3c21a138aa318eb39f5e21a2e1f5e31476d2d10581ecec8e552b1128ce66251  src/organisms/syn3a/data/model/export_meta.json
+sha256 2cbf4eae3b624a6b310c8eb8e67d30ea01ebd8b6a99c1a7fb12e13187399cca6  src/organisms/syn3a/data/model/inventory.md
+sha256 1bd4b35e1c33f3547fd5683213b5b4c32d7211dd9046d8a4b7ee628ee1f39b89  src/organisms/syn3a/data/model/nodes.csv
+sha256 1149da1f0ac53d53d1eb8d63c302e4d638e5e15666bddbb66cfd1f08276c67b5  src/organisms/syn3a/data/model/cme/initial_counts.csv
+sha256 a95619a05e47b32e7e97e8f65128e31a25403c386e80b5ccfb298d905aa3af0e  src/organisms/syn3a/data/model/cme/rate_rules.csv
+sha256 63fbeca180fe8bdebec646df0ddbffb0149958fc2ff9fc3e6ec8803cd24c6aaf  src/organisms/syn3a/data/model/cme/reactions.csv
+sha256 c1acb80878e8a500a86e0e1d9e195a491b46a01c337788c0a6554df19cbe6ec9  src/organisms/syn3a/data/model/cme/species.csv
+sha256 60e2ac5ae374daa4496268a0c01ff000043cea02da131355dcd1144be6e9a58c  src/organisms/syn3a/data/model/ode/parameters.csv
+sha256 4da4941402a0e176ad6adad2c35b6ad0f67f992c023a306ea43f5edb3b8b9a27  src/organisms/syn3a/data/model/ode/reactions.csv
+sha256 77d003243ec52770287ba76658f4deeb00cb3e8ad2e51172d0d3a7517b02bd55  src/organisms/syn3a/data/model/ode/species.csv
+sha256 be4293c536cac2ef1a73cabf0144e5a64b696a7bff5f07ab15c871c8a710bf2f  src/organisms/syn3a/data/model/ode/stoichiometry.csv
+sha256 93921ecdf42c84a52a7432a7b0c7ab7210c90e73167e1f1a3091219261ca8c7a  src/organisms/syn3a/data/model/params/README.md
+sha256 c662490ebd1108d1ae49e36f1f1b37dcafcbde85744d5579f72ebdda5fad2ba4  src/organisms/syn3a/data/model/params/classification.csv
+sha256 3adb691ce5471fbaaf95fca732ce9bd9146b01ac3ee1275274ff9efb13a9f7e7  src/organisms/syn3a/data/model/params/cme_constants.csv
+sha256 3ae1089dcb7b27c9a07933d7fed2e5ba19dfef298d718197244855d67ba4db3e  src/organisms/syn3a/data/model/params/nodes.csv
+sha256 8be12936b49e79fecc9e1b97dba53c6e4f65b33170220ecd089e6c23d9e6124e  src/organisms/syn3a/data/model/params/ode_constants.csv
+sha256 a5701748b77808a602b1f18086a418a9c687e3dacce48e25be4a6350b51fda20  src/organisms/syn3a/data/model/params/ode_reactions.csv
+sha256 62806bc438db91250f7335eef7eb093f144722988c9a08f2acbc187610d08f75  src/organisms/syn3a/data/model/params/params_meta.json
+sha256 bea3c44970165ecc1122ee1ca6065c9ddc6e880b3be86063f2a03355122ce045  src/organisms/syn3a/data/model/params/rate_rules.csv
+Julia Version 1.11.9
+Commit 53a02c0720c (2026-02-06 00:27 UTC)
+Build Info:
+  Official https://julialang.org/ release
+Platform Info:
+  OS: Linux (x86_64-linux-gnu)
+  CPU: 64 × AMD EPYC 7543 32-Core Processor
+  WORD_SIZE: 64
+  LLVM: libLLVM-16.0.6 (ORCJIT, znver3)
+Threads: 1 default, 0 interactive, 1 GC (on 64 virtual cores)
+Environment:
+  JULIA_DEPOT_PATH = /fred/oz022/tkimpson/infercell-depot-1.11:/fred/oz022/tkimpson/julia_depot
+  JULIA_PKG_OFFLINE = true
+  LD_LIBRARY_PATH = /apps/slurm/latest/lib:/apps/slurm/latest/lib/slurm:/opt/nvidia/latest/usr/lib64
+Model() 2.08 s; warm-up (procid 1000, 2 simulated minutes, includes compilation) 14.35 s, ok
+procid 1: to minute 105 47.64 s (total 47.64 s); 1.745 GiB allocated; GC 0.29 s; cme 28.88 ode 18.42 ode_setup 0.31 hook_other 0.01 rebuild 0.02 s; minutes run 105
+procid 3: to minute 105 46.16 s (total 46.16 s); 1.745 GiB allocated; GC 0.07 s; cme 27.34 ode 18.51 ode_setup 0.28 hook_other 0.01 rebuild 0.02 s; minutes run 105
+procid 5: to minute 105 44.20 s (total 44.20 s); 1.745 GiB allocated; GC 0.07 s; cme 26.91 ode 17.00 ode_setup 0.26 hook_other 0.01 rebuild 0.02 s; minutes run 105
+VERDICT (prereg/kim-259): median time to minute 105 = 46.16 s against the 120 s line: PASS
