@@ -20,6 +20,10 @@ using ForwardDiff
 using LinearAlgebra: rank, svd, svdvals, eigvals, I, cholesky, Symmetric, logdet, dot,
                      Diagonal
 using Statistics: quantile, mean, std, median, cov, var
+# KIM-233: the full syn3A model's whole-cell mean field.
+using SparseArrays: sparse, SparseMatrixCSC, nzrange, rowvals, nonzeros
+using LinearSolve: KLUFactorization
+using SciMLBase: ODEFunction
 
 # KIM-237: LowPrecSSA's CPU subset, vendored as the submodule `InferCell.SSA` (Base only).
 # Not `using`ed here: its `Reaction` is not InferCell's.
@@ -76,6 +80,11 @@ include("organisms/coreA/m0.jl")
 include("organisms/coreA/m13.jl")
 include("mean_field.jl")
 include("mean_field_route.jl")
+# KIM-233: the full syn3A model's definition, and its whole-cell mean field on it.
+include("organisms/syn3a/model/hook.jl")
+include("organisms/syn3a/model/model.jl")
+include("organisms/syn3a/mean_field/fluxes.jl")
+include("organisms/syn3a/mean_field/mean_field.jl")
 include("organisms/coreA/validation.jl")
 include("organisms/coreA/observables.jl")
 include("organisms/coreA/block1.jl")
