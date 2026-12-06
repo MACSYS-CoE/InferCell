@@ -47,6 +47,20 @@ The 8 NUTS chains (200 + 200 steps each) were still running at the read. `projec
 
 **R1 projection by hand.** Suppose every chain keeps a 35,000–38,000 s start and then runs at 147 s a step. That gives about 25 CPU-h a chain and roughly 7k CPU-h for both arms (50 SBC fits at 2 chains plus 3 reference fits at 4, per arm). Suppose instead that a chain stays near its early rate of 870–1,900 s a step. Then it takes 97–211 CPU-h, and R1 alone passes the cap. The CA chains are slower than PM's so far.
 
+## Why k_b and k_chg stick
+
+This was read from the checkpoints' `changed` field on the login node.
+
+- **The paths do move.** Block 3 changes 63–86% of the cell-windows' paths in every sweep, in all 12 chains.
+- **The rates still stay put.** Block 2 updates k_b and k_chg conjugately, from the new paths' firing counts and exposures. Those paths were drawn at the current rates, so their counts pin the rates near where they were.
+- **So the fix is a joint move, not more particles.** This is the rate–path coupling of a Gibbs sampler that alternates the two. A move that changes a rate together with its paths would address it.
+- **k_b binds as well as k_chg.** Its ballistic bound alone is about 4.9k CPU-h. Any fix has to cover both rates.
+
 ## What this leaves open (Tom's call)
 
-The KIM-242 traces predicted this stop: in this sampler k_b and k_chg move about 0.001–0.01 in log per sweep. The options are on KIM-245.
+The options, each checked against both rates, are in the KIM-245 comment of 2026-12-06:
+
+1. a joint move for both rates (a `src/` issue);
+2. conditioning both rates at the truth on both sides;
+3. a smaller reference, which helps only together with option 1;
+4. gate 3 on SBC (a) alone, which changes F3(c)'s caption claim.
