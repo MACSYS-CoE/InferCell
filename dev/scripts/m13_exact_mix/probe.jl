@@ -20,6 +20,7 @@ let head = strip(read(`git -C $KIM245_TREE rev-parse --short HEAD`, String))
     head == KIM245_COMMIT || error("KIM-245's tree is at $head, not $KIM245_COMMIT")
 end
 include(joinpath(KIM245_TREE, "dev", "scripts", "m13_exact_check", "check.jl"))
+using Distributions: Normal, logpdf, params
 
 const PROBE_STEPS = (-0.3, -0.1, -0.03, -0.01, 0.01, 0.03, 0.1, 0.3)
 
