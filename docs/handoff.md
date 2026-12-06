@@ -15,9 +15,7 @@ KIM-245. Nothing new is launched. The issue stays In Progress, with no PR.
 - **Run:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-06/`. `tree/` is the detached
   worktree at 1b9e203, and `run/` is the outdir, with `jobs.tsv`, `logs/`,
   `projection.md`, the exact checkpoints and the R1 preps.
-- **Still running:** the 8 R1 cost-pilot chains (22330462–3, 22330465–6, 22330469–70,
-  22330472–3), left to finish because every option needs R1's real cost per chain.
-  Their early steps were very slow, 870–1,900 s a step. They have a 5-day limit.
+- **R1 cost pilot, done 2026-12-07.** All 8 chains completed, in 7–21 h each. R1 in all projects to 4,000 CPU-h. They are SBC fits 1 and 2 at the frozen configuration; their ranks have not been computed.
 - **Smoke:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-05/`, plumbing only.
 
 **Tom's call (2026-12-06, Decision log entry of that date):**
@@ -27,7 +25,6 @@ KIM-245. Nothing new is launched. The issue stays In Progress, with no PR.
 **Next.**
 1. KIM-265: build the move, test it for invariance, and pilot it on seeds 24510001–3.
 2. Back on KIM-245, add a dated prereg amendment naming the new sampler, then re-pilot by the same §5 rule.
-3. When the R1 chains finish, rerun `project` from `tree/` to get R1's true per-chain cost. A chain that hits the 5-day limit saves nothing; its step timings in `run/logs/` are then the only record.
 
 ## Earlier: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
