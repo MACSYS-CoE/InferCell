@@ -50,10 +50,15 @@ const JOINT_TARGETS = (:k_chg, :k_b)
     JOINT_SCALES
 
 The joint move's random-walk scale on `ln θ` for each target, fixed in advance
-(no adaptation). Set from the probe on KIM-245's pilot checkpoints
-(`dev/scripts/m13_exact_mix/probe_result.md`).
+(no adaptation). Set from the probe on KIM-245's pilot state
+(`dev/scripts/m13_exact_mix/probe_result.md`, jobs 22358414-5). On ref_3, k_chg's
+target falls by 50-120 at ±0.1 and jitters by several units at ±0.01, so its scale
+is 0.01. k_b's falls by at most 0.2 at ±0.1, so its scale is 0.1.
 """
-const JOINT_SCALES = Dict(:k_chg => 0.02, :k_b => 0.02)
+const JOINT_SCALES = Dict(:k_chg => 0.01, :k_b => 0.1)
+
+"The joint move's steps per target per sweep, by default (the same probe: about 100 s each on 50 cells)."
+const JOINT_PROPOSALS = 5
 
 """
     joint_channels(models, labels, name) -> Vector{Int}
@@ -401,5 +406,5 @@ function joint_rate_move!(s, g::GibbsSetup, mv::JointMove; proposals::Integer = 
     return accepted
 end
 
-export JOINT_TARGETS, JOINT_SCALES, joint_channels, JointMove, joint_moves,
+export JOINT_TARGETS, JOINT_SCALES, JOINT_PROPOSALS, joint_channels, JointMove, joint_moves,
        joint_log_target, joint_rate_move!

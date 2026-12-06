@@ -211,7 +211,7 @@ end
 
 """
     gibbs_sweep!(s, g; threads = Threads.nthreads() > 1, joint = true,
-                 joint_proposals = 1, joint_scales = JOINT_SCALES, block2_skip = Symbol[]) -> s
+                 joint_proposals = JOINT_PROPOSALS, joint_scales = JOINT_SCALES, block2_skip = Symbol[]) -> s
 
 One sweep of the chain: block 3 cell by cell, block 1, block 2, the cells' drivers
 rebuilt at the new θ, then the joint move for each target in
@@ -223,7 +223,7 @@ block's seconds, and each joint target's accepted steps.
 joint move as their only update.
 """
 function gibbs_sweep!(s::GibbsState, g::GibbsSetup; threads::Bool = Threads.nthreads() > 1,
-                      joint::Bool = true, joint_proposals::Integer = 1,
+                      joint::Bool = true, joint_proposals::Integer = JOINT_PROPOSALS,
                       joint_scales = JOINT_SCALES, block2_skip = Symbol[])
     rng = s.rng
     C = length(s.paths)
