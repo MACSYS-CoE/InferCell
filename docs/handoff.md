@@ -1,34 +1,28 @@
 # Handoff
 
-## Latest: KIM-245, gate 3's pilot is running (2026-12-06)
+## Latest: KIM-245, gate 3's pilot is OVER the cap, so it stops for Tom (2026-12-06)
 
-**State.** Item 1 is done: the prereg `spec/prereg/kim-245.md` and the code
-`dev/scripts/m13_exact_check/` are frozen at the tag `prereg/kim-245` (1b9e203, on
-origin), with a Decision log (from 2026-12-05) entry of 2026-12-06. Item 2a, the pilot
-(prereg §5), was submitted at 1b9e203 as 43 jobs, 22330431–22330473. The issue stays
-In Progress; no PR yet.
+**State.** Item 1 is done. The prereg and the code are frozen at the tag
+`prereg/kim-245` (1b9e203). The pilot (prereg §5) ran at 1b9e203 as jobs
+22330431–22330473 and was read on 2026-12-06: **OVER**. The exact sampler's lower bound
+alone is 41,822 CPU-h, against the 12,000 cap. k_b and k_chg move 0.0005–0.012 in log per
+sweep and never left their prior-drawn starts, and a sweep costs 3.70 CPU-h. The note is
+`dev/scripts/m13_exact_check/pilot_result.md`, with the numbers also commented on
+KIM-245. Nothing new is launched. The issue stays In Progress, with no PR.
 
 - **Branch:** `tomkimpson/kim-245-gate-3-r1-against-the-exact-reference-on`, in worktree
   `.claude/worktrees/kim-245`.
 - **Run:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-06/`. `tree/` is the detached
-  worktree at 1b9e203 that every job runs (never edit it or move it while jobs run).
-  `run/` is the outdir, with `jobs.tsv` (name, job id, commit) and `logs/`.
-- **Smoke:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-05/` (plumbing only, own seeds;
-  jobs 22325604, 22328783).
+  worktree at 1b9e203, and `run/` is the outdir, with `jobs.tsv`, `logs/`,
+  `projection.md`, the exact checkpoints and the R1 preps.
+- **Still running:** the 8 R1 cost-pilot chains (22330462–3, 22330465–6, 22330469–70,
+  22330472–3), left to finish because every option needs R1's real cost per chain.
+  Their early steps were very slow, 870–1,900 s a step. They have a 5-day limit.
+- **Smoke:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-05/`, plumbing only.
 
-**Next.**
-1. When every pilot job has finished (`sacct`), run from `tree/`:
-   `source test/julia_env.sh; julia --project dev/scripts/m13_exact_check/check.jl project <run>`.
-   It writes `run/projection.md`.
-2. **OVER, or UNDER only on the lower bound (expected; k_chg moves about 0.1% a
-   sweep):** stop. Commit a pilot note under `dev/scripts/m13_exact_check/`, comment the
-   numbers with their job ids on KIM-245, and bring Tom the fix options: (i) a joint
-   move of k_chg and the charging paths in the exact sampler (a new `src/` issue that
-   blocks KIM-245); (ii) k_chg conditioned at the truth on both sides (a rule
-   amendment); (iii) a smaller reference. Launch nothing else.
-3. **UNDER:** write the `exact_length: <burn> <sweeps>` amendment and its Decision log
-   entry, extend the 12 exact chains (they resume), and fan out R1 (50 SBC fits and 3
-   reference fits per arm). Then `sbc` and `compare`, then the result note and archive.
+**Next: Tom's call** on how gate 3 gets an exact reference. The options are in this
+session's report and the issue comment. When the R1 chains finish, rerun `project`
+from `tree/` to give R1's true per-chain cost.
 
 ## Earlier: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
