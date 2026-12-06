@@ -20,9 +20,14 @@ KIM-245. Nothing new is launched. The issue stays In Progress, with no PR.
   Their early steps were very slow, 870–1,900 s a step. They have a 5-day limit.
 - **Smoke:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-05/`, plumbing only.
 
-**Next: Tom's call** on how gate 3 gets an exact reference. The options are in this
-session's report and the issue comment. When the R1 chains finish, rerun `project`
-from `tree/` to give R1's true per-chain cost.
+**Tom's call (2026-12-06, Decision log entry of that date):**
+- **A joint rate–path move for k_b and k_chg comes first.** It is the new issue KIM-265 (M13, Todo), which now blocks KIM-245.
+- **The 8 R1 chains run on.**
+
+**Next.**
+1. KIM-265: build the move, test it for invariance, and pilot it on seeds 24510001–3.
+2. Back on KIM-245, add a dated prereg amendment naming the new sampler, then re-pilot by the same §5 rule.
+3. When the R1 chains finish, rerun `project` from `tree/` to get R1's true per-chain cost. A chain that hits the 5-day limit saves nothing; its step timings in `run/logs/` are then the only record.
 
 ## Earlier: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
