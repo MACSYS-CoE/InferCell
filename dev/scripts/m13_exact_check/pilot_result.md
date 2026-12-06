@@ -2,7 +2,7 @@
 
 The run is at commit 1b9e203 (`prereg/kim-245`) in `/fred/oz022/tkimpson/infercell-kim245-2026-12-06/run`. It has 43 jobs, 22330431–22330473, and `jobs.tsv` there names each one. `check.jl project` was run on 2026-12-06 at 20:40 AEDT, once the 12 exact chains had finished. The R1 chains were still running. Its output is `pilot_projection.md`, copied unchanged.
 
-**Verdict: OVER.** The exact sampler's lower bound alone is 41,822 CPU-h, against a cap of 12,000. With the data and the R1 line, the lower-bound projection is 44,353 CPU-h. The prereg's stop rule applies: no further compute is launched, and the run goes to Tom.
+**Verdict: OVER.** The exact sampler's lower bound alone is 41,822 CPU-h, against a cap of 12,000. With R1's 4,000 CPU-h and the data, the lower-bound projection is 45,834 CPU-h (rerun on 2026-12-07, after every job had finished). The prereg's stop rule applies: no further compute is launched, and the run goes to Tom.
 
 ## The exact sampler
 
@@ -29,9 +29,11 @@ All 12 chains ran 10 sweeps each, 3 datasets × 4 chains, in jobs 22330448–223
   - By sweep 10 the excursions had settled, except on ref_1/3, which ended at log σ_b 1.7 and log FBA 5.5.
   - These excursions inflate the step and spread for σ_b and FBA. Neither is a binding coordinate.
 
-## R1's cost pilot (not complete)
+## R1's cost pilot
 
-The four preps have finished. Each one is the bounded MAP followed by 800 reference cells on one core.
+`project` was rerun on 2026-12-07, after all 43 jobs had completed. `pilot_projection.md` is that rerun's output, unchanged. The 2026-12-06 read, made while the R1 chains were still running, billed them at their CPU time so far (2,519 CPU-h). That figure is superseded.
+
+**Preps.** Each prep is the bounded MAP, then 800 reference cells on one core.
 
 | prep | job | CPU-h | MAP | reference cells |
 |---|---|---|---|---|
@@ -40,12 +42,32 @@ The four preps have finished. Each one is the bounded MAP followed by 800 refere
 | CA, sbc_2 | 22330468 | 5.98 | 859 s | 20,483 s |
 | PM, sbc_2 | 22330471 | 5.91 | 707 s | 20,418 s |
 
-The 8 NUTS chains (200 + 200 steps each) were still running at the read. `project`'s R1 line, 2,519 CPU-h, billed them at their CPU time so far, so **it is an underestimate and is not used here.** What the logs show:
+**Chains.** Each chain ran 200 + 200 NUTS steps on one core.
 
-- **PM, sbc_2.** Chain 1 (22330472) took 34,956 s to reach step 40, then 2,940 s for steps 40 to 60 (147 s a step). Chain 2 (22330473) took 37,686 s to reach step 20.
-- **CA, sbc_2, and every chain on sbc_1.** None had reached step 20.
+| chain | job | wall time | divergent draws |
+|---|---|---|---|
+| CA, sbc_1, 1 | 22330462 | 32,883 s | 16 |
+| CA, sbc_1, 2 | 22330463 | 41,693 s | 11 |
+| CA, sbc_2, 1 | 22330469 | 49,713 s | 22 |
+| CA, sbc_2, 2 | 22330470 | 74,982 s | 2 |
+| PM, sbc_1, 1 | 22330465 | 25,532 s | 13 |
+| PM, sbc_1, 2 | 22330466 | 26,118 s | 2 |
+| PM, sbc_2, 1 | 22330472 | 58,741 s | 0 |
+| PM, sbc_2, 2 | 22330473 | 70,602 s | 0 |
 
-**R1 projection by hand.** Suppose every chain keeps a 35,000–38,000 s start and then runs at 147 s a step. That gives about 25 CPU-h a chain and roughly 7k CPU-h for both arms (50 SBC fits at 2 chains plus 3 reference fits at 4, per arm). Suppose instead that a chain stays near its early rate of 870–1,900 s a step. Then it takes 97–211 CPU-h, and R1 alone passes the cap. The CA chains are slower than PM's so far.
+- **The early steps were the slow ones.** The 870–1,900 s a step seen in the first 20–40 steps did not last.
+- **Divergences are reported, not read.** No rank or posterior summary was computed.
+
+**Mean CPU-h.**
+
+| arm | prep | a chain |
+|---|---|---|
+| CA | 9.58 | 13.91 |
+| PM | 9.74 | 12.67 |
+
+**R1 projection.** R1 in all comes to **4,000 CPU-h**: 50 SBC fits per arm at 2 chains, plus 3 reference fits per arm at 4. This is under the cap on its own. Even with it, the projection is 45,834 CPU-h on the exact lower bound against 12,000: **still OVER**.
+
+These 4 fits are SBC fits 1 and 2 of the real run, at the frozen configuration.
 
 ## Why k_b and k_chg stick
 

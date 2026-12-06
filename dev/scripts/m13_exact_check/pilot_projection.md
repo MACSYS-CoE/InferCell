@@ -1,6 +1,6 @@
 # KIM-245 pilot projection (prereg §5)
 
-Commit 1b9e203, 2026-12-06T20:40:36.384. Every CPU-h below is sacct's CPUTimeRAW of the named jobs.
+Commit 1b9e203, 2026-12-07T07:03:14.089. Every CPU-h below is sacct's CPUTimeRAW of the named jobs.
 
 ## The exact sampler
 
@@ -51,21 +51,21 @@ Median CPU-h per sweep (wall × cores held): 3.704, over 120 sweeps.
 
 | fit | arm | prep CPU-h | chains CPU-h | total | jobs |
 |---|---|---|---|---|---|
-| sbc_1 | ca | 13.19 | 5.78 | 18.96 | 22330461, 22330462, 22330463 |
-| sbc_2 | ca | 5.98 | 21.23 | 27.21 | 22330468, 22330469, 22330470 |
-| sbc_1 | pm | 13.56 | 5.01 | 18.58 | 22330464, 22330465, 22330466 |
-| sbc_2 | pm | 5.91 | 21.38 | 27.29 | 22330471, 22330472, 22330473 |
+| sbc_1 | ca | 13.19 | 20.89 | 34.07 | 22330461, 22330462, 22330463 |
+| sbc_2 | ca | 5.98 | 34.75 | 40.73 | 22330468, 22330469, 22330470 |
+| sbc_1 | pm | 13.56 | 14.53 | 28.09 | 22330464, 22330465, 22330466 |
+| sbc_2 | pm | 5.91 | 36.13 | 42.04 | 22330471, 22330472, 22330473 |
 
-Mean CPU-h: prep CA 9.58, PM 9.74; a chain CA 6.75, PM 6.60. R1 in all (50 SBC fits per arm at 2 chains, 3 reference fits at 4): 2519 CPU-h.
+Mean CPU-h: prep CA 9.58, PM 9.74; a chain CA 13.91, PM 12.67. R1 in all (50 SBC fits per arm at 2 chains, 3 reference fits at 4): 4000 CPU-h.
 
 ## Against the cap
 
 | line | CPU-h |
 |---|---|
-| R1 (projected) | 2519 |
+| R1 (projected) | 4000 |
 | exact, ballistic lower bound | 41822 |
 | exact, diffusive (information) | 65870708 |
 | data built so far | 12.1 |
 | exact pilot spent | 471.1 |
 
-**Projection: 44353 CPU-h with the exact lower bound, 65873239 with the diffusive projection, against the 12000 cap: OVER.** The run stops here and goes to Tom (prereg §5).
+**Projection: 45834 CPU-h with the exact lower bound, 65874720 with the diffusive projection, against the 12000 cap: OVER.** The run stops here and goes to Tom (prereg §5).
