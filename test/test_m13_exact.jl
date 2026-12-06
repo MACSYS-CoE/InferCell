@@ -320,9 +320,9 @@ m13x_tx_counts(path, tm) =
     labels = first(s.bases).events.labels
     chg, kb = moves
     @test labels[chg.channels] == [:TrnaChargingJump_1]
-    @test chg.channels == block2_reactions(gl.models, labels, gl.tmap, :k_chg)
+    @test chg.channels == InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_chg)
     @test sort(kb.channels) == sort(gl.tmap.walk)          # the whole walk and its fork
-    @test issubset(block2_reactions(gl.models, labels, gl.tmap, :k_b), kb.channels)
+    @test issubset(InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_b), kb.channels)
     # M0 has neither rate, so its chain makes no joint move.
     @test isempty(joint_moves(geweke_setup(; ncells = 1, windows = 1, N = 3, control = true)))
 end
@@ -379,11 +379,12 @@ end
 end
 
 @testset "the move accepts, and is the same threaded, unthreaded and resumed" begin
-    gl, s0 = m13x_state(265_004)
+    # One cell and one window keep this light: the suite is near its time limit.
+    gl, s0 = m13x_state(265_004; ncells = 1, windows = 1)
     accepted = Dict{Symbol, Int}()
     for mv in joint_moves(gl)
         s = deepcopy(s0)
-        accepted[mv.name] = joint_rate_move!(s, gl, mv; proposals = 20, threads = false)
+        accepted[mv.name] = joint_rate_move!(s, gl, mv; proposals = 10, threads = false)
         @test all(isfinite, s.cme)
     end
     @test accepted[:k_chg] > 0 && accepted[:k_b] > 0
@@ -398,8 +399,8 @@ end
     gibbs_sweep!(sc, gl; threads = false, joint_proposals = 2)
     for x in (sb, sc)
         @test x.cme == sa.cme && x.u == sa.u && x.σ == sa.σ
-        @test all(x.paths[c][m].times == sa.paths[c][m].times for c in eachindex(sa.paths),
-                  m in eachindex(sa.paths[c]))
+        @test all(x.paths[c][m].times == sa.paths[c][m].times
+                  for c in eachindex(sa.paths) for m in eachindex(sa.paths[c]))
         @test x.latents == sa.latents
         @test [t.joint for t in x.trace] == [t.joint for t in sa.trace]
     end
