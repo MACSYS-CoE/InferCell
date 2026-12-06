@@ -27,6 +27,20 @@ probability min(1, e^Δ). The two output files follow, copied unchanged.
   k_chg. It is also rough: −7.2 at −0.01 against +2.8 at +0.01, then −11.1 at −0.03 and
   −7.3 at +0.03, which a quadratic cannot give. Almost all of it is in the centred
   paths, not the bulk term. The cause is not diagnosed.
+- **Where k_chg's roughness on ref_3 comes from** (job 22367249 at e7a34e7,
+  `diag_chg.jl`; output in `/fred/oz022/tkimpson/infercell-kim265-2026-12-06/diag/`).
+  - All of the centred Δ is in two translation reactions, CoreATranslation_1 and _2.
+    Transcription, decay and the walk each contribute less than 0.003.
+  - Translation's rate law reads the charged-tRNA level (`translation_rate_constant`'s
+    `chg_mM`). When k_chg changes, charging is re-timed but translation's firings keep
+    their times, so translation's log λ at those firings and its exposure both move.
+  - The two terms are each about 10–17 per 0.01 step in ln k_chg and nearly cancel.
+    Their difference is a steady slope of about 300 per unit ln k_chg up to +0.01,
+    which then turns: Δ is +2.1 at +0.01 and −4.1 at +0.02. So the target is narrow
+    and has a kink, not noise.
+  - A wider S for k_chg that also re-times translation would remove the coupling. It
+    is not done here. The pilot measures whether w = 0.01 is enough.
+
 - **Cost.** One proposal over 50 cells takes 78–113 s at 5 threads. Extracting the
   clocks takes 81–97 s for k_b and 189–192 s for k_chg.
 
