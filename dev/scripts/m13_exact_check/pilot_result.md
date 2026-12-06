@@ -1,0 +1,52 @@
+# KIM-245 pilot (prereg §5): OVER the cap, so the run stops
+
+The run is at commit 1b9e203 (`prereg/kim-245`) in `/fred/oz022/tkimpson/infercell-kim245-2026-12-06/run`. It has 43 jobs, 22330431–22330473, and `jobs.tsv` there names each one. `check.jl project` was run on 2026-12-06 at 20:40 AEDT, once the 12 exact chains had finished. The R1 chains were still running. Its output is `pilot_projection.md`, copied unchanged.
+
+**Verdict: OVER.** The exact sampler's lower bound alone is 41,822 CPU-h, against a cap of 12,000. With the data and the R1 line, the lower-bound projection is 44,353 CPU-h. The prereg's stop rule applies: no further compute is launched, and the run goes to Tom.
+
+## The exact sampler
+
+All 12 chains ran 10 sweeps each, 3 datasets × 4 chains, in jobs 22330448–22330459.
+
+- **Datasets.** The three reference datasets are seeds 24510001–24510003. These were the first three candidates, and all of their cells initiate (`ref_selected.tsv`).
+- **Cost.** The median sweep cost 3.70 CPU-h (wall time × 5 cores), over 120 sweeps. KIM-242 measured 2.11 CPU-h on Julia 1.10.5. The exact pilot spent 471.1 CPU-h in all.
+- **Mixing.** k_b and k_chg are the binding coordinates. Their RMS step per sweep, in log, was:
+
+  | dataset | k_b step | k_chg step |
+  |---|---|---|
+  | ref_1 | 0.012 | 0.011 |
+  | ref_2 | 0.0047 | 0.00067 |
+  | ref_3 | 0.0059 | 0.00050 |
+
+  The spread across the 4 chains is 0.43–0.98 for k_b and 0.51–1.02 for k_chg. That is where the chains started: their starts were drawn from the prior, and after 10 sweeps they have not left them.
+- **Ballistic lower bound.** This is the number of sweeps a chain needs to cross the spread once.
+  - k_chg: 96, 764 and 1,960 sweeps per chain on ref_1, ref_2 and ref_3.
+  - k_b: 77, 92 and 160.
+  - The other six coordinates need at most 5.3 sweeps.
+- **Diffusive projection** (spread/step)², for information only: up to 3.9 million sweeps per chain, on ref_3's k_chg.
+- **Excursions after a small σ_b start.** In 6 of the 12 chains, log σ_b jumped in sweep 1, to between 2.7 and 85. In 2 of those chains, log kcatF_R_FBA jumped to about 22.
+  - Each of these chains started at a small σ_b (about 0.03–0.08), with paths that fit the bulk data badly. The current point then had a very low conditional density. The slice level fell low with it, so the slice covered most of the range, which is valid behaviour for a slice sampler.
+  - By sweep 10 the excursions had settled, except on ref_1/3, which ended at log σ_b 1.7 and log FBA 5.5.
+  - These excursions inflate the step and spread for σ_b and FBA. Neither is a binding coordinate.
+
+## R1's cost pilot (not complete)
+
+The four preps have finished. Each one is the bounded MAP followed by 800 reference cells on one core.
+
+| prep | job | CPU-h | MAP | reference cells |
+|---|---|---|---|---|
+| CA, sbc_1 | 22330461 | 13.19 | 891 s | 46,380 s |
+| PM, sbc_1 | 22330464 | 13.56 | 705 s | 47,968 s |
+| CA, sbc_2 | 22330468 | 5.98 | 859 s | 20,483 s |
+| PM, sbc_2 | 22330471 | 5.91 | 707 s | 20,418 s |
+
+The 8 NUTS chains (200 + 200 steps each) were still running at the read. `project`'s R1 line, 2,519 CPU-h, billed them at their CPU time so far, so **it is an underestimate and is not used here.** What the logs show:
+
+- **PM, sbc_2.** Chain 1 (22330472) took 34,956 s to reach step 40, then 2,940 s for steps 40 to 60 (147 s a step). Chain 2 (22330473) took 37,686 s to reach step 20.
+- **CA, sbc_2, and every chain on sbc_1.** None had reached step 20.
+
+**R1 projection by hand.** Suppose every chain keeps a 35,000–38,000 s start and then runs at 147 s a step. That gives about 25 CPU-h a chain and roughly 7k CPU-h for both arms (50 SBC fits at 2 chains plus 3 reference fits at 4, per arm). Suppose instead that a chain stays near its early rate of 870–1,900 s a step. Then it takes 97–211 CPU-h, and R1 alone passes the cap. The CA chains are slower than PM's so far.
+
+## What this leaves open (Tom's call)
+
+The KIM-242 traces predicted this stop: in this sampler k_b and k_chg move about 0.001–0.01 in log per sweep. The options are on KIM-245.
