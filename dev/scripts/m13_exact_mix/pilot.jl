@@ -100,12 +100,12 @@ function pilot_report(run, out)
         diffusive = ballistic .^ 2
         lower_total += NCHAIN_EXACT * maximum(ballistic)
         diff_total += NCHAIN_EXACT * maximum(diffusive)
-        acc = Dict(n => [get(t.joint, n, 0) for t in deserialize(exact_file(out, i, c)).state.trace
-                         for c in 1:NCHAIN_EXACT] for n in (:k_chg, :k_b))
+        acc = Dict(n => [get(t.joint, n, 0) for c in 1:NCHAIN_EXACT
+                         for t in deserialize(exact_file(out, i, c)).state.trace] for n in (:k_chg, :k_b))
         say(io, "## ref_$i (seed $(REF_SEED0 + i)), sweeps per chain ",
             join([size(t.X, 1) for t in new.trs], ", "), "\n")
-        say(io, "Joint move accepted: k_chg ", sum(acc[:k_chg]), " of ", length(acc[:k_chg]),
-            " steps, k_b ", sum(acc[:k_b]), " of ", length(acc[:k_b]), ".\n")
+        say(io, "Joint move accepted: k_chg ", sum(acc[:k_chg]), " of ", JOINT_PROPOSALS * length(acc[:k_chg]),
+            " proposals, k_b ", sum(acc[:k_b]), " of ", JOINT_PROPOSALS * length(acc[:k_b]), ".\n")
         say(io, "| coordinate | step (KIM-245) | step (joint) | spread (KIM-245) | spread (joint) | ballistic (joint) | diffusive (joint) |")
         say(io, "|---|---|---|---|---|---|---|")
         for q in 1:P
