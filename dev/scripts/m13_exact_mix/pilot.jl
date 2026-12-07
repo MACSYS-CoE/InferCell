@@ -156,7 +156,7 @@ function pilot_report(run, out)
               total_diff > CAP_CPUH ? "UNDER ONLY ON THE LOWER BOUND" : "UNDER"
     say(io, @sprintf("\n**Projection by prereg §5: %.0f CPU-h with the exact lower bound, %.0f with the diffusive projection, against the %.0f cap: %s.** ",
                      total_lower, total_diff, CAP_CPUH, verdict),
-        "Exact alone: lower bound ", round(Int, exact_lower), ", diffusive ", round(Int, exact_diff), ".")
+        @sprintf("Exact alone: lower bound %.0f, diffusive %.0f.", exact_lower, exact_diff))
     close(io)
 end
 

@@ -97,8 +97,11 @@ function diag(run, k, c, outfile)
         lat1 = Vector{Matrix{Float64}}(undef, C)
         InferCell._each(C, true) do cc
             e = ext[cc]
-            tt, rr, _, lat1[cc] = InferCell._nc_retime(bases1[cc], e[2], e[3], mv.channels,
-                                                        e[1], T, g.window, g.rows)
+            tt, rr, lp, lat1[cc] = InferCell._nc_retime(bases1[cc], e[2], e[3], mv.channels,
+                                                         e[1], T, g.window, g.rows)
+            # A -Inf proposal's path stops at the impossible firing, so its
+            # per-reaction terms would be finite and wrong.
+            isfinite(lp) || error("δ = $δ: cell $cc's proposal has zero density")
             pr1[cc] = per_reaction(bases1[cc], JumpPath(tt, rr, labels), nsteps)
         end
         ls1 = sum(p[1] for p in pr1)
