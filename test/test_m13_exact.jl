@@ -364,8 +364,8 @@ end
             full = join_path(s.paths[c], labels)
             cl, ft, fk = InferCell._nc_extract(s.bases[c], full, mv.channels, T, gl.window,
                                                gl.rows, Xoshiro(2))
-            tt, rr, lp1, _ = InferCell._nc_retime(bases1[c], ft, fk, mv.channels, cl, T,
-                                                  gl.window, gl.rows)
+            tt, rr, lp1, lat1 = InferCell._nc_retime(bases1[c], ft, fk, mv.channels, cl, T,
+                                                     gl.window, gl.rows)
             p1 = JumpPath(tt, rr, labels)
             ws = window_events(p1, T; window = gl.window * first(bases1).interval)
             @test join_path(ws, labels).times == p1.times
@@ -373,7 +373,22 @@ end
             # The centred firings are where they were.
             keep = .!in(mv.channels).(rr)
             @test tt[keep] == full.times[.!in(mv.channels).(full.reactions)]
-            @test isfinite(lp1) || lp1 == -Inf
+            @test isfinite(lp1)
+            # Round trip at θ′: the proposed path, re-extracted at the proposed θ, gives
+            # back its centred density, its latents, its fixed firings and the clock
+            # points it was timed from; with the S density it is the full replay's.
+            cl2, ft2, fk2, lpb, latb, slpb = InferCell._nc_extract(bases1[c], p1, mv.channels,
+                                                                   T, gl.window, gl.rows,
+                                                                   Xoshiro(3))
+            @test lpb ≈ lp1 rtol = 1e-9
+            @test latb ≈ lat1 rtol = 1e-9
+            @test ft2 == ft && fk2 == fk
+            @test lpb + slpb ≈ path_logdensity(replay!(restore(bases1[c]), p1, T * gl.window;
+                                                       density = true)) rtol = 1e-9
+            for j in eachindex(mv.channels)
+                n = length(cl2.points[j]) - 1           # the last point is a fresh residual
+                @test cl2.points[j][1:n] ≈ cl.points[j][1:n] rtol = 1e-9
+            end
         end
     end
 end
