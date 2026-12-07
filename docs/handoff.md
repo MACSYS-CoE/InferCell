@@ -1,6 +1,51 @@
 # Handoff
 
-## Latest: KIM-233, the whole-cell mean field in src/ (2026-12-05)
+## Latest: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
+
+**State.** The move is in `src/organisms/coreA/noncentred.jl`, wired into
+`gibbs_sweep!`. Geweke run 2 passed, and the mixing pilot has run. The full suite is
+job 22384235. The PR and `/check-PR` follow.
+
+**What the move is.** A partially non-centred MH step on ln θ (Papaspiliopoulos,
+Roberts and Sköld):
+- **The non-centred set.** The clocks of the non-centred set S are unit-rate and are
+  held fixed while θ moves:
+  - for k_chg, S is `:TrnaChargingJump_1`;
+  - for k_b, S is the whole DnaAOriginWalk (54 channels).
+- **The target.** Prior + centred path log-density + the bulk term, over all 50 cells
+  at once.
+- **The settings.** Scales are fixed: `JOINT_SCALES` = 0.01 for k_chg and 0.1 for k_b.
+  `JOINT_PROPOSALS` = 5.
+- **Switches.** `gibbs_sweep!(…; joint = false)` turns the move off. `block2_skip`
+  removes targets from block 2, for Geweke tests.
+
+**Results.**
+- **Geweke run 2** (jobs 22375978–22376057 and 22376580; 64 chains of 40 steps per mode).
+  `dev/scripts/m13_exact_mix/geweke_result.md` has the full table.
+  - joint_only: 1.51, PASS.
+  - joint + block 2: 1.34, PASS.
+  - control: 1.28, PASS.
+  - sabotage: 3.60, FAIL, as it should. The margin is narrow.
+  - Run 1's failure came from its seeds' starts. The control fails there too (3.93).
+  - One control chain was lost to block 2's promoter-ceiling guard, which is main's
+    code.
+- **Pilot** (jobs 22367234–48; `pilot_result.md`).
+  - **Steps per sweep:** k_b grew 12–33×, to about 0.15. k_chg grew 2–36×, to
+    0.014–0.024.
+  - **Cost:** 5.0 CPU-h per sweep.
+  - **Prereg §5:** 6,693 CPU-h on the lower bound, under the 12k cap. 144,396 on the
+    diffusive projection, over it.
+
+**Next.**
+- **k_chg is the gap.** Its step is capped by w = 0.01, not by acceptance.
+- **Tom's call:** re-pilot KIM-245 under a prereg amendment on the lower bound, or
+  first widen k_chg. The ways to widen it are:
+  - a larger w on ref_1 and ref_2;
+  - a non-centred set that includes translation, which the ref_3 diagnosis points at.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim265-2026-12-06/`. Detached
+  worktrees `wt-<sha>` are there for every commit that ran.
+
+## Earlier: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
 **State.** Every checklist item has run and is ticked on KIM-233. PR #236's
 `/check-PR` round 1 gave DO NOT MERGE on two findings: the docs build (a docstring on
