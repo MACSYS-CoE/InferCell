@@ -56,4 +56,45 @@ The rule is the same. The changes:
 The control also runs at run 1's seed0, to show the move did not cause run 1's
 failure.
 
-Results: to follow.
+Results: below.
+
+## Run 2 results: the joint move PASSES; the sabotage FAILS
+
+At 44502cf: jobs 22375978–22376057 (16 jobs of 4 chains per mode, 5 outdirs) and
+22376580. Each outdir was merged on the login node against 200,000 prior draws.
+The merge logs are in `$R/gw2_<mode>/merge.log`.
+
+| mode | seed0 | R | max \|z\| | worst test | acceptance k_b, k_chg | verdict |
+|---|---|---|---|---|---|---|
+| control (no joint move) | 265_500_000 | 63 | 1.28 | krnadeg mean | — | PASS |
+| joint_only (block 2 skips k_b, k_chg) | 265_500_000 | 64 | 1.51 | k_chg 2nd moment | 0.730, 0.613 | PASS |
+| joint_block2 (the sampler as shipped) | 265_500_000 | 64 | 1.34 | S_0607 2nd moment | 0.731, 0.602 | PASS |
+| sabotage (prior term dropped) | 265_500_000 | 64 | 3.60 | k_b 2nd moment | 0.955, 0.720 | FAIL |
+| control at run 1's seeds | 265_400_000 | 64 | 3.93 | σ_b 2nd moment | — | FAIL |
+
+**The move now moves both targets.** The corr(start, last) for k_chg falls from
+0.78 in the control to −0.11 (joint_only) and 0.20 (joint_block2). For k_b it is
+0.04–0.16 in every mode. Each target made 7,680 proposals per mode (64 chains ×
+40 steps × 3).
+
+**The sabotage has power, but not much.** Without the prior term the move drifts
+ln k_b and ln k_chg outwards, and the k_b second moment fails at z = 3.60
+(k_chg's is 2.65). This is one failed test out of 16, so the margin is narrow. It
+shows that the harness detects a wrong target of this size at this run size. It
+does not show that it would detect a much smaller error.
+
+**Run 1's failure came from its starts, not from the move.** The control, with no
+joint move at all, fails at run 1's seeds the same way: σ_b's second moment
+z = −3.93, and its start rows alone give −2.99. At the fresh seeds the same
+control passes (1.28).
+
+**One lost chain.** In control, chain 29 (job `kim265_gw2_control_7`, the first
+of its 4 chains) stopped inside block 2's `rate_update`. The update drew a
+promoter rate of 154.44, above the guard ceiling `TURNOVER_CEILING/RNAPOL_KCAT`
+of 153.08, and the guard threw. That guard is main's code, and the joint move
+does not run in control. Chains 30–32 were rerun (job 22376580), and the control
+merge has R = 63. Chain 29 completed in all three joint modes, whose chains
+follow other paths after step 1. Dropping one chain that reached a tail is
+selection on the tail. With one chain of 63 its effect on z is small, but it is
+recorded here rather than hidden. Under a prior-scale Geweke run, the guard is a
+pre-existing limit of block 2 (KIM-242's run did not reach it).
