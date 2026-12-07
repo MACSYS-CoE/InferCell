@@ -68,7 +68,7 @@ The merge logs are in `$R/gw2_<mode>/merge.log`.
 |---|---|---|---|---|---|---|
 | control (no joint move) | 265_500_000 | 63 | 1.28 | krnadeg mean | — | PASS |
 | joint_only (block 2 skips k_b, k_chg) | 265_500_000 | 64 | 1.51 | k_chg 2nd moment | 0.730, 0.613 | PASS |
-| joint_block2 (the sampler as shipped) | 265_500_000 | 64 | 1.34 | S_0607 2nd moment | 0.731, 0.602 | PASS |
+| joint_block2 (joint move and block 2, at the Geweke scales) | 265_500_000 | 64 | 1.34 | S_0607 2nd moment | 0.731, 0.602 | PASS |
 | sabotage (prior term dropped) | 265_500_000 | 64 | 3.60 | k_b 2nd moment | 0.955, 0.720 | FAIL |
 | control at run 1's seeds | 265_400_000 | 64 | 3.93 | σ_b 2nd moment | — | FAIL |
 

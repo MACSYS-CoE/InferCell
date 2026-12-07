@@ -30,18 +30,25 @@ Roberts and Sköld):
   - One control chain was lost to block 2's promoter-ceiling guard, which is main's
     code.
 - **Pilot** (jobs 22367234–48; `pilot_result.md`).
-  - **Steps per sweep:** k_b grew 12–33×, to about 0.15. k_chg grew 2–36×, to
+  - **Steps per sweep:** k_b grew 12–28×, to about 0.15. k_chg grew 2–36×, to
     0.014–0.024.
   - **Cost:** 5.0 CPU-h per sweep.
   - **Prereg §5:** 6,693 CPU-h on the lower bound, under the 12k cap. 144,396 on the
     diffusive projection, over it.
 
 **Next.**
-- **k_chg is the gap.** Its step is capped by w = 0.01, not by acceptance.
+- **k_chg is the gap.** On ref_1 and ref_2 its acceptance is 0.93–0.99, so the
+  small scale (w = 0.01) limits it. On ref_3 acceptance is 0.69 on a rough target,
+  and ref_3 is the slowest (4,580 diffusive sweeps), so it sets the projection.
 - **Tom's call:** re-pilot KIM-245 under a prereg amendment on the lower bound, or
   first widen k_chg. The ways to widen it are:
   - a larger w on ref_1 and ref_2;
   - a non-centred set that includes translation, which the ref_3 diagnosis points at.
+- **The move is on by default** (`gibbs_sweep!(...; joint = true)`). KIM-242's
+  `geweke_chain` turns it off, so its Geweke run is unchanged, but KIM-242's
+  `m13_sweeps.jl` and KIM-245's runs reproduce only at their own commits.
+- **KIM-245's code:** the probe, diagnosis and pilot include `check.jl` from KIM-245's
+  tree at 1b9e203, which is not on main.
 - **Outputs:** `/fred/oz022/tkimpson/infercell-kim265-2026-12-06/`. Detached
   worktrees `wt-<sha>` are there for every commit that ran.
 
