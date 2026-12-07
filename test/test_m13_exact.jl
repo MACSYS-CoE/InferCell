@@ -394,8 +394,9 @@ end
 end
 
 @testset "the move accepts, and is the same threaded, unthreaded and resumed" begin
-    # One cell and one window keep this light: the suite is near its time limit.
-    gl, s0 = m13x_state(265_004; ncells = 1, windows = 1)
+    # Two cells, so the threaded move really splits its cells across threads; one
+    # window keeps this light, since the suite is near its time limit.
+    gl, s0 = m13x_state(265_004; ncells = 2, windows = 1)
     accepted = Dict{Symbol, Int}()
     for mv in joint_moves(gl)
         s = deepcopy(s0)
