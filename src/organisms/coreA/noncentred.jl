@@ -53,7 +53,7 @@ The joint move's random-walk scale on `ln θ` for each target, fixed in advance
 (no adaptation). Set from the probe on KIM-245's pilot state
 (`dev/scripts/m13_exact_mix/probe_result.md`, jobs 22358414-5). On ref_3, k_chg's
 target falls by 50-120 at ±0.1 and jitters by several units at ±0.01, so its scale
-is 0.01. k_b's falls by at most 0.2 at ±0.1, so its scale is 0.1.
+is 0.01. k_b's falls by at most about 0.3 at ±0.1, so its scale is 0.1.
 """
 const JOINT_SCALES = Dict(:k_chg => 0.01, :k_b => 0.1)
 
@@ -224,8 +224,9 @@ The path the move proposes: replay from `base` (a t = 0 driver at the proposed �
 applying each centred firing at its fixed time and firing each S reaction when its
 integrated propensity reaches its next clock point. Every S propensity is recomputed
 after every firing, of either kind, so the firing times are those of the random time
-change exactly. Returns the merged path, its log-density over the centred reactions
-(`-Inf` if a centred firing has zero propensity), and the panel latent at each save.
+change exactly. Returns the merged path, its log-density over the centred reactions, and the panel
+latent at each save. If a centred firing has zero propensity it returns at once with
+log-density `-Inf` and the path and latents only partly filled.
 """
 function _nc_retime(base::HandshakeDriver, fixed_t::Vector{Float64}, fixed_k::Vector{Int},
                     S::Vector{Int}, cl::_NCClocks, nsave::Int, save_every::Int,
@@ -276,7 +277,10 @@ function _nc_retime(base::HandshakeDriver, fixed_t::Vector{Float64}, fixed_k::Ve
                 if tF <= tS
                     r = fixed_k[f]
                     λ = rates[r](u, p, τ)
-                    logsum += λ > 0 ? log(λ) : -Inf
+                    # A centred firing with zero propensity: zero density, so stop here
+                    # rather than replay an impossible path on.
+                    λ > 0 || return times, rxns, -Inf, latents
+                    logsum += log(λ)
                     f += 1
                 else
                     r = S[sS]
@@ -304,8 +308,7 @@ function _nc_retime(base::HandshakeDriver, fixed_t::Vector{Float64}, fixed_k::Ve
         end
         _nc_latent!(latents, d, rows, k)
     end
-    logpath = logsum == -Inf ? -Inf : logsum - sum(exposure)
-    return times, rxns, logpath, latents
+    return times, rxns, logsum - sum(exposure), latents
 end
 
 # The bulk term's squared log residuals at the cells' mean latent, and their count,
