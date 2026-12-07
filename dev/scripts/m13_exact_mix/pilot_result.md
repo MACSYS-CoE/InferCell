@@ -22,13 +22,13 @@ RMS step of ln θ per sweep, KIM-245 (jobs 22330448–59) → this pilot:
 
 - **k_b.** Its step grew 12–33×. k_b is no longer the bottleneck: the spread over the end-point step gives 2.6–5.5 ballistic sweeps.
 - **k_chg.** Its step grew 2–36×, but k_chg is still the bottleneck: 22–68 ballistic sweeps, and 490–4,600 diffusive.
-- **What limits k_chg is the fixed scale, not acceptance.** Five proposals at w = 0.01 can move ln k_chg at most about √5 × 0.01 ≈ 0.022 per sweep as a random walk, and the observed step is 0.014–0.024. On ref_1 and ref_2 acceptance is 0.93–0.99, so a larger w would help there. On ref_3 acceptance is 0.69, and the probe showed a rough target there (`probe_result.md`). The diagnosis puts the cause in translation's dependence on charged tRNA (`diag_ref3_c1.md`, job 22367249). This pilot was run at fixed scales, so neither of these was tuned here.
+- **What limits k_chg is the fixed scale, not acceptance.** Five proposals at w = 0.01 can move ln k_chg at most about √5 × 0.01 ≈ 0.022 per sweep as a random walk, and the observed step is 0.014–0.024. On ref_1 and ref_2 acceptance is 0.93–0.99, so a larger w would help there. On ref_3 acceptance is 0.69, and the probe showed a rough target there (`probe_result.md`). The diagnosis puts the cause in translation's dependence on charged tRNA (`/fred/oz022/tkimpson/infercell-kim265-2026-12-06/diag/diag_ref3_c1.md`, job 22367249, summarised in `probe_result.md`). This pilot was run at fixed scales, so neither of these was tuned here.
 - **The other coordinates** step as before.
-- **ref_1 chain 3: σ_b.** At sweep 5, ln σ_b reached 13.44, then returned to −1.10 at sweep 6. KIM-245's ref_1 shows the same σ_b step size (19.9 against 19.7 here). So this is block 3's existing behaviour, not the joint move's.
+- **ref_1 chain 3: σ_b.** At sweep 5, ln σ_b reached 13.44, then returned to −1.10 at sweep 6. KIM-245's ref_1 shows the same σ_b step size (19.9 against 19.7 here). So it predates the joint move, which does not touch σ_b.
 
 ## Cost
 
-- **Median CPU-h per sweep:** 5.009 over 120 sweeps, against KIM-245's 3.704. That is +35%, the joint move's share.
+- **Median CPU-h per sweep:** 5.009 over 120 sweeps, against KIM-245's 3.704. That is about 35% more, which is roughly the joint move's cost (wall time also varies by node).
 - **The pilot spent:** 624.4 CPU-h. It is billed as wall × 5 cores, over the 120 traced sweeps.
 
 ## Against the 12k CPU-h cap (prereg §5)
