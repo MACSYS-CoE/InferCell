@@ -39,7 +39,8 @@ Roberts and Sköld):
 **Next.**
 - **k_chg is the gap.** On ref_1 and ref_2 its acceptance is 0.93–0.99, so the
   small scale (w = 0.01) limits it. On ref_3 acceptance is 0.69 on a rough target,
-  and ref_3 is the slowest (4,580 diffusive sweeps), so it sets the projection.
+  and ref_3 is the slowest (4,580 diffusive sweeps), about two thirds of the
+  diffusive projection. ref_1 and ref_2 alone would still be over the cap.
 - **Tom's call:** re-pilot KIM-245 under a prereg amendment on the lower bound, or
   first widen k_chg. The ways to widen it are:
   - a larger w on ref_1 and ref_2;

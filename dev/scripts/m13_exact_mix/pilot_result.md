@@ -25,7 +25,9 @@ RMS step of ln θ per sweep, KIM-245 (jobs 22330448–59) → this pilot:
 - **k_chg.** Its step grew 2–36×, but k_chg is still the bottleneck: 22–68 ballistic sweeps, and 490–4,600 diffusive.
 - **What limits k_chg differs by dataset.** The joint move proposes 5 steps of w = 0.01 per sweep, and block 2 also moves k_chg. The observed step is 0.014–0.024.
   - On ref_1 and ref_2 acceptance is 0.93–0.99, so the small scale is the limit there, and a larger w would help.
-  - On ref_3 acceptance is 0.69, and the probe showed a rough target there (`probe_result.md`). ref_3 has the slowest k_chg (4,580 diffusive sweeps, against 1,940 and 487), so it sets the diffusive projection, and a larger w alone may not fix it. The diagnosis puts the cause in translation's dependence on charged tRNA (`/fred/oz022/tkimpson/infercell-kim265-2026-12-06/diag/diag_ref3_c1.md`, job 22367249, summarised in `probe_result.md`). This pilot was run at fixed scales, so neither of these was tuned here.
+  - On ref_3 acceptance is 0.69, and the probe showed a rough target there (`probe_result.md`). The diagnosis puts the cause in translation's dependence on charged tRNA (`/fred/oz022/tkimpson/infercell-kim265-2026-12-06/diag/diag_ref3_c1.md`, job 22367249, summarised in `probe_result.md`), so a larger w alone may not fix it.
+  - The diffusive projection sums the three datasets. ref_3's k_chg (4,580 sweeps, against 1,940 and 487) is about two thirds of it. ref_1 and ref_2 alone would still be over the cap.
+  - This pilot ran at fixed scales: neither the scale nor the non-centred set was tuned here.
 - **The other coordinates** step as before.
 - **ref_1 chain 3: σ_b.** At sweep 5, ln σ_b reached 13.44, then returned to −1.10 at sweep 6. KIM-245's ref_1 shows the same σ_b step size (19.9 against 19.7 here). So it predates the joint move, which does not touch σ_b.
 

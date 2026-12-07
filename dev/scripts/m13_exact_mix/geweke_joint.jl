@@ -10,7 +10,8 @@
 # - `control`: the sweep with no joint move (main's sweep), the reference.
 # - `joint_only`: block 2 skips k_b and k_chg (`block2_skip`), so the joint move is
 #   their only update. This is the test of the move.
-# - `joint_block2`: block 2 and the joint move both, as the pilot runs it.
+# - `joint_block2`: block 2 and the joint move both, as in the pilot's sweep, but at
+#   this script's scales and proposal count, not the pilot's.
 # - `sabotage`: as `joint_only`, but the move's target drops the prior term, a wrong
 #   ratio. It must FAIL, or the test cannot see an error of that size in the move.
 #
