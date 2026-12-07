@@ -150,7 +150,9 @@ function pilot_report(run, out)
                      r1_total, data_cpuh, exact_lower, exact_diff, sum(cost_sweep)))
     total_lower = r1_total + exact_lower + data_cpuh
     total_diff = r1_total + exact_diff + data_cpuh
-    verdict = total_lower > CAP_CPUH ? "OVER" :
+    # A total is NaN when sacct no longer has KIM-245's R1 jobs (mean of no values).
+    verdict = !(isfinite(total_lower) && isfinite(total_diff)) ? "UNKNOWN (a cost is missing)" :
+              total_lower > CAP_CPUH ? "OVER" :
               total_diff > CAP_CPUH ? "UNDER ONLY ON THE LOWER BOUND" : "UNDER"
     say(io, @sprintf("\n**Projection by prereg §5: %.0f CPU-h with the exact lower bound, %.0f with the diffusive projection, against the %.0f cap: %s.** ",
                      total_lower, total_diff, CAP_CPUH, verdict),
