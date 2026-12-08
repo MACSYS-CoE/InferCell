@@ -8,8 +8,10 @@
 #
 # "Relative" (defined before the fixtures were read): entry by entry,
 # |a − b| / max(|b|, floatmin), except the right-hand side, whose entry i is a sum of
-# signed terms and is scaled by Σ_j |S_ij V_j| (prereg/kim-259 §8). Counts are integers
-# and must be equal.
+# signed terms and is scaled by Σ_j |S_ij V_j|, with V the engine's fluxes at the
+# reference's y0 (adapted from prereg/kim-259 §8, which scaled by the reference's V and
+# asked a = 0 exactly where b = 0; here the floatmin floor makes any such a fail).
+# Counts are integers and must be equal.
 
 using Test
 using InferCell

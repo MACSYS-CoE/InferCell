@@ -88,7 +88,7 @@ include("organisms/syn3a/model/model.jl")
 include("organisms/syn3a/mean_field/fluxes.jl")
 include("organisms/syn3a/mean_field/whole_cell.jl")
 # KIM-261: the model definition's process blocks (they read the fluxes' constants, so
-# they follow fluxes.jl), and the native engine compiled from them.
+# they follow fluxes.jl), and the native engine, whose CME network they partition.
 include("organisms/syn3a/model/blocks.jl")
 include("organisms/syn3a/engine/program.jl")
 include("organisms/syn3a/engine/ode.jl")
