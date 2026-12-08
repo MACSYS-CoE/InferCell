@@ -42,10 +42,18 @@ struct Syn3ADAG
     op::Vector{Symbol}
     args::Vector{Vector{Int}}
     lit::Vector{Float64}            # :const, the literal
+    litf::Vector{Bool}              # :const, whether the literal is a float (else an integer)
     cnt::Vector{Int}                # :count, the CME species index
     par::Vector{Int}                # :param, the named CME constant's index (into cme_names)
     ids::Vector{Int}
 end
+
+"""
+A `const` literal is a float if it has `.`, `e`, `inf` or `nan`, and an integer otherwise
+(`data/model/README.md`). The mean field reads every literal as Float64; the engine
+keeps Python's integer arithmetic where the published code has it (KIM-261).
+"""
+_syn3a_is_float_literal(s) = (t = lowercase(s); any(c -> occursin(c, t), (".", "e", "inf", "nan")))
 
 """
     _syn3a_load_dag(path, names, roots; cme_names = String[]) -> Syn3ADAG
@@ -61,6 +69,7 @@ function _syn3a_load_dag(path, names, roots; cme_names = String[])
     op = Vector{Symbol}(undef, n)
     args = [Int[] for _ in 1:n]
     lit = zeros(n)
+    litf = falses(n)
     cnt = zeros(Int, n)
     par = zeros(Int, n)
     for (i, r) in enumerate(rows)
@@ -69,6 +78,7 @@ function _syn3a_load_dag(path, names, roots; cme_names = String[])
         op[i] = o
         if o === :const
             lit[i] = parse(Float64, r[3])
+            litf[i] = _syn3a_is_float_literal(r[3])
         elseif o === :count
             cnt[i] = sidx[r[3]]
         elseif o === :param
@@ -87,7 +97,7 @@ function _syn3a_load_dag(path, names, roots; cme_names = String[])
     end
     ops = Set(op[findall(seen)])
     ops ⊆ _SYN3A_DAG_OPS || error("unhandled node ops in $path: $(setdiff(ops, _SYN3A_DAG_OPS))")
-    return Syn3ADAG(op, args, lit, cnt, par, findall(seen))
+    return Syn3ADAG(op, args, lit, collect(litf), cnt, par, findall(seen))
 end
 
 """
