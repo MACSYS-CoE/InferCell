@@ -51,6 +51,14 @@ last section). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and 
 chains gives about an even chance, and amplifying the same error saturates (κ = 10:
 z 3.2 at R = 128). A useful sabotage must act on most proposals. That is Tom's call.
 
+**sabotage_tl2 (Tom's call of 2026-12-09): Gate A FAILS** (job 22526859, at d241f63;
+0.35 CPU-h; `geweke_result.md`). Of the two parts, Σ log λ has the larger predicted
+shift: −0.048, expected |z| 1.3 at R = 64. Only 9% of proposals have |Δ| > 0.1, and the
+shift without the top 5% is +0.001. The exposure part gives −0.012. So its Geweke run
+and the pilot did not launch. On the scaled-down M13, translation's density barely
+moves with k_chg in most states, so this harness cannot test the translation part.
+That goes back to Tom.
+
 **Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
 target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
 ±0.03, and the roughness moved to CoreATranscription. The δ = 0 check (job 22453598)

@@ -216,3 +216,29 @@ not change.
     half the size.
 - **Gate B.** sabotage_tl2 alone runs at R = 64, L = 40, seed0 265_500_000. It must FAIL
   (max |z| > 3) before the pilot runs.
+
+### Gate A: FAIL, so sabotage_tl2's Geweke and the pilot do not run (job 22526859)
+
+`sabotage_tl_size.jl` at d241f63, job 22526859: the same 32 states × 4 proposals as
+job 22520413, all 128 finite. It ran in 21:16 (0.35 CPU-h). The output is
+`/fred/oz022/tkimpson/infercell-kim268-2026-12-08/size2/size.md`.
+
+| variant | Δ median | Δ 95% | P(\|Δ\| > 0.1) | P(\|Δ\| > 1) | acceptance (correct 0.650) | shift | trimmed | bootstrap 5–95% | z at R = 64 |
+|---|---|---|---|---|---|---|---|---|---|
+| tl (sabotage_tl) | 0.000 | 0.082 | 0.05 | 0.05 | 0.626 | −0.055 | −0.001 | −0.141 to −0.002 | 1.5 |
+| tl2_loglam | 0.000 | 0.269 | 0.09 | 0.05 | 0.627 | −0.048 | +0.001 | −0.124 to −0.000 | 1.3 |
+| tl2_exposure | 0.000 | 0.147 | 0.12 | 0.01 | 0.649 | −0.012 | −0.003 | −0.031 to −0.002 | 0.3 |
+
+- **Choice.** `:loglam` has the larger |shift| (0.048 against 0.012), so it is
+  `SABOTAGE_TL2_PART`.
+- **Gate A fails on all three counts.**
+  - Expected |z| is 1.3, not ≥ 4.
+  - P(|Δ| > 0.1) is 0.09, not ≥ 0.5.
+  - The trimmed shift, +0.001, has the other sign.
+- **The tl row reproduces job 22520413** (shift −0.055, the same quantiles), so the
+  states and the proposals are the same.
+- **Reading.** On this scaled-down M13 translation's re-timed density barely depends on
+  k_chg in most states: the median Δ is 0.000 for both of its parts. Any error in the
+  translation part therefore lives in the same 5–10% of proposals. On this harness no
+  translation sabotage of this kind, and no affordable R, will fail reliably. KIM-265
+  saw the two parts nearly cancel on the full M13's ref_3 (job 22367249), not here.
