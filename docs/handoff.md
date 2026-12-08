@@ -1,5 +1,65 @@
 # Handoff
 
+## KIM-261, InferCell's native full-cell engine (2026-12-08)
+
+**State.** Branch `tomkimpson/kim-261-infercells-native-full-cell-engine`, PR #238. Items
+1–5 are done. Item 6 (the docs quick start) is not done: `docs/` is outside the issue's
+Touches, so it is a divergence, and the PR proposes moving it to KIM-262. The PR merges
+under the night manager's rules with a merge commit, because the fixtures name 5179f61.
+Outputs and logs are in `/fred/oz022/tkimpson/infercell-kim261-2026-12-08/` (`jobs.tsv`).
+
+**What landed.**
+- `src/organisms/syn3a/model/blocks.jl`: nine process blocks (transcription 486 CME
+  reactions, translation 455, mRNA degradation 455, translocation 93, replication with
+  DnaA 772, tRNA charging 84, amino-acid cost payment 20, metabolism 175 ODE fluxes and
+  805 constants, growth none). A reaction's block is its cost counter, or else a name rule
+  on the species it moves; an unmatched or doubly matched reaction is an error. The edges
+  declare rate-constant reads, counters, shared moved species, enzyme levels and the
+  membrane proteins (on their owner); not a propensity's reads of another block's species. The published model has no division: the volume stops
+  at 6.70e-17 L. Relation to KIM-186's modules: `cme_replication` (8 constants) is the
+  replication block, `cme_gene_expression` (25) is the other six CME blocks, and the four
+  `ode_*` modules partition metabolism's 805.
+- `src/organisms/syn3a/engine/`: the spike (KIM-259) in `src/`, on the parameterised
+  path. `InferCell.simulate(M, θ; seed, procid, minutes = 106, stop, ode_failure)`,
+  `InferCell.simulate_cells` (threads), `syn3a_output_digest` (SpeedyCell's
+  `output_digest`). FBDF with KLU and a hand-coloured ForwardDiff Jacobian: no new
+  dependency. `route_declarations(::Syn3AEngine)` gives three labels: SpeedyCell's
+  documented departures from the published model (the SSA kernel, FBDF for lsoda,
+  signed counts). The list of departures from SpeedyCell is empty.
+- `dev/scripts/syn3a_reference_dump/engine_dump.jl` (+ `run_engine.sh`): SpeedyCell's
+  values at fixed states (job 22455712 at 5179f61; fixtures in
+  `test/syn3a/engine/fixtures/`).
+
+**Results (cite the job ids).**
+- Components against SpeedyCell (rates after a rebuild, propensities, p, y0, RHS,
+  Jacobian, the ODE step, writeback, at m1/m2 at the defaults and θ, plus a clamp and a
+  volume-cap state): every error 0.0, so bit for bit (`test_syn3a_engine.jl`, 54 of 54;
+  gated job 22472391 on dave108 at 4843219).
+- Bounds checks. `Pkg.test` forces `--check-bounds=yes`, which changes FBDF's roundoff:
+  under it the ODE step at m1 differs by 2.4e-8 (suites 22456064, 22460586). The suite
+  therefore compares the ODE step only where bounds checks are at their default
+  (Decision log, 2026-12-08). Every other component is still compared under the suite.
+- Full suite at 4843219: job 22484657, 4 h wall, result on PR #238 (22472392 hit the
+  3 h limit on dave1; 22456064 and 22460586 took 2 h 39 and 2 h 16). CI at 4843219:
+  unit groups 1 and 2 pass.
+- Timing (prereg/kim-259's cells, measure, statistic and node rule; its SpeedyCell
+  context arm replaced by the comparison with job 22312920): job 22456063 on dave8 at
+  cc7018e, procids 1/3/5 to minute 105 in 53.03/51.54/49.17 s, median 51.54 s against
+  120 s, PASS. 318 of 318 per-minute records equal the spike's. The loop has not changed
+  since cc7018e; later commits change the block edges, the declarations' text and add
+  an ODE-table guard at load.
+- Gated group (`test/run_syn3a_tests.slurm`, 8 threads), 52 of 52 pass in each of jobs
+  22456062 (cc7018e), 22460128, 22460585 and 22472391 (dave108, 4843219): the golden
+  digest (5,168,483 events, 0x4eec80217dcaa9cb); the 3-minute runs at the defaults and
+  at θ equal SpeedyCell's digests; equal seeds; an early stop is a prefix; KIM-56's six
+  181-minute cells equal SpeedyCell's digests threaded (116.9 s on 8 threads) and
+  serially (481.4 s), and serial == threaded.
+
+**Next.** Tom's call on item 6 (PR #238 proposes KIM-262). Review findings deferred
+under the merge guard are in one PR comment, "Deferred review findings". KIM-262
+(simulate and predict on one model object) shares `src/InferCell.jl` and
+`test/runtests.jl`, so it follows this merge.
+
 ## Latest: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
 
 **State.** The move is in `src/organisms/coreA/noncentred.jl`, wired into
