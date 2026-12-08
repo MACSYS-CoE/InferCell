@@ -1,6 +1,45 @@
 # Handoff
 
-## Latest: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
+## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08)
+
+**State.** KIM-268's probe gate failed, which is outcome (b). The work stopped there,
+and the result went to Tom. The branch is
+`tomkimpson/kim-268-exact-sampler-re-time-translation-with`. It has no PR and is not
+merged. The issue stays In Progress.
+
+**What the branch has.**
+- **The wider S** (3e557b2). `joint_channels` closes S over the model's edges: every
+  jump module whose rate constant reads a species that S produces. For k_chg that gives
+  charging plus CoreATranslation_1, _2 and _3. k_b's S is unchanged. An observed
+  reaction in S is an error.
+- **Tests.** `test_m13_exact.jl` alone passed 8089/8089 and 160/160 (job 22445594).
+  When this note was written, the full suite (job 22445595) was still running.
+- **The probe's grid** (3e36ba0). `diag_chg.jl` now runs from ±0.001 to ±0.3 and gives
+  the move's Δ target.
+- **A second Geweke sabotage**, `sabotage_tl` in `geweke_joint.jl`, is committed but
+  has never been run.
+- **The record.** `probe_result.md` has a KIM-268 section (d587ad3).
+
+**The probe** (jobs 22445741 and 22445742, at 3e36ba0).
+- **ref_3 is far wider than before:** Δ is −30.3 at −0.3, against KIM-265's −1767.6.
+- **But it is still rough within ±0.03:** Δ is −3.84 at −0.01, −1.53 at −0.02 and −3.62
+  at +0.01.
+- **The roughness has moved to CoreATranscription** (centred Δ −3.65 at −0.01).
+  Transcription owns the observed births and deaths, so it cannot join S.
+- **Δ is already −0.4 at ±0.001.** Whether re-timing at δ = 0 reproduces the current path
+  on ref_3 is not settled. A run at δ = 0 and ±1e-4 costs under 1 CPU-h and would
+  settle it.
+
+**Next: Tom's call.**
+- KIM-268's next lever is the 10-cell reference (Decision log 2026-12-06).
+- Before that, the small δ = 0 check.
+- Whether any of this branch lands is open.
+- Not run: item 4 (scale), Geweke and the pilot, about 900 CPU-h that was approved and
+  not spent.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/`, with detached trees
+  `tree_<sha>` for each commit that ran.
+
+## Earlier: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
 
 **State.** The move is in `src/organisms/coreA/noncentred.jl`, wired into
 `gibbs_sweep!`. Geweke run 2 passed, and the mixing pilot has run. The full suite is
