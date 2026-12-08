@@ -120,7 +120,9 @@ function main()
                     r.failure === nothing ? "no ODE failure" : "ODE failure $(r.failure)")
         end
         ref = get(ENV, "REF_MINUTES", "")
-        if !isempty(ref)
+        if !isempty(ref) && !isfile(ref)
+            println(io, "per-minute records: REF_MINUTES $ref is not a file; not compared")
+        elseif !isempty(ref)
             # Every column but wall_s, minute by minute, against KIM-259's job-22312920 records.
             key(l) = (f = split(l, ','); vcat(f[1:6], f[8:end]))
             mine = Dict(key(l)[1:3] => key(l) for l in rows)

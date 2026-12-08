@@ -5,8 +5,9 @@
 #
 #   dev/scripts/syn3a_reference_dump/run_engine.sh <outdir>
 #
-# One job, one CPU: engine_dump.jl in KIM-56's environment (SpeedyCell at the pin), with
-# KIM-233's depot stacked on KIM-183's. Outputs <outdir>/dump/engine_{defaults,theta}.txt;
+# One job, one CPU: engine_dump.jl in KIM-56's environment (SpeedyCell at the pin), on
+# KIM-183's depot, which holds the compiled SpeedyCell (KIM-233's depot comes first in
+# the path, as in run.sh, but holds nothing this job uses). Outputs <outdir>/dump/engine_{defaults,theta}.txt;
 # the job id in <outdir>/jobs.tsv, its log in <outdir>/logs, the commit in
 # <outdir>/COMMIT. dev/scripts/launcher_guard.sh refuses an outdir inside a worktree, a
 # dirty tree and an unpushed HEAD.
