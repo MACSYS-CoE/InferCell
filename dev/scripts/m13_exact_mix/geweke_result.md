@@ -154,3 +154,45 @@ show that the k_chg/translation part is right. The pilot was not launched.
 - **One control chain was lost again.** Chain 29 (job 22483600) threw at block 2's
   promoter-ceiling guard: θ = 154.44 against the ceiling of 153.08, as in KIM-265's
   run 2. Chains 30–32 were rerun (job 22484882), so the control has R = 63.
+
+## KIM-268: how large is sabotage_tl's error? (job 22520413)
+
+Tom approved 1 CPU-h on 2026-12-09 to choose between more chains and a stronger
+sabotage. `sabotage_tl_size.jl` at 98a0888, job 22520413: 32 prior-drawn Geweke
+states (seed 268_600_000 + i) × 4 proposals of k_chg's move at w = 0.5. Each
+proposal is scored under the correct target and sabotage_tl's. The job ran in
+14:15 (0.24 CPU-h), and its output is
+`/fred/oz022/tkimpson/infercell-kim268-2026-12-08/size/size.md`.
+
+**Δ = log α_correct − log α_sabotage_tl** (nats, 128 proposals, all finite):
+
+| mean | SD | 5% | 25% | 50% | 75% | 95% | max | P(\|Δ\| > 0.1) | P(\|Δ\| > 1) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.184 | 1.065 | −0.018 | −0.000 | 0.000 | 0.000 | 0.082 | 10.03 | 0.05 | 0.05 |
+
+- **The error is rare.** In most states |Δ/δ| < 0.01, so translation's own
+  log-density barely changes with k_chg there. All of the effect is in 6 of 128
+  proposals (5%), with Δ of 1.2–10 nats, all at δ > 0. sabotage_tl rejects some
+  upward moves that the correct move accepts. Mean acceptance is 0.650 (correct)
+  against 0.626 (sabotage_tl).
+- **The predicted shift of k_chg's mean is small.** The acceptance-weighted drift
+  E[δ(α_c − α_s)] / E[δ² α_c] gives an effective tilt γ = 0.114 per unit ln k_chg.
+  With the prior SD of 0.693, the predicted shift is −γ s² = −0.055, with a 5–95%
+  bootstrap over states of −0.136 to −0.002. Without the 6 large proposals it is
+  −0.001.
+  - The Geweke run saw −0.099 against the prior (z −2.79) and −0.085 against
+    joint_only. That is within the bootstrap range.
+  - The least-squares slope through the origin (−0.366, in size.md) is set by one
+    proposal where both log α are below −100. That proposal does not change the
+    acceptance, so the slope is not used.
+- **Expected |z|.** The SE is 0.036 at R = 64, so −0.055 gives about 1.5 at R = 64 and
+  2.2 on a fresh R = 128.
+  - Pooled with the 2.79 already seen, the new 64 chains need z > 1.45. If their
+    expected z is 1.5, that is a chance of about one half.
+  - Scaling the same error by κ hardly helps, because the rare proposals are already
+    rejected. The predicted shift is −0.067, −0.072 and −0.081 at κ = 2, 5 and 10
+    (z at R = 128: 2.6, 2.8 and 3.2).
+- **Reading.** On the scaled-down M13, the error the wider S invites is small and
+  rare. Adding chains or amplifying it gives a coin flip at best. A sabotage with
+  power has to act on most proposals, not on the rare states where translation's
+  density moves with k_chg.

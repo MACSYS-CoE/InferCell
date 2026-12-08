@@ -44,6 +44,13 @@ The issue stays In Progress, and the next step is Tom's call.
 - The pilot's outdir is set up (`…/pilot`, `kchg_scales.tsv`), and
   `submit_pilot.sh <tree>` launches the 12 jobs.
 
+**sabotage_tl's size** (job 22520413, at 98a0888; 0.24 CPU-h; `geweke_result.md`,
+last section). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
+1.2–10 nats in 5% of proposals. The predicted shift of k_chg's mean is −0.055
+(bootstrap −0.136 to −0.002), about 1.5 SE at R = 64 and 2.2 at R = 128. So adding
+chains gives about an even chance, and amplifying the same error saturates (κ = 10:
+z 3.2 at R = 128). A useful sabotage must act on most proposals. That is Tom's call.
+
 **Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
 target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
 ±0.03, and the roughness moved to CoreATranscription. The δ = 0 check (job 22453598)
