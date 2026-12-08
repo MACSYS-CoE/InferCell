@@ -196,3 +196,23 @@ proposal is scored under the correct target and sabotage_tl's. The job ran in
   rare. Adding chains or amplifying it gives a coin flip at best. A sabotage with
   power has to act on most proposals, not on the rare states where translation's
   density moves with k_chg.
+
+## KIM-268: a stronger translation sabotage, `sabotage_tl2` (Tom's call of 2026-12-09)
+
+`sabotage_tl2` adds one part of translation's re-timed density to k_chg's correct
+target. With `:loglam` it adds Σ log λ over translation's firings; with `:exposure` it
+subtracts translation's exposure. KIM-265 found these two parts move with k_chg and
+nearly cancel, so either alone should be wrong on most proposals. The real modes do
+not change.
+
+**Fixed before any tl2 number was read:**
+- **Which part.** `sabotage_tl_size.jl` scores both parts on job 22520413's 32 states ×
+  4 proposals, with the same seeds. The part with the larger predicted |shift| is
+  chosen and set in `SABOTAGE_TL2_PART`.
+- **Gate A.** The chosen part goes to Geweke only if all three hold:
+  - its predicted |shift| / 0.036 ≥ 4, the expected |z| at R = 64;
+  - P(|Δ| > 0.1) ≥ 0.5;
+  - the shift with the 5% largest-|Δ| proposals left out has the same sign and at least
+    half the size.
+- **Gate B.** sabotage_tl2 alone runs at R = 64, L = 40, seed0 265_500_000. It must FAIL
+  (max |z| > 3) before the pilot runs.
