@@ -1,5 +1,8 @@
-# The native engine (KIM-261): the full syn3A cell's process blocks compiled into one
-# stochastic loop on `InferCell.SSA`, from the model definition (`../model/`). The design
+# The native engine (KIM-261): the full syn3A cell's process blocks run as one
+# stochastic loop on `InferCell.SSA`, from the model definition (`../model/`). The CME
+# network is the vendored LM export (`cme/`), every reaction in table order; the blocks
+# partition its reactions (each reaction's block is kept in `reaction_block`), and one
+# network holds them all, so one SSA draws across every block. The design
 # is SpeedyCell's (syn3a-ensemble `code/SpeedyCell` at 2075809: `run_cell!` in
 # Cell/cell.jl, `advance!` in CME/segment.jl), which KIM-259's spike reproduced bit for
 # bit; this is that spike, in `src/`, on the parameterised path.
@@ -30,14 +33,16 @@ const SYN3A_MIN_HEALTHY_HOOKS = 59
 """
     Syn3AEngine
 
-The compiled, read-only engine on a `Syn3AModel`: the CME network (`InferCell.SSA`), the
-affected-block lists, the rate and hook programs (each cell takes its own registers),
-the blocks it was compiled from, and every procid's initial-count overrides. Build it
+The compiled, read-only engine on a `Syn3AModel`: the CME network (`InferCell.SSA`, the
+LM export's, every block's reactions in table order), the process blocks and each
+reaction's block, the SSA's affected-block lists, the rate and hook programs (each cell
+takes its own registers), and every procid's initial-count overrides. Build it
 with `syn3a_engine`; run it with `simulate`.
 """
 struct Syn3AEngine{N}
     model::Syn3AModel
     blocks::Vector{Syn3ABlock}
+    reaction_block::Vector{Symbol}   # each CME reaction's block
     net::N
     x0::Vector{Int32}
     bptr::Vector{Int32}
@@ -53,15 +58,22 @@ function _syn3a_load_engine(m::Syn3AModel)
     cme.species == m.names || error("the SSA's species are not the model definition's")
     cme.x0 == Int32.(m.x0) || error("the SSA's initial counts are not the model definition's")
     blocks = syn3a_blocks(m)
-    sort!(reduce(vcat, (b.cme_reactions for b in blocks))) == 1:m.nr ||
-        error("the blocks do not partition the CME reactions")
+    length(cme.net.kind) == m.nr || error("the SSA's network has $(length(cme.net.kind)) reactions, not $(m.nr)")
+    reaction_block = Vector{Symbol}(undef, m.nr)
+    seen = falses(m.nr)
+    for b in blocks, j in b.cme_reactions
+        seen[j] && error("CME reaction $j is in two blocks")
+        seen[j] = true
+        reaction_block[j] = b.name
+    end
+    all(seen) || error("the blocks do not cover the CME reactions")
     bptr, blist = SSA.affected_blocks(cme.net, _SYN3A_BLOCKSIZE)
     overrides = Dict{Int, Vector{Tuple{Int, Int32}}}()
     for r in _syn3a_csvrows(joinpath(dir, "cme", "initial_counts.csv"))
         p, i, c = parse.(Int, r)
         push!(get!(overrides, p, Tuple{Int, Int32}[]), (i, Int32(c)))
     end
-    return Syn3AEngine(m, blocks, cme.net, cme.x0, bptr, blist, Syn3AProgram(m.rate_dag, m.rate_nodes),
+    return Syn3AEngine(m, blocks, reaction_block, cme.net, cme.x0, bptr, blist, Syn3AProgram(m.rate_dag, m.rate_nodes),
                        Syn3AProgram(m.hook_dag, vcat(m.enzyme_nodes, m.init_nodes)), overrides)
 end
 
