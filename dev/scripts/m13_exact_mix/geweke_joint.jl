@@ -14,6 +14,10 @@
 #   this script's scales and proposal count, not the pilot's.
 # - `sabotage`: as `joint_only`, but the move's target drops the prior term, a wrong
 #   ratio. It must FAIL, or the test cannot see an error of that size in the move.
+# - `sabotage_tl` (KIM-268): as `joint_only`, but k_chg's move, which re-times charging
+#   and translation, scores its paths with KIM-265's narrow target. That target counts
+#   translation's density in time, as if translation were centred, though it is
+#   re-timed from clocks. This is the error a wider S invites, and it must FAIL.
 #
 # Chain i is seeded seed0 + i (default GEWEKE_JOINT_SEED), so modes run at one seed0
 # share their starts. Each chain file records its seed0; `merge` pools every chain
@@ -32,7 +36,7 @@ include(joinpath(@__DIR__, "..", "m13_exact", "geweke_lib.jl"))
 using Serialization
 
 const GEWEKE_JOINT_SEED = 265_500_000
-const GEWEKE_JOINT_MODES = ("control", "joint_only", "joint_block2", "sabotage")
+const GEWEKE_JOINT_MODES = ("control", "joint_only", "joint_block2", "sabotage", "sabotage_tl")
 "Steps of the joint move per sweep in this test."
 const GEWEKE_JOINT_PROPOSALS = 3
 "The joint move's scales on ln θ in this test, near the prior's scale."
@@ -42,6 +46,47 @@ const GEWEKE_JOINT_SCALES = Dict(:k_chg => 0.5, :k_b => 0.5)
 function _sabotaged_target(g, mv, x, logpaths, latents, σ)
     μ, s = params(g.cme_priors[mv.k])
     return joint_log_target(g, mv, x, logpaths, latents, σ) - logpdf(Normal(μ, s), x)
+end
+
+# KIM-268's sabotage: `joint_rate_move!` for target `mv`, but with every path's
+# log-density taken over all reactions except `narrow` (KIM-265's S, the charging
+# reaction alone), not over all except `mv.channels`. Translation is re-timed from its
+# clocks, yet its density in time is counted as if it were centred: a wrong ratio.
+function _sabotage_tl_move!(s, g, mv, narrow; proposals)
+    C = length(s.paths)
+    T = size(g.bulk, 2)
+    labels = first(s.bases).events.labels
+    interval = first(s.bases).interval
+    seeds = [rand(s.rng, UInt64) for _ in 1:C]
+    ext = [InferCell._nc_extract(s.bases[c], join_path(s.paths[c], labels), mv.channels, T,
+                                 g.window, g.rows, Xoshiro(seeds[c])) for c in 1:C]
+    narrowlp(bases, ps) = [InferCell._nc_extract(bases[c], ps[c], narrow, T, g.window, g.rows,
+                                                 Xoshiro(0))[4] for c in 1:C]
+    x = log(s.cme[mv.k])
+    current = joint_log_target(g, mv, x, narrowlp(s.bases, [join_path(p, labels) for p in s.paths]),
+                               [e[5] for e in ext], s.σ)
+    accepted = 0
+    for _ in 1:proposals
+        x1 = x + mv.w * randn(s.rng)
+        logu = log(rand(s.rng))
+        cme1 = copy(s.cme)
+        cme1[mv.k] = exp(x1)
+        bases1 = InferCell._gibbs_bases(g, cme1, s.u; threads = false)
+        rt = [InferCell._nc_retime(bases1[c], ext[c][2], ext[c][3], mv.channels, ext[c][1], T,
+                                   g.window, g.rows) for c in 1:C]
+        any(r -> !isfinite(r[3]), rt) && continue
+        paths1 = [JumpPath(r[1], r[2], labels) for r in rt]
+        proposed = joint_log_target(g, mv, x1, narrowlp(bases1, paths1), [r[4] for r in rt], s.σ)
+        if logu < proposed - current
+            x, current = x1, proposed
+            s.cme = cme1
+            s.bases = bases1
+            s.paths = [window_events(p, T; window = g.window * interval) for p in paths1]
+            s.latents = [r[4] for r in rt]
+            accepted += 1
+        end
+    end
+    return accepted
 end
 
 # One sweep in `mode`; returns each joint target's accepted steps.
@@ -64,6 +109,18 @@ function joint_sweep!(s, g, mode)
                                                proposals = GEWEKE_JOINT_PROPOSALS,
                                                target = _sabotaged_target)
                    for mv in joint_moves(g; scales = GEWEKE_JOINT_SCALES))...)
+    elseif mode == "sabotage_tl"
+        gibbs_sweep!(s, g; threads = false, block2_skip = targets, joint = false)
+        labels = first(s.bases).events.labels
+        acc = Dict{Symbol, Int}()
+        for mv in joint_moves(g; scales = GEWEKE_JOINT_SCALES)
+            acc[mv.name] = mv.name === :k_chg ?
+                _sabotage_tl_move!(s, g, mv,
+                                   InferCell.block2_reactions(g.models, labels, g.tmap, :k_chg);
+                                   proposals = GEWEKE_JOINT_PROPOSALS) :
+                joint_rate_move!(s, g, mv; threads = false, proposals = GEWEKE_JOINT_PROPOSALS)
+        end
+        return (; k_chg = acc[:k_chg], k_b = acc[:k_b])
     end
     error("mode must be one of $GEWEKE_JOINT_MODES, not $mode")
 end
