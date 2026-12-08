@@ -1,5 +1,50 @@
 # Handoff
 
+## KIM-261, InferCell's native full-cell engine (2026-12-08)
+
+**State.** Branch `tomkimpson/kim-261-infercells-native-full-cell-engine`. Items 1–5 are
+done and pushed; item 6 (the docs quick start) is held, because `docs/` is outside the
+issue's Touches (a divergence for Tom). Not merged while item 6 is open. Outputs and logs
+are in `/fred/oz022/tkimpson/infercell-kim261-2026-12-08/` (`jobs.tsv`).
+
+**What landed.**
+- `src/organisms/syn3a/model/blocks.jl`: nine process blocks (transcription 486 CME
+  reactions, translation 455, mRNA degradation 455, translocation 93, replication with
+  DnaA 772, tRNA charging 84, amino-acid cost payment 20, metabolism 175 ODE fluxes and
+  805 constants, growth none). Each reaction's block is read off the tables, and an
+  unmatched reaction is an error. The published model has no division: the volume stops
+  at 6.70e-17 L. Relation to KIM-186's modules: `cme_replication` (8 constants) is the
+  replication block, `cme_gene_expression` (25) is the other six CME blocks, and the four
+  `ode_*` modules partition metabolism's 805.
+- `src/organisms/syn3a/engine/`: the spike (KIM-259) in `src/`, on the parameterised
+  path. `InferCell.simulate(M, θ; seed, procid, minutes = 106, stop, ode_failure)`,
+  `InferCell.simulate_cells` (threads), `syn3a_output_digest` (SpeedyCell's
+  `output_digest`). FBDF with KLU and a hand-coloured ForwardDiff Jacobian: no new
+  dependency. `route_declarations(::Syn3AEngine)` gives three labels: SpeedyCell's
+  documented departures from the published model (the SSA kernel, FBDF for lsoda,
+  signed counts). The list of departures from SpeedyCell is empty.
+- `dev/scripts/syn3a_reference_dump/engine_dump.jl` (+ `run_engine.sh`): SpeedyCell's
+  values at fixed states (job 22455712 at 5179f61; fixtures in
+  `test/syn3a/engine/fixtures/`).
+
+**Results (cite the job ids).**
+- Components against SpeedyCell (rates after a rebuild, propensities, p, y0, RHS,
+  Jacobian, the ODE step, writeback, at m1/m2 at the defaults and θ, plus a clamp and a
+  volume-cap state): every error 0.0, so bit for bit (`test_syn3a_engine.jl`; suite job
+  22456064).
+- Timing (prereg/kim-259's cells, measure, statistic and node rule; its SpeedyCell
+  context arm replaced by the comparison with job 22312920): job 22456063 on dave8 at
+  cc7018e, procids 1/3/5 to minute 105 in 53.03/51.54/49.17 s, median 51.54 s against
+  120 s, PASS. 318 of 318 per-minute records equal the spike's.
+- Gated group (`test/run_syn3a_tests.slurm`, 8 threads): job 22456062 on dave47 at cc7018e,
+  52 of 52 pass: the golden digest (5,168,483 events, 0x4eec80217dcaa9cb); the 3-minute
+  runs at the defaults and at θ equal SpeedyCell's digests; equal seeds; an early stop
+  is a prefix; KIM-56's six 181-minute cells equal SpeedyCell's digests threaded (132.4 s
+  on 8 threads) and serially (547.7 s), and serial == threaded.
+
+**Next.** Tom's call on item 6 (see the PR). KIM-262 (simulate and predict on one model
+object) shares `src/InferCell.jl` and `test/runtests.jl`, so it follows this merge.
+
 ## Latest: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
 
 **State.** The move is in `src/organisms/coreA/noncentred.jl`, wired into
