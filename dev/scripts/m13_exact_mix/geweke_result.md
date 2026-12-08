@@ -98,3 +98,19 @@ follow other paths after step 1. Dropping one chain that reached a tail is
 selection on the tail. With one chain of 63 its effect on z is small, but it is
 recorded here rather than hidden. Under a prior-scale Geweke run, the guard is a
 pre-existing limit of block 2 (KIM-242's run did not reach it).
+
+# KIM-268: Geweke on the wider S
+
+k_chg's move now re-times charging and CoreATranslation_1, _2 and _3 (on the
+scaled-down M13 too: `joint_moves(g)` gives those four reactions, and block 2's
+k_chg reactions are the charging reaction alone). The design is run 2's, unchanged:
+64 chains of 40 steps per mode, chain i seeded `265_500_000 + i`, the move at 0.5 on
+ln k_chg and ln k_b with 3 steps per sweep, 16 one-core jobs of 4 chains per mode,
+merged on the login node against 200,000 prior draws. The rule is the frozen one:
+every |z| ≤ 3 over 16 tests.
+
+The modes are run 2's four and `sabotage_tl`, which scores k_chg's re-timed paths
+with KIM-265's narrow target (translation's density counted in time, as if it were
+centred). The reading rule, fixed before any chain ran: the three real modes
+(control, joint_only, joint_block2) PASS and both sabotages FAIL. Otherwise the
+pilot does not run.

@@ -1,54 +1,41 @@
 # Handoff
 
-## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08)
+## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/09)
 
-**State.** KIM-268's probe gate failed, which is outcome (b). The work stopped there,
-and the result went to Tom. The branch is
-`tomkimpson/kim-268-exact-sampler-re-time-translation-with`. It has no PR and is not
-merged. The issue stays In Progress.
+**State.** Tom overrode the failed probe gate post hoc on 2026-12-08 (Decision log
+(from 2026-12-05), entry 2026-12-08). Items 4–6 run under the night-manager plan
+(comment on KIM-268). Item 4 is done; Geweke (item 5) is running; the pilot (item 6)
+starts only if Geweke passes. The branch is
+`tomkimpson/kim-268-exact-sampler-re-time-translation-with`; no PR yet.
 
-**What the branch has.**
-- **The wider S** (3e557b2). `joint_channels` closes S over the model's edges: every
-  jump module whose rate constant reads a species that S produces. For k_chg that gives
-  charging plus CoreATranslation_1, _2 and _3. k_b's S is unchanged. An observed
-  reaction in S is an error.
-- **Tests.** `test_m13_exact.jl` alone passed 8089/8089 and 160/160 in 592 s (job
-  22445594). Main's copy of the file took 696 s (job 22458097). The full suite at
-  3e557b2 passed 39801/39801 in 2:37:49 (job 22458098, run with a 4.5 h limit). An
-  earlier run, job 22445595, hit the 3 h limit with no failure printed. Suites on this
-  cluster now run 2:08–2:57, so the 3 h limit in `test/run_tests.slurm` is tight for
-  every branch.
-- **The probe's grid** (3e36ba0). `diag_chg.jl` now runs from ±0.001 to ±0.3 and gives
-  the move's Δ target.
-- **A second Geweke sabotage**, `sabotage_tl` in `geweke_joint.jl`, is committed but
-  has never been run.
-- **The record.** `probe_result.md` has a KIM-268 section (d587ad3).
+**Item 4: k_chg's scale per dataset** (aa2de34, from probe jobs 22445741/2).
+- w = 0.1 on ref_1 and ref_2, 0.03 on ref_3; 5 proposals per sweep; k_b keeps 0.1.
+- `scale_from_probe.jl` gives the expected acceptance from the Δ tables: 0.978 at
+  0.1 on ref_1, 0.325 at 0.03 on ref_3. Record: `probe_result.md`, last section.
+- `pilot.jl` holds them as `KCHG_SCALES`, writes `kchg_scales.tsv` at setup, and sets
+  `JOINT_SCALES[:k_chg]` before KIM-245's `run_exact`. A login-node smoke showed
+  `joint_moves(g)` carries the set w on each dataset, and a changed file is refused.
 
-**The probe** (jobs 22445741 and 22445742, at 3e36ba0).
-- **ref_3 is far wider than before:** Δ is −30.3 at −0.3, against KIM-265's −1767.6.
-- **But it is still rough within ±0.03:** Δ is −3.84 at −0.01, −1.53 at −0.02 and −3.62
-  at +0.01.
-- **The roughness has moved to CoreATranscription** (centred Δ −3.65 at −0.01).
-  Transcription owns the observed births and deaths, so it cannot join S.
-- **The δ = 0 check** (job 22453598, at 407c30d; `probe_result.md` at 14cc3e8). At δ = 0
-  the re-timed path is the current one: Δ is 0.000, the firing counts are equal
-  (5,461,553), and the times differ by at most 4.79e-11 s. At ∓1e-4, Δ is −0.029 and
-  −0.027. So the re-timing is sound, and the roughness is a true feature of the target:
-  a cusp about 0.01 wide and 3–4 deep. The check took about 1.5 CPU-h, not the
-  "under 1" I estimated.
+**Item 5: Geweke** (jobs 22483593–22483678, at aa2de34, from
+`/fred/oz022/tkimpson/infercell-kim268-2026-12-08/tree_aa2de34`).
+- Run 2's design: 5 modes (control, joint_only, joint_block2, sabotage,
+  sabotage_tl) × 64 chains × L = 40, seed0 265_500_000. Outdirs
+  `…/infercell-kim268-2026-12-08/geweke/<mode>`; merge with
+  `geweke_joint.jl merge <outdir> <mode>`.
+- On the scaled-down M13, k_chg's S is charging plus CoreATranslation_1–3; a
+  login-node smoke ran every mode for 2 steps (`logs/gw_smoke5.log`).
+- Reading rule, fixed before any chain ran: control, joint_only and joint_block2
+  PASS, sabotage and sabotage_tl FAIL. Otherwise BLOCKED (reserved), no pilot.
+- Stop if the projected cost passes 330 CPU-h (estimate 220).
 
-**Next: Tom's call.**
-- KIM-268's next lever is the 10-cell reference (Decision log 2026-12-06).
-- **Open: whether to override the gate post hoc.** The proposal is to run Geweke (about
-  220 CPU-h) and then the pilot (about 650–700 CPU-h), with a scale for each dataset:
-  about 0.1 or more on ref_1 and ref_2, and 0.02–0.03 on ref_3. The stop line: if the
-  projection is still over 12k, sampler work stops. Tom then picks one of three:
-  gate 3 on (a) alone, the 10-cell reference, or reading only the lower bound.
-- Whether any of this branch lands is open.
-- Not run: item 4 (scale), Geweke and the pilot, about 900 CPU-h that was approved and
-  not spent.
-- **Outputs:** `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/`, with detached trees
-  `tree_<sha>` for each commit that ran.
+**Next.** Merge and read Geweke; on a pass, open the PR and launch the pilot
+(`pilot.jl setup` into `…/infercell-kim268-2026-12-08/pilot`, then 12 `exact` jobs).
+
+**Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
+target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
+±0.03, and the roughness moved to CoreATranscription. The δ = 0 check (job 22453598)
+showed the re-timing reproduces the path. Full suite at 3e557b2: job 22458098,
+39801/39801 in 2:37:49 under a 4.5 h limit.
 
 ## Earlier: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
 
