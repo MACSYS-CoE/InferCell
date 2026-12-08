@@ -11,8 +11,10 @@ are in `/fred/oz022/tkimpson/infercell-kim261-2026-12-08/` (`jobs.tsv`).
 - `src/organisms/syn3a/model/blocks.jl`: nine process blocks (transcription 486 CME
   reactions, translation 455, mRNA degradation 455, translocation 93, replication with
   DnaA 772, tRNA charging 84, amino-acid cost payment 20, metabolism 175 ODE fluxes and
-  805 constants, growth none). Each reaction's block is read off the tables, and an
-  unmatched reaction is an error. The published model has no division: the volume stops
+  805 constants, growth none). A reaction's block is its cost counter, or else a name rule
+  on the species it moves; an unmatched or doubly matched reaction is an error. The edges
+  declare rate-constant reads, counters, shared moved species, enzyme levels and the
+  membrane proteins (on their owner); not a propensity's reads of another block's species. The published model has no division: the volume stops
   at 6.70e-17 L. Relation to KIM-186's modules: `cme_replication` (8 constants) is the
   replication block, `cme_gene_expression` (25) is the other six CME blocks, and the four
   `ode_*` modules partition metabolism's 805.

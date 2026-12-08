@@ -20,7 +20,8 @@
 #     (DeferredCounterEdge), the species it moves that another block or the ODE also
 #     moves (MassEdge), the protein counts metabolism's enzyme levels read
 #     (CatalyticEdge), and the membrane proteins whose counts set the area, on the block
-#     that makes them (VolumeEdge). They do not declare a propensity's mass-action read of
+#     that owns them: translocation, or metabolism for the two ODE species (ptsg,
+#     ptsg_P) (VolumeEdge). They do not declare a propensity's mass-action read of
 #     another block's species (a gene in transcription, an mRNA in translation), nor the
 #     lipids' share of the area, which the writeback computes from metabolism's counts.
 #
@@ -201,12 +202,14 @@ function syn3a_blocks(m::Syn3AModel = syn3a_model())
         end
         push!(blocks, Syn3ABlock(b, desc, rx, ode_rx, sort!(collect(params)), edges, ReductionLabel[]))
     end
-    # The membrane proteins set the area: each is declared by the block that makes it
-    # (`VolumeEdge`'s contract): translocation, or metabolism for an ODE species, or
-    # growth for one nothing changes.
+    # The membrane proteins set the area: each is declared by the block that owns it
+    # (`VolumeEdge`'s contract): translocation, or metabolism for an ODE species. One
+    # with no single owner is an error.
     at = Dict(b.name => b for b in blocks)
     for i in m.memprot
-        push!(at[something(owner(i), :growth)].edges, VolumeEdge(species = sym(i), direction = :out))
+        b = owner(i)
+        b === nothing && error("membrane protein $(m.names[i]) has no single owning block")
+        push!(at[b].edges, VolumeEdge(species = sym(i), direction = :out))
     end
     return blocks
 end
