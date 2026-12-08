@@ -166,6 +166,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("syn3a/mean_field/test_syn3a_mean_field.jl")   # KIM-233: the full cell's mean field
         include("syn3a/engine/test_syn3a_blocks.jl")           # KIM-261: the full cell's process blocks
         include("syn3a/engine/test_syn3a_engine.jl")           # KIM-261: the native engine against SpeedyCell
+        include("syn3a/engine/test_syn3a_declarations.jl")     # KIM-261: what the native engine declares
         # KIM-261's whole cycles: gated, and run by test/run_syn3a_tests.slurm on 8 threads.
         get(ENV, "INFERCELL_SYN3A_TESTS", "false") == "true" && include("syn3a/engine/test_syn3a_cycle.jl")
         include("test_block1.jl")
