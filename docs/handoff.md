@@ -25,12 +25,17 @@ The issue stays In Progress, and the next step is Tom's call.
   joint_only 1.95 PASS; joint_block2 2.66 PASS (S_0779 mean); sabotage 3.11 FAIL;
   **sabotage_tl 2.79 PASS** (k_chg mean −18.817 against the prior's −18.718).
 - The move decorrelates k_chg: corr(start, last) is 0.779 in the control and −0.224
-  in joint_only.
+  in joint_only. sabotage_tl's k_chg mean is about 1.7 SE from joint_only's, and its
+  acceptance is the same (0.568 against 0.570): too little power, or a small term.
 
 **Options for Tom.**
 - **(a)** Double R to 128 for joint_only, joint_block2 and sabotage_tl (seeds 65–128),
-  about 125 CPU-h, with the rule unchanged. This changes the run size post hoc.
-  With z growing as √R, sabotage_tl's expected z is about 3.9.
+  about 125 CPU-h, with the rule unchanged. This changes the run size post hoc, and
+  pooling after a look is a sequential read (a fresh R = 128 costs about double). For
+  the pooled sabotage_tl to fail, the new 64 chains need about z > 1.45 on their own,
+  if z scales as √R. First measure the size of the sabotaged term (wide-target Δ
+  minus narrow-target Δ at w = 0.5, over a few prior draws): if it is a fraction of
+  a nat, no R will fail it, and a stronger sabotage or (c) is the choice.
 - **(b)** Accept the real modes' passes and run the pilot, about 650–700 CPU-h, noting
   that the test could not see the translation error. This is a post-hoc override of
   item 5's verify.

@@ -138,14 +138,19 @@ show that the k_chg/translation part is right. The pilot was not launched.
 **What the numbers show.**
 - **The move decorrelates k_chg.** corr(start, last) is 0.779 in the control and −0.224
   and −0.029 with the move.
-- **`sabotage_tl` moves k_chg, but not far enough to fail.** Its mean of ln k_chg is
-  −18.817, against −18.718 under the prior and −18.732 in joint_only. Both of k_chg's
-  tests sit at |z| = 2.79, under the 3.0 line. The error is real at this scale, but
-  this harness has too little power at R = 64 to fail it.
+- **`sabotage_tl` is not told apart from the real move.** Its mean of ln k_chg is
+  −18.817, against −18.718 under the prior and −18.732 in joint_only. Each mode's SE
+  on that mean is about 0.036 (|SC − MC| / |z|), so the gap to joint_only, −0.085, is
+  about 1.7 SE of the difference if the two are taken as independent. Its k_chg
+  acceptance, 0.568, is joint_only's (0.570). So either the test has too little power
+  at R = 64, or the wrongly scored term is small on the scaled-down M13. More chains
+  help only with the first.
 - **`sabotage` fails narrowly again** (3.11; KIM-265's run 2 gave 3.60), on k_chg's
   2nd moment this time, not k_b's.
-- **joint_block2's S_0779 mean is at 2.66.** It passes, but that is the largest |z| of
-  any real mode. In KIM-265's run 2 its worst test was 1.34.
+- **S_0779 is the worst test in both real joint modes, with the same sign:** 1.85 and
+  1.95 in joint_only, 2.66 and 2.38 in joint_block2, against 1.07 and 0.94 in the
+  control. All pass. In KIM-265's run 2, joint_block2's worst test was 1.34. The cause
+  is not known.
 - **One control chain was lost again.** Chain 29 (job 22483600) threw at block 2's
   promoter-ceiling guard: θ = 154.44 against the ceiling of 153.08, as in KIM-265's
   run 2. Chains 30–32 were rerun (job 22484882), so the control has R = 63.
