@@ -114,3 +114,38 @@ with KIM-265's narrow target (translation's density counted in time, as if it we
 centred). The reading rule, fixed before any chain ran: the three real modes
 (control, joint_only, joint_block2) PASS and both sabotages FAIL. Otherwise the
 pilot does not run.
+
+## KIM-268 results: the real modes PASS, but `sabotage_tl` also PASSES, so the pilot does not run
+
+At aa2de34: jobs 22483593–22483678 (16 jobs of 4 chains per mode, 5 outdirs under
+`/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/`) and 22484882. The merge
+logs are in `geweke/<mode>/merge.log`. The run took 203.1 CPU-h by sacct, against the
+220 estimate.
+
+| mode | R | max \|z\| | worst test | k_chg z (1st, 2nd) | acceptance k_b, k_chg | k_chg corr(start, last) | verdict |
+|---|---|---|---|---|---|---|---|
+| control (no joint move) | 63 | 1.28 | krnadeg mean | −0.55, 0.54 | — | 0.779 | PASS |
+| joint_only | 64 | 1.95 | S_0779 2nd moment | −0.39, 0.40 | 0.738, 0.570 | −0.224 | PASS |
+| joint_block2 | 64 | 2.66 | S_0779 mean | 0.75, −0.75 | 0.737, 0.559 | −0.029 | PASS |
+| sabotage (prior term dropped) | 64 | 3.11 | k_chg 2nd moment | −2.57, 3.11 | 0.948, 0.697 | −0.048 | FAIL |
+| sabotage_tl (translation scored as centred) | 64 | 2.79 | k_chg mean and 2nd moment | −2.79, 2.79 | 0.732, 0.568 | −0.148 | **PASS** |
+
+**By the rule fixed before the run, this is a stop.** The three real modes pass and
+`sabotage` fails, but `sabotage_tl` passes. At this run size the test cannot see the
+error that the wider S invites, so the passes of joint_only and joint_block2 do not
+show that the k_chg/translation part is right. The pilot was not launched.
+
+**What the numbers show.**
+- **The move decorrelates k_chg.** corr(start, last) is 0.779 in the control and −0.224
+  and −0.029 with the move.
+- **`sabotage_tl` moves k_chg, but not far enough to fail.** Its mean of ln k_chg is
+  −18.817, against −18.718 under the prior and −18.732 in joint_only. Both of k_chg's
+  tests sit at |z| = 2.79, under the 3.0 line. The error is real at this scale, but
+  this harness has too little power at R = 64 to fail it.
+- **`sabotage` fails narrowly again** (3.11; KIM-265's run 2 gave 3.60), on k_chg's
+  2nd moment this time, not k_b's.
+- **joint_block2's S_0779 mean is at 2.66.** It passes, but that is the largest |z| of
+  any real mode. In KIM-265's run 2 its worst test was 1.34.
+- **One control chain was lost again.** Chain 29 (job 22483600) threw at block 2's
+  promoter-ceiling guard: θ = 154.44 against the ceiling of 153.08, as in KIM-265's
+  run 2. Chains 30–32 were rerun (job 22484882), so the control has R = 63.

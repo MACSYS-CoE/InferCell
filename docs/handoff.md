@@ -2,11 +2,12 @@
 
 ## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/09)
 
-**State.** Tom overrode the failed probe gate post hoc on 2026-12-08 (Decision log
-(from 2026-12-05), entry 2026-12-08). Items 4–6 run under the night-manager plan
-(comment on KIM-268). Item 4 is done; Geweke (item 5) is running; the pilot (item 6)
-starts only if Geweke passes. The branch is
-`tomkimpson/kim-268-exact-sampler-re-time-translation-with`; no PR yet.
+**State: BLOCKED at Geweke (reserved), 2026-12-09.** Tom overrode the failed probe
+gate post hoc on 2026-12-08 (Decision log (from 2026-12-05), entry 2026-12-08). Item 4
+is done. Geweke ran: the three real modes PASS and `sabotage` FAILS, but `sabotage_tl`
+PASSES (max |z| 2.79), so by the rule fixed before the run the pilot did not launch.
+The branch is `tomkimpson/kim-268-exact-sampler-re-time-translation-with`; no PR.
+The issue stays In Progress, and the next step is Tom's call.
 
 **Item 4: k_chg's scale per dataset** (aa2de34, from probe jobs 22445741/2).
 - w = 0.1 on ref_1 and ref_2, 0.03 on ref_3; 5 proposals per sweep; k_b keeps 0.1.
@@ -16,20 +17,27 @@ starts only if Geweke passes. The branch is
   `JOINT_SCALES[:k_chg]` before KIM-245's `run_exact`. A login-node smoke showed
   `joint_moves(g)` carries the set w on each dataset, and a changed file is refused.
 
-**Item 5: Geweke** (jobs 22483593–22483678, at aa2de34, from
-`/fred/oz022/tkimpson/infercell-kim268-2026-12-08/tree_aa2de34`).
-- Run 2's design: 5 modes (control, joint_only, joint_block2, sabotage,
-  sabotage_tl) × 64 chains × L = 40, seed0 265_500_000. Outdirs
-  `…/infercell-kim268-2026-12-08/geweke/<mode>`; merge with
-  `geweke_joint.jl merge <outdir> <mode>`.
-- On the scaled-down M13, k_chg's S is charging plus CoreATranslation_1–3; a
-  login-node smoke ran every mode for 2 steps (`logs/gw_smoke5.log`).
-- Reading rule, fixed before any chain ran: control, joint_only and joint_block2
-  PASS, sabotage and sabotage_tl FAIL. Otherwise BLOCKED (reserved), no pilot.
-- Stop if the projected cost passes 330 CPU-h (estimate 220).
+**Item 5: Geweke** (jobs 22483593–22483678 and 22484882, at aa2de34; 203.1 CPU-h).
+- Run 2's design: 5 modes × 64 chains × L = 40, seed0 265_500_000. Outdirs
+  `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/<mode>`, each with a
+  `merge.log`. Table: `geweke_result.md`, last section.
+- control 1.28 PASS (R = 63; chain 29 hit block 2's promoter-ceiling guard again);
+  joint_only 1.95 PASS; joint_block2 2.66 PASS (S_0779 mean); sabotage 3.11 FAIL;
+  **sabotage_tl 2.79 PASS** (k_chg mean −18.817 against the prior's −18.718).
+- The move decorrelates k_chg: corr(start, last) is 0.779 in the control and −0.224
+  in joint_only.
 
-**Next.** Merge and read Geweke; on a pass, open the PR and launch the pilot
-(`pilot.jl setup` into `…/infercell-kim268-2026-12-08/pilot`, then 12 `exact` jobs).
+**Options for Tom.**
+- **(a)** Double R to 128 for joint_only, joint_block2 and sabotage_tl (seeds 65–128),
+  about 125 CPU-h, with the rule unchanged. This changes the run size post hoc.
+  With z growing as √R, sabotage_tl's expected z is about 3.9.
+- **(b)** Accept the real modes' passes and run the pilot, about 650–700 CPU-h, noting
+  that the test could not see the translation error. This is a post-hoc override of
+  item 5's verify.
+- **(c)** Stop the sampler work and take the stop line: gate 3 on (a) alone, the
+  10-cell reference, or reading only the lower bound.
+- The pilot's outdir is set up (`…/pilot`, `kchg_scales.tsv`), and
+  `submit_pilot.sh <tree>` launches the 12 jobs.
 
 **Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
 target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
