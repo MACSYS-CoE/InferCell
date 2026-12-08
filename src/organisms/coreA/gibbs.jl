@@ -16,6 +16,10 @@ One sweep is a systematic scan:
    at the new θ, which the next sweep's block 3 reads through the bulk term.
 4. Every cell's t = 0 driver is rebuilt at the new θ by writing all of θ onto a
    pristine snapshot, so transcription's starting constants are re-derived.
+5. **The joint move** (KIM-265), for each of M13's `k_chg` and `k_b` that is free:
+   the rate and its module's paths move together ([`joint_rate_move!`](@ref)), so
+   the rate is not pinned by counts drawn at its current value. A chain with neither
+   (M0, the reduced model) makes no joint move and draws nothing for one.
 
 A chain starts from a path drawn by plain SMC with transcript weights only, at a
 starting θ. Any path that meets every observed count has positive density, so
@@ -206,13 +210,21 @@ function gibbs_init(rng::AbstractRNG, g::GibbsSetup; cme::AbstractVector, u::Abs
 end
 
 """
-    gibbs_sweep!(s, g; threads = Threads.nthreads() > 1) -> s
+    gibbs_sweep!(s, g; threads = Threads.nthreads() > 1, joint = true,
+                 joint_proposals = JOINT_PROPOSALS, joint_scales = JOINT_SCALES, block2_skip = Symbol[]) -> s
 
-One sweep of the chain: block 3 cell by cell, block 1, block 2, then the cells'
-drivers rebuilt at the new θ. Appends to `s.trace` the new values, which windows
-of which cells changed, and each block's seconds.
+One sweep of the chain: block 3 cell by cell, block 1, block 2, the cells' drivers
+rebuilt at the new θ, then the joint move for each target in
+[`joint_moves`](@ref), `joint_proposals` steps each (`joint = false` turns it off).
+Appends to `s.trace` the new values, which windows of which cells changed, each
+block's seconds, and each joint target's accepted steps.
+
+`block2_skip` names rate constants block 2 leaves alone, so a test can check the
+joint move as their only update.
 """
-function gibbs_sweep!(s::GibbsState, g::GibbsSetup; threads::Bool = Threads.nthreads() > 1)
+function gibbs_sweep!(s::GibbsState, g::GibbsSetup; threads::Bool = Threads.nthreads() > 1,
+                      joint::Bool = true, joint_proposals::Integer = JOINT_PROPOSALS,
+                      joint_scales = JOINT_SCALES, block2_skip = Symbol[])
     rng = s.rng
     C = length(s.paths)
     T = size(g.bulk, 2)
@@ -247,6 +259,7 @@ function gibbs_sweep!(s::GibbsState, g::GibbsSetup; threads::Bool = Threads.nthr
         ceiling = TURNOVER_CEILING / RNAPOL_KCAT
         npromoters = length(g.tmap.births)
         for (k, js) in enumerate(g.cme_reactions)
+            g.cme[k] in block2_skip && continue
             bound = k <= npromoters ? ceiling : Inf
             cme[k] = rate_update(rng, cme[k], sum(st.counts[js]), sum(st.exposure[js]),
                                  g.cme_priors[k]; bound)
@@ -262,9 +275,17 @@ function gibbs_sweep!(s::GibbsState, g::GibbsSetup; threads::Bool = Threads.nthr
         s.latents = st.latents
         s.bases = _gibbs_bases(g, s.cme, s.u; threads)
     end
+    moves = joint ? joint_moves(g; scales = joint_scales) : JointMove[]
+    accepted = Pair{Symbol, Int}[]
+    tj = @elapsed for mv in moves
+        push!(accepted, mv.name => joint_rate_move!(s, g, mv; proposals = joint_proposals,
+                                                    threads))
+    end
     s.sweep += 1
     push!(s.trace, (sweep = s.sweep, cme = copy(s.cme), u = copy(s.u), σ = s.σ,
-                    changed = changed, seconds = (b3 = t3, b1 = t1, b2 = t2, rebuild = tb)))
+                    changed = changed,
+                    seconds = (b3 = t3, b1 = t1, b2 = t2, rebuild = tb, joint = tj),
+                    joint = (; accepted...)))
     return s
 end
 

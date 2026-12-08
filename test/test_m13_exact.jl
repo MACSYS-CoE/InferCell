@@ -288,3 +288,151 @@ end
 end
 
 end
+
+# KIM-265: the joint move for k_b and k_chg with their paths
+# (src/organisms/coreA/noncentred.jl). The heavy Geweke run of the move is
+# dev/scripts/m13_exact_mix/geweke_joint.jl's.
+include(joinpath(@__DIR__, "..", "dev", "scripts", "m13_exact_mix", "geweke_joint.jl"))
+
+# A scaled-down M13 chain state at a prior draw, with its data and paths drawn
+# from p(X, y | θ), as a Geweke step starts.
+function m13x_state(seed; ncells = 2, windows = 2)
+    g = geweke_setup(; ncells, windows, N = 4)
+    rng = Xoshiro(seed)
+    cme, u, σ = geweke_prior(rng, g)
+    gl, paths, latents, bases = geweke_data(rng, g, cme, u, σ)
+    s = GibbsState(copy(cme), copy(u), σ, paths, latents, bases, 0, Xoshiro(seed + 1),
+                   NamedTuple[])
+    return gl, s
+end
+
+# Each transcript's births and deaths per window, which the data pin.
+m13x_tx_counts(path, tm) =
+    [count(in(js), w.reactions) for w in path, js in vcat([[b] for b in tm.births],
+                                                           [[d] for d in tm.deaths])]
+
+@testset "Joint rate–path move (KIM-265)" begin
+
+@testset "the move's channels" begin
+    gl, s = m13x_state(265_001)
+    moves = joint_moves(gl)
+    @test [mv.name for mv in moves] == [:k_chg, :k_b]
+    labels = first(s.bases).events.labels
+    chg, kb = moves
+    @test labels[chg.channels] == [:TrnaChargingJump_1]
+    @test chg.channels == InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_chg)
+    @test sort(kb.channels) == sort(gl.tmap.walk)          # the whole walk and its fork
+    @test issubset(InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_b), kb.channels)
+    # M0 has neither rate, so its chain makes no joint move.
+    @test isempty(joint_moves(geweke_setup(; ncells = 1, windows = 1, N = 3, control = true)))
+end
+
+@testset "clocks and back at an unchanged θ" begin
+    gl, s = m13x_state(265_002)
+    labels = first(s.bases).events.labels
+    T = size(gl.bulk, 2)
+    nS = Dict{Symbol, Int}()
+    for mv in joint_moves(gl), c in eachindex(s.paths)
+        full = join_path(s.paths[c], labels)
+        cl, ft, fk, lp, lat, slp = InferCell._nc_extract(s.bases[c], full, mv.channels, T,
+                                                         gl.window, gl.rows, Xoshiro(1))
+        nS[mv.name] = get(nS, mv.name, 0) + count(in(mv.channels), full.reactions)
+        # Centred and S densities add to the replay's, and the latents are the chain's.
+        d = restore(s.bases[c])
+        @test lp + slp ≈ path_logdensity(replay!(d, full, T * gl.window; density = true)) rtol = 1e-12
+        @test lat ≈ s.latents[c] rtol = 1e-12
+        # Re-timed from the clocks at the same θ: the same path, density and latents.
+        tt, rr, lp2, lat2 = InferCell._nc_retime(s.bases[c], ft, fk, mv.channels, cl, T,
+                                                 gl.window, gl.rows)
+        @test rr == full.reactions
+        @test maximum(abs, tt .- full.times; init = 0.0) <= 1e-9 * 60T
+        @test lp2 ≈ lp rtol = 1e-9
+        @test lat2 ≈ lat rtol = 1e-9
+    end
+    @test nS[:k_chg] > 0 && nS[:k_b] > 0          # both moves have firings to re-time
+end
+
+@testset "a proposal keeps the data's transcripts and re-splits its windows" begin
+    gl, s = m13x_state(265_003)
+    labels = first(s.bases).events.labels
+    T = size(gl.bulk, 2)
+    for mv in joint_moves(gl), δ in (-0.5, 0.5)
+        cme1 = copy(s.cme)
+        cme1[mv.k] *= exp(δ)
+        bases1 = InferCell._gibbs_bases(gl, cme1, s.u; threads = false)
+        for c in eachindex(s.paths)
+            full = join_path(s.paths[c], labels)
+            cl, ft, fk = InferCell._nc_extract(s.bases[c], full, mv.channels, T, gl.window,
+                                               gl.rows, Xoshiro(2))
+            tt, rr, lp1, lat1 = InferCell._nc_retime(bases1[c], ft, fk, mv.channels, cl, T,
+                                                     gl.window, gl.rows)
+            p1 = JumpPath(tt, rr, labels)
+            ws = window_events(p1, T; window = gl.window * first(bases1).interval)
+            @test join_path(ws, labels).times == p1.times
+            @test m13x_tx_counts(ws, gl.tmap) == m13x_tx_counts(s.paths[c], gl.tmap)
+            # The centred firings are where they were.
+            keep = .!in(mv.channels).(rr)
+            @test tt[keep] == full.times[.!in(mv.channels).(full.reactions)]
+            @test isfinite(lp1)
+            # Round trip at θ′: the proposed path, re-extracted at the proposed θ, gives
+            # back its centred density, its latents, its fixed firings and the clock
+            # points it was timed from; with the S density it is the full replay's.
+            cl2, ft2, fk2, lpb, latb, slpb = InferCell._nc_extract(bases1[c], p1, mv.channels,
+                                                                   T, gl.window, gl.rows,
+                                                                   Xoshiro(3))
+            @test lpb ≈ lp1 rtol = 1e-9
+            @test latb ≈ lat1 rtol = 1e-9
+            @test ft2 == ft && fk2 == fk
+            @test lpb + slpb ≈ path_logdensity(replay!(restore(bases1[c]), p1, T * gl.window;
+                                                       density = true)) rtol = 1e-9
+            for j in eachindex(mv.channels)
+                n = length(cl2.points[j]) - 1           # the last point is a fresh residual
+                @test cl2.points[j][1:n] ≈ cl.points[j][1:n] rtol = 1e-9
+            end
+        end
+    end
+end
+
+@testset "the move accepts, and is the same threaded, unthreaded and resumed" begin
+    # Two cells, so the threaded move really splits its cells across threads; one
+    # window keeps this light, since the suite is near its time limit.
+    gl, s0 = m13x_state(265_004; ncells = 2, windows = 1)
+    accepted = Dict{Symbol, Int}()
+    for mv in joint_moves(gl)
+        s = deepcopy(s0)
+        accepted[mv.name] = joint_rate_move!(s, gl, mv; proposals = 10, threads = false)
+        @test all(isfinite, s.cme)
+    end
+    @test accepted[:k_chg] > 0 && accepted[:k_b] > 0
+    # Two sweeps unthreaded, threaded, and resumed from a checkpoint after the first.
+    sa, sb, sc = deepcopy(s0), deepcopy(s0), deepcopy(s0)
+    for _ in 1:2
+        gibbs_sweep!(sa, gl; threads = false, joint_proposals = 2)
+        gibbs_sweep!(sb, gl; threads = true, joint_proposals = 2)
+    end
+    gibbs_sweep!(sc, gl; threads = false, joint_proposals = 2)
+    sc = gibbs_resume(gibbs_checkpoint(sc), gl; threads = false)
+    gibbs_sweep!(sc, gl; threads = false, joint_proposals = 2)
+    for x in (sb, sc)
+        @test x.cme == sa.cme && x.u == sa.u && x.σ == sa.σ
+        @test all(x.paths[c][m].times == sa.paths[c][m].times
+                  for c in eachindex(sa.paths) for m in eachindex(sa.paths[c]))
+        @test x.latents == sa.latents
+        @test [t.joint for t in x.trace] == [t.joint for t in sa.trace]
+    end
+    @test haskey(sa.trace[end].seconds, :joint)
+    @test keys(sa.trace[end].joint) == (:k_chg, :k_b)
+end
+
+@testset "Geweke of the joint move, light run" begin
+    # Two steps of one chain on one cell and one window, with the joint move as the
+    # only update of k_b and k_chg: the machinery runs and every draw is finite. The
+    # heavy run with the frozen rule is geweke_joint.jl's.
+    g = geweke_setup(; ncells = 1, windows = 1, N = 3)
+    draws, accepted = joint_chain(Xoshiro(265_005), g, 2, "joint_only")
+    @test size(draws) == (3, 8)
+    @test all(isfinite, draws)
+    @test keys(accepted) ⊇ Set([:k_b, :k_chg])
+end
+
+end
