@@ -57,6 +57,9 @@ function _syn3a_load_engine(m::Syn3AModel)
     cme = SSA.load_lm_export(joinpath(dir, "cme"))
     cme.species == m.names || error("the SSA's species are not the model definition's")
     cme.x0 == Int32.(m.x0) || error("the SSA's initial counts are not the model definition's")
+    # The hook ODE is compiled from the vendored tables (ode.jl), so the model must be theirs.
+    m.ode_ids == SYN3A_FLUX_ODE_IDS && m.enzyme_nodes == SYN3A_FLUX_ENZYME_NODES && m.S == _SYN3A_STOICH ||
+        error("the model's ODE tables are not the vendored ones the engine's hook ODE is compiled from")
     blocks = syn3a_blocks(m)
     length(cme.net.kind) == m.nr || error("the SSA's network has $(length(cme.net.kind)) reactions, not $(m.nr)")
     reaction_block = Vector{Symbol}(undef, m.nr)
