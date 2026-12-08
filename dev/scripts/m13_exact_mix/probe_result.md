@@ -286,3 +286,38 @@ Commit 3e36ba0, job 22445742, 2026-12-08T15:52:54.709. ln k_chg = -12.8194. Per 
 | DnaAOriginWalk_2 | 721 | 0.000 | 0.000 | -0.000 |
 | DnaAOriginWalk_7 | 748 | 0.000 | 0.000 | -0.000 |
 | DnaAOriginWalk_12 | 704 | 0.000 | -0.000 | 0.000 |
+
+## KIM-268 follow-up: does re-timing at δ = 0 give back the current path? (job 22453598)
+
+ref_3 chain 1, run at 407c30d (`diag_chg.jl` with the δ list `0,-1e-4,1e-4`), took 17:38.
+Tom asked for it after the gate failed, to tell real roughness from a re-timing defect.
+
+- **At δ = 0 the move gives back the path.** Δ target, Δ centred and Δ bulk are all
+  0.000. Every cell has the same number of firings, and S has 5,461,553 against
+  5,461,553.
+  - The times differ by at most 4.79e-11 s, which is round-off. That is why the exact
+    bitwise match counts 0 of 50 cells.
+  - Reaction labels were not compared on their own. The per-module Δ of 0.000 at
+    δ = 0 is consistent with the same sequence.
+- **Δ is continuous at 0.** It is −0.029 at −1e-4 and −0.027 at +1e-4. With the main
+  probe, Δ falls about linearly in |δ|, at roughly 270–400 per unit ln k_chg, out to
+  ±0.01: −0.03 at ±1e-4, −0.4 at ±0.001, −1.2 to −1.5 at ±0.005, −3.6 to −3.8 at ±0.01.
+  It then recovers to −1.25 to −1.5 at ±0.02.
+- **So the roughness is real, not a defect in the re-timing.** The current point sits
+  on a cusp about 0.01 wide and 3–4 deep, in a target that is otherwise far wider
+  than KIM-265's.
+
+# k_chg's joint-move target on KIM-245's ref_3 chain 1, split by reaction
+
+S = TrnaChargingJump_1, CoreATranslation_1, CoreATranslation_2, CoreATranslation_3 (5461553 firings over the cells).
+
+Commit 407c30d, job 22453598, 2026-12-08T17:43:05.395. ln k_chg = -12.8194. Per module, Δ(Σ log λ) − Δ(exposure), summed over the cells; then the reactions with the largest |Δ| at δ = ±0.01.
+
+| δ | Δ target | Δ prior | Δ centred | Δ bulk | CoreATranscription | CoreATranscriptDecay | DnaAOriginWalk | S firings | seconds |
+|---|---|---|---|---|---|---|---|---|---|
+| +0.000 | 0.000 | 0.000 | 0.000 | 0.000 | -0.000 | -0.000 | 0.000 | 5461553 | 180.0 |
+
+At δ = 0: 0 of 50 cells' re-timed paths equal the current path exactly; the largest |Δt| over matched-length cells is 4.79e-11 s; 0 cells have a different number of firings; S firings 5461553 against 5461553.
+
+| -0.000 | -0.029 | -0.000 | -0.005 | -0.024 | -0.005 | -0.000 | -0.000 | 5460650 | 179.6 |
+| +0.000 | -0.027 | 0.000 | -0.010 | -0.017 | -0.010 | -0.000 | -0.000 | 5462813 | 177.9 |
