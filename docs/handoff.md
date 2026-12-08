@@ -12,8 +12,12 @@ merged. The issue stays In Progress.
   jump module whose rate constant reads a species that S produces. For k_chg that gives
   charging plus CoreATranslation_1, _2 and _3. k_b's S is unchanged. An observed
   reaction in S is an error.
-- **Tests.** `test_m13_exact.jl` alone passed 8089/8089 and 160/160 (job 22445594).
-  When this note was written, the full suite (job 22445595) was still running.
+- **Tests.** `test_m13_exact.jl` alone passed 8089/8089 and 160/160 in 592 s (job
+  22445594). Main's copy of the file took 696 s (job 22458097). The full suite at
+  3e557b2 passed 39801/39801 in 2:37:49 (job 22458098, run with a 4.5 h limit). An
+  earlier run, job 22445595, hit the 3 h limit with no failure printed. Suites on this
+  cluster now run 2:08–2:57, so the 3 h limit in `test/run_tests.slurm` is tight for
+  every branch.
 - **The probe's grid** (3e36ba0). `diag_chg.jl` now runs from ±0.001 to ±0.3 and gives
   the move's Δ target.
 - **A second Geweke sabotage**, `sabotage_tl` in `geweke_joint.jl`, is committed but
@@ -26,13 +30,20 @@ merged. The issue stays In Progress.
   at +0.01.
 - **The roughness has moved to CoreATranscription** (centred Δ −3.65 at −0.01).
   Transcription owns the observed births and deaths, so it cannot join S.
-- **Δ is already −0.4 at ±0.001.** Whether re-timing at δ = 0 reproduces the current path
-  on ref_3 is not settled. A run at δ = 0 and ±1e-4 costs under 1 CPU-h and would
-  settle it.
+- **The δ = 0 check** (job 22453598, at 407c30d; `probe_result.md` at 14cc3e8). At δ = 0
+  the re-timed path is the current one: Δ is 0.000, the firing counts are equal
+  (5,461,553), and the times differ by at most 4.79e-11 s. At ∓1e-4, Δ is −0.029 and
+  −0.027. So the re-timing is sound, and the roughness is a true feature of the target:
+  a cusp about 0.01 wide and 3–4 deep. The check took about 1.5 CPU-h, not the
+  "under 1" I estimated.
 
 **Next: Tom's call.**
 - KIM-268's next lever is the 10-cell reference (Decision log 2026-12-06).
-- Before that, the small δ = 0 check.
+- **Open: whether to override the gate post hoc.** The proposal is to run Geweke (about
+  220 CPU-h) and then the pilot (about 650–700 CPU-h), with a scale for each dataset:
+  about 0.1 or more on ref_1 and ref_2, and 0.02–0.03 on ref_3. The stop line: if the
+  projection is still over 12k, sampler work stops. Tom then picks one of three:
+  gate 3 on (a) alone, the 10-cell reference, or reading only the lower bound.
 - Whether any of this branch lands is open.
 - Not run: item 4 (scale), Geweke and the pilot, about 900 CPU-h that was approved and
   not spent.
