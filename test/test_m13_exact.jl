@@ -319,9 +319,15 @@ m13x_tx_counts(path, tm) =
     @test [mv.name for mv in moves] == [:k_chg, :k_b]
     labels = first(s.bases).events.labels
     chg, kb = moves
-    @test labels[chg.channels] == [:TrnaChargingJump_1]
-    @test chg.channels == InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_chg)
+    # KIM-268: k_chg re-times charging, the translations whose rate constants read
+    # charged tRNA, and translocation, which reads ptsG translation's product.
+    @test labels[chg.channels] == [:TrnaChargingJump_1, :CoreATranslation_1,
+                                   :CoreATranslation_2, :CoreATranslation_3]
+    @test issubset(InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_chg), chg.channels)
     @test sort(kb.channels) == sort(gl.tmap.walk)          # the whole walk and its fork
+    # A reaction whose firings meet the data is never re-timed.
+    @test_throws ArgumentError joint_channels(gl.models, labels, :k_chg;
+                                              observed = chg.channels[2:2])
     @test issubset(InferCell.block2_reactions(gl.models, labels, gl.tmap, :k_b), kb.channels)
     # M0 has neither rate, so its chain makes no joint move.
     @test isempty(joint_moves(geweke_setup(; ncells = 1, windows = 1, N = 3, control = true)))
