@@ -164,6 +164,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_m13_exact.jl")   # KIM-242 fills it
         include("test_m13_route.jl")   # KIM-243 fills it
         include("syn3a/mean_field/test_syn3a_mean_field.jl")   # KIM-233: the full cell's mean field
+        include("syn3a/engine/test_syn3a_blocks.jl")           # KIM-261: the full cell's process blocks
         include("test_block1.jl")
         include("test_fixed_path_kink.jl")
         include("test_csmc.jl")
