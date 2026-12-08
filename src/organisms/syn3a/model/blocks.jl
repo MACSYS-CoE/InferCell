@@ -4,18 +4,25 @@
 # The mean field (`../mean_field/`) and the native engine (`../engine/`) both run on
 # the definition the blocks partition.
 #
-# Every assignment is read off the tables, never listed by hand:
-#   - a CME reaction's block is its class in the tables: the cost counter it produces
-#     (`inventory.md`'s rate families), or the species it moves (DnaA at the origin,
-#     the synthetases' cycles, the amino-acid cost payments). A reaction that matches
-#     no rule, or more than one, is an error;
+# Every assignment follows a rule over the tables; nothing is listed reaction by reaction:
+#   - a CME reaction's block is the cost counter it produces (`inventory.md`'s rate
+#     families), or else a name rule on the species it moves (DnaA and ssDNA sites at the
+#     origin, the synthetases' complexes, the amino-acid cost payments). A reaction that
+#     matches no rule, or more than one, is an error, and the test pins each block's size,
+#     so a reworded export that moves a reaction shows up there;
 #   - every ODE reaction is metabolism;
 #   - a named constant belongs to the block whose rates read it: a CME constant through
 #     the rate DAG's `param` leaves, an ODE constant through its `K__i` token in the
 #     fluxes. A constant read by two blocks would belong to both, which the test
 #     `test/syn3a/engine/test_syn3a_blocks.jl` refuses;
-#   - the edges are generated from what each block's rates read and its reactions
-#     change.
+#   - the edges are generated, and they declare: the counts a block's rate constants
+#     read (RateConstantEdge), the cost counters it accrues and what paying them moves
+#     (DeferredCounterEdge), the species it moves that another block or the ODE also
+#     moves (MassEdge), the protein counts metabolism's enzyme levels read
+#     (CatalyticEdge), and the membrane proteins whose counts set the area, on the block
+#     that makes them (VolumeEdge). They do not declare a propensity's mass-action read of
+#     another block's species (a gene in transcription, an mRNA in translation), nor the
+#     lipids' share of the area, which the writeback computes from metabolism's counts.
 #
 # Growth has no reaction and no named constant: the surface area and the volume follow
 # from the lipid and membrane-protein counts at each hook. The published model has no
@@ -30,7 +37,8 @@ One process block of the full syn3A model.
 - `cme_reactions`, `ode_reactions`: its reactions, as indices into the CME reaction
   table and the ODE flux table.
 - `params`: its named constants, as indices into `syn3a_param_names`.
-- `edges`: its couplings to the rest of the cell, as `CouplingEdge`s.
+- `edges`: its declared couplings, as `CouplingEdge`s (what is declared and what is
+  not: this file's header).
 - `reductions`: what it departs from the published model in (none of the blocks
   does: the engine's own departures are `route_declarations(::Syn3AEngine)`'s).
 """
@@ -154,7 +162,7 @@ function syn3a_blocks(m::Syn3AModel = syn3a_model())
             push!(edges, RateConstantEdge(species = sym(i), direction = :in, peer = owner(i)))
         end
         # What its reactions change: the counters it accrues (paid at the hook), and the
-        # species it moves that something else also moves or reads.
+        # species it moves that another block, or the ODE, also moves.
         net = Dict{Int, Set{Int}}()
         for j in rx, e in m.ptr[j]:(m.ptr[j + 1] - 1)
             push!(get!(net, m.row[e], Set{Int}()), Int(sign(m.coef[e])))
@@ -190,15 +198,15 @@ function syn3a_blocks(m::Syn3AModel = syn3a_model())
                                                param_slot = Symbol("N__", node)))
                 end
             end
-        elseif b === :growth
-            for (i, _) in m.lipids
-                push!(edges, MassEdge(species = sym(i), direction = :in, peer = :metabolism))
-            end
-            for i in m.memprot
-                push!(edges, VolumeEdge(species = sym(i), direction = :out))
-            end
         end
         push!(blocks, Syn3ABlock(b, desc, rx, ode_rx, sort!(collect(params)), edges, ReductionLabel[]))
+    end
+    # The membrane proteins set the area: each is declared by the block that makes it
+    # (`VolumeEdge`'s contract): translocation, or metabolism for an ODE species, or
+    # growth for one nothing changes.
+    at = Dict(b.name => b for b in blocks)
+    for i in m.memprot
+        push!(at[something(owner(i), :growth)].edges, VolumeEdge(species = sym(i), direction = :out))
     end
     return blocks
 end

@@ -36,7 +36,9 @@ using InferCell: syn3a_model, syn3a_blocks, syn3a_param_names, SYN3A_BLOCKS, Syn
         @test all(e -> e isa InferCell.CouplingEdge, b.edges)
         @test isempty(b.reductions)
     end
-    # Growth's outbound volume edges are the membrane proteins.
-    growth = only(filter(b -> b.name === :growth, blocks))
-    @test count(e -> e isa InferCell.VolumeEdge, growth.edges) == length(m.memprot)
+    # Each membrane protein's outbound volume edge is declared once, by the block that
+    # makes it (translocation), or by growth where no block changes it.
+    vol = [(b.name, e.species) for b in blocks for e in b.edges if e isa InferCell.VolumeEdge]
+    @test sort!(last.(vol)) == sort!(Symbol.(m.names[m.memprot]))
+    @test issubset(unique(first.(vol)), (:translocation, :metabolism, :growth))
 end
