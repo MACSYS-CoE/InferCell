@@ -15,6 +15,7 @@ using InferCell: syn3a_engine, REDUCTION_CATEGORIES
     @test all(l -> l.category in REDUCTION_CATEGORIES, labels)
     @test all(l -> occursin("SpeedyCell's choice", l.description), labels)
     @test occursin("GillespieDSolver", labels[1].description) && occursin("in distribution", labels[1].description)
-    @test occursin("FBDF", labels[2].description) && occursin("lsoda", labels[2].description)
+    @test occursin("FBDF", labels[2].description) && occursin("lsoda", labels[2].description) &&
+          occursin("rtol 1e-6", labels[2].description)
     @test occursin("uint32", labels[3].description)
 end

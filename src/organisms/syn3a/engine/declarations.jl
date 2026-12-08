@@ -10,8 +10,8 @@
 # component check at fixed states passes at 1e-12 (test_syn3a_engine.jl). So the list of
 # its departures from SpeedyCell is empty. What it declares instead are the departures
 # from the published model (Minimal_Cell at db048ac on Lattice Microbes) it inherits from
-# SpeedyCell, as SpeedyCell documents them (syn3a-ensemble spec §3, "Hooks happen only at
-# events" and the uint32 divergence, and its checks C2 and C4), each saying it is
+# SpeedyCell, as SpeedyCell documents them (syn3a-ensemble spec §3's uint32 divergence,
+# and its checks C2 and C4), each saying it is
 # SpeedyCell's, so that T2 sees them on this route.
 function route_declarations(e::Syn3AEngine)
     return [
@@ -24,7 +24,8 @@ function route_declarations(e::Syn3AEngine)
         ReductionLabel(:formalism, :hook_ode_solver,
             "the hook's 146-species ODE is integrated by FBDF with a sparse KLU " *
             "factorization at rtol $(SYN3A_ODE_RTOL), atol $(SYN3A_ODE_ATOL) mM, where the " *
-            "published model calls scipy's lsoda at the same tolerances; SpeedyCell's " *
+            "published model calls scipy's lsoda at its defaults (rtol 1e-6, atol 1e-12); " *
+            "SpeedyCell's " *
             "choice (its check C2, docs/ode-solver-choice.md)"),
         ReductionLabel(:rounding_policy, :signed_counts,
             "a count that a writeback or a payment takes below zero stays negative, where " *
