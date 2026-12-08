@@ -321,3 +321,30 @@ At δ = 0: 0 of 50 cells' re-timed paths equal the current path exactly; the lar
 
 | -0.000 | -0.029 | -0.000 | -0.005 | -0.024 | -0.005 | -0.000 | -0.000 | 5460650 | 179.6 |
 | +0.000 | -0.027 | 0.000 | -0.010 | -0.017 | -0.010 | -0.000 | -0.000 | 5462813 | 177.9 |
+
+## KIM-268 item 4: k_chg's scale per dataset, from the probe
+
+The scale is fixed here, before the pilot, from the two Δ tables above (jobs 22445741
+on ref_1 and 22445742 on ref_3, at 3e36ba0). `scale_from_probe.jl` gives the expected
+acceptance E[min(1, exp Δ(δ))], δ ~ N(0, w²), with Δ interpolated linearly in the
+table and Δ(0) = 0:
+
+| w | 0.01 | 0.02 | 0.03 | 0.05 | 0.1 | 0.15 |
+|---|---|---|---|---|---|---|
+| ref_1 | 0.970 | 0.977 | 0.983 | 0.987 | 0.978 | 0.958 |
+| ref_3 | 0.256 | 0.272 | 0.325 | 0.386 | 0.440 | 0.459 |
+| draws beyond ±0.3 | 0 | 0 | 0 | 0 | 0.0026 | 0.0456 |
+
+- **ref_1 and ref_2: w = 0.1.** On ref_1 the acceptance stays above 0.95 at every w
+  the table can score, so the plan's 0.3–0.5 band is out of reach. w = 0.1 keeps 3w
+  inside the table. ref_2 had no probe and takes ref_1's scale, as KIM-265's
+  acceptances on the two were alike (185/200 and 197/200).
+- **ref_3: w = 0.03.** It is the smallest w in the band. The estimate includes the
+  slope of the target at this start (+12.0 at +0.3, −30.3 at −0.3), which is uphill
+  for half the proposals and favours a larger w. Away from this start the acceptance
+  may be lower. Even at w = 0.01 it is 0.26, because the start sits on the cusp the
+  δ = 0 check found.
+- **Proposals per sweep: 5** (`JOINT_PROPOSALS`), as in KIM-265. k_b keeps w = 0.1.
+
+The scales are `KCHG_SCALES` in `pilot.jl`. `JOINT_SCALES` in `noncentred.jl` stays the
+default (0.01 on k_chg).
