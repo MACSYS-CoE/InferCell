@@ -15,12 +15,16 @@
 #   minus its exposure, as `_sabotage_tl2_move!` with either SABOTAGE_TL2_PART.
 # Δ = log α_correct − log α_sabotage, per proposal.
 #
-# The predicted shift of the stationary mean of x = ln k_chg is −γ s², with s the
-# prior SD and γ = E[δ (α_c − α_s)] / E[δ² α_c] (α = min(1, exp log α), δ = x1 − x):
-# the sabotage's drift per proposal over the correct move's mixing, as a linear tilt
-# exp(−γ x) would give (exactly so in a linear-Gaussian model). It is also given
-# without the 5% of proposals with the largest |Δ|, and with a 5–95% bootstrap over
-# the states.
+# The predicted shift of the stationary mean of x = ln k_chg is −2 γ̂ s², with s the
+# prior SD and γ̂ = E[δ (α_c − α_s)] / E[δ² α_c] (α = min(1, exp log α), δ = x1 − x):
+# the sabotage's drift per proposal over the correct move's mixing. The factor 2:
+# a tilt exp(−γ x) changes only the downhill proposals (r < 1), which by detailed
+# balance carry half of E[δ² α_c], so γ̂ = γ/2 (a 1-D Gaussian check gives 0.500).
+# KIM-268's first runs (jobs 22520413, 22526859) left the 2 out; corrected 2026-12-10
+# (Decision log, "Correction: KIM-268's sabotage-size estimate was low by 2×"). For
+# an error confined to a narrow band of states the corrected value still
+# under-predicts. It is also given without the 5% of proposals with the largest |Δ|,
+# and with a 5–95% bootstrap over the states.
 
 include(joinpath(@__DIR__, "geweke_joint.jl"))
 using Printf
@@ -79,7 +83,7 @@ _acc(v) = min(1.0, exp(v))
 function _shift(rs, v, s)
     d = sum(r.δ * (_acc(r.ac) - _acc(r.as[v])) for r in rs) / length(rs)
     m = sum(r.δ^2 * _acc(r.ac) for r in rs) / length(rs)
-    return -(d / m) * s^2
+    return -2 * (d / m) * s^2
 end
 
 function main(out, nstates = "32", nprop = "4", seed0 = string(SIZE_SEED))
@@ -110,7 +114,7 @@ function main(out, nstates = "32", nprop = "4", seed0 = string(SIZE_SEED))
         " proposals have finite targets. Prior SD of ln k_chg ", @sprintf("%.3f", prior_sd),
         @sprintf("; %.0f s.", time() - t0), "\n")
     say("Δ = log α_correct − log α_sabotage, in nats. Shift: the predicted shift of the mean of ln k_chg, ",
-        "−γ s² (header); 'trimmed' leaves out the 5% of proposals with the largest |Δ|; z at R = 64 is |shift| / 0.036.\n")
+        "−2 γ̂ s² (header); 'trimmed' leaves out the 5% of proposals with the largest |Δ|; z at R = 64 is |shift| / 0.036.\n")
     say("| variant | mean | SD | 5% | 25% | 50% | 75% | 95% | P(|Δ|>0.1) | P(|Δ|>1) | acc. sabotage (correct) | shift | trimmed | bootstrap 5–95% | z at R = 64 |")
     say("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     states = [filter(r -> r.i == i, fin) for i in 1:nstates]
