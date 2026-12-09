@@ -2,12 +2,17 @@
 
 ## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/09)
 
-**State: BLOCKED at Geweke (reserved), 2026-12-09.** Tom overrode the failed probe
-gate post hoc on 2026-12-08 (Decision log (from 2026-12-05), entry 2026-12-08). Item 4
-is done. Geweke ran: the three real modes PASS and `sabotage` FAILS, but `sabotage_tl`
-PASSES (max |z| 2.79), so by the rule fixed before the run the pilot did not launch.
-The branch is `tomkimpson/kim-268-exact-sampler-re-time-translation-with`; no PR.
-The issue stays In Progress, and the next step is Tom's call.
+**State: pilot done, both §5 projections UNDER 12k (2026-12-09).**
+- Tom overrode the failed probe gate post hoc on 2026-12-08.
+- Geweke: the three real modes pass. sabotage_tl passed (2.79), and its stronger
+  replacement, sabotage_tl2, failed Gate A.
+- Tom overrode item 5's verify post hoc on 2026-12-09 (Decision log, entry
+  2026-12-09), and the pilot ran.
+- The pilot (jobs 22530507–22530518, at aa2de34) projects 4,457 CPU-h on the lower
+  bound and 7,895 on the diffusive projection, both against the 12k cap
+  (`pilot_result.md`, last section).
+- The branch is `tomkimpson/kim-268-exact-sampler-re-time-translation-with`. There is
+  no PR yet: the manager opens it after reading the results.
 
 **Item 4: k_chg's scale per dataset** (aa2de34, from probe jobs 22445741/2).
 - w = 0.1 on ref_1 and ref_2, 0.03 on ref_3; 5 proposals per sweep; k_b keeps 0.1.
@@ -28,21 +33,9 @@ The issue stays In Progress, and the next step is Tom's call.
   in joint_only. sabotage_tl's k_chg mean is about 1.7 SE from joint_only's, and its
   acceptance is the same (0.568 against 0.570): too little power, or a small term.
 
-**Options for Tom.**
-- **(a)** Double R to 128 for joint_only, joint_block2 and sabotage_tl (seeds 65–128),
-  about 125 CPU-h, with the rule unchanged. This changes the run size post hoc, and
-  pooling after a look is a sequential read (a fresh R = 128 costs about double). For
-  the pooled sabotage_tl to fail, the new 64 chains need about z > 1.45 on their own,
-  if z scales as √R. First measure the size of the sabotaged term (wide-target Δ
-  minus narrow-target Δ at w = 0.5, over a few prior draws): if it is a fraction of
-  a nat, no R will fail it, and a stronger sabotage or (c) is the choice.
-- **(b)** Accept the real modes' passes and run the pilot, about 650–700 CPU-h, noting
-  that the test could not see the translation error. This is a post-hoc override of
-  item 5's verify.
-- **(c)** Stop the sampler work and take the stop line: gate 3 on (a) alone, the
-  10-cell reference, or reading only the lower bound.
-- The pilot's outdir is set up (`…/pilot`, `kchg_scales.tsv`), and
-  `submit_pilot.sh <tree>` launches the 12 jobs.
+**Tom's calls after Geweke (2026-12-09).** First, measure sabotage_tl's size. Then
+try a stronger sabotage, sabotage_tl2. When that failed its Gate A, accept the real
+modes' passes post hoc and run the pilot (option (b); Decision log, entry 2026-12-09).
 
 **sabotage_tl's size** (job 22520413, at 98a0888; 0.24 CPU-h; `geweke_result.md`,
 last section). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
@@ -57,7 +50,20 @@ shift: −0.048, expected |z| 1.3 at R = 64. Only 9% of proposals have |Δ| > 0.
 shift without the top 5% is +0.001. The exposure part gives −0.012. So its Geweke run
 and the pilot did not launch. On the scaled-down M13, translation's density barely
 moves with k_chg in most states, so this harness cannot test the translation part.
-That goes back to Tom.
+
+**Item 6: pilot** (jobs 22530507–22530518, at aa2de34; 605.6 CPU-h by sacct).
+- k_chg's step per sweep is 0.201, 0.213 and 0.0614 on ref_1, ref_2 and ref_3, against
+  KIM-265's 0.0242, 0.0243 and 0.0142. k_b's is 0.159, 0.133 and 0.166.
+- k_chg's acceptance is 189, 167 and 122 of 200.
+- Median 4.642 CPU-h per sweep.
+- Exact alone: lower bound 445 and diffusive 3,883 (ref_3 2,395, ref_2 908 led by
+  kcatF_R_ENO, ref_1 589). With R1's 4,000 and the data's 12.1, the totals are 4,457
+  and 7,895, both UNDER.
+- This rests on 4 chains × 10 sweeps per dataset. ref_3's k_chg spread also fell
+  (0.964 → 0.696).
+
+**Next.** Item 6 is ticked. The PR and /check-PR come when the manager says so, then
+the merge and the story check. KIM-245 then re-pilots under its prereg amendment.
 
 **Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
 target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
