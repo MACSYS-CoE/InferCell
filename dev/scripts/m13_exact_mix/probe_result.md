@@ -139,9 +139,15 @@ and no other module takes over the roughness. Otherwise stop: outcome (b)."
   −0.39, −0.47, −0.77, −1.50, −3.62, −1.25, +0.03. The slope changes sign near
   −0.02, −0.01, 0 and +0.01.
 - **Another module.** All of ref_3's centred Δ is now in CoreATranscription: −3.65
-  at −0.01 and −1.64 at +0.01, between −0.03 and −1.29 at the other δ. Decay and the
+  at −0.01 and −1.64 at +0.01, and between −1.29 and +0.17 at the other δ. This is
+the centred part only: the bulk term carries much of the cusp too (−2.00 of −3.62 at
++0.01). Decay and the
   walk give 0.000. Transcription owns the observed births and deaths, so the
   edge-based closure cannot add it to S.
+
+**Overridden post hoc by Tom, 2026-12-08** (Decision log (from 2026-12-05), entry
+2026-12-08, "KIM-268's failed probe gate is overridden"). Items 4–6 went ahead: the
+scale below, the Geweke run (`geweke_result.md`) and the pilot (`pilot_result.md`).
 
 ## What else the tables show
 
@@ -151,8 +157,8 @@ and no other module takes over the roughness. Otherwise stop: outcome (b)."
 - **Near δ = 0 it falls by about the same amount either way:** −0.39/−0.47 at
   ±0.001, −0.67/−0.77 at ±0.002, −1.22/−1.50 at ±0.005, −3.84/−3.62 at ±0.01. The
   centred and bulk parts are not symmetric. The table cannot show whether Δ is
-  continuous at δ = 0, so the cause is not diagnosed. A run on ref_3 at δ = 0 and
-  ±1e-4 would show whether re-timing at δ = 0 reproduces the current path.
+  continuous at δ = 0, so the cause is not diagnosed. The follow-up below (job
+  22453598) ran ref_3 at δ = 0 and ±1e-4; it does not diagnose the cause either.
 - **S's firing count is no longer monotone in δ** on either reference (ref_3:
   5,409,280 at −0.02 against 5,461,254 at −0.03). KIM-265's single-reaction S was.
 - **ref_1** stays small (|Δ| ≤ 0.5 out to ±0.3), but it now jitters by about
@@ -300,12 +306,13 @@ Tom asked for it after the gate failed, to tell real roughness from a re-timing 
   - Reaction labels were not compared on their own. The per-module Δ of 0.000 at
     δ = 0 is consistent with the same sequence.
 - **Δ is continuous at 0.** It is −0.029 at −1e-4 and −0.027 at +1e-4. With the main
-  probe, Δ falls about linearly in |δ|, at roughly 270–400 per unit ln k_chg, out to
+  probe, Δ falls about linearly in |δ|, at roughly 240–470 per unit ln k_chg, out to
   ±0.01: −0.03 at ±1e-4, −0.4 at ±0.001, −1.2 to −1.5 at ±0.005, −3.6 to −3.8 at ±0.01.
   It then recovers to −1.25 to −1.5 at ±0.02.
-- **So the roughness is real, not a defect in the re-timing.** The current point sits
-  on a cusp about 0.01 wide and 3–4 deep, in a target that is otherwise far wider
-  than KIM-265's.
+- **So the re-timing gives back the path at δ = 0, and Δ is continuous there.** That
+  rules out a non-identity at δ = 0. It does not rule out a defect that acts only at
+  δ ≠ 0, which this check cannot see. The current point sits on a cusp about 0.01
+  wide and 3–4 deep, in a target that is otherwise far wider than KIM-265's.
 
 # k_chg's joint-move target on KIM-245's ref_3 chain 1, split by reaction
 
