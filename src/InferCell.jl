@@ -1,6 +1,8 @@
 module InferCell
 
 using OrdinaryDiffEq: Tsit5, solve, ODEProblem, Rodas5P
+# KIM-261: the native full-cell engine's hook ODE, SpeedyCell's solver.
+using OrdinaryDiffEq: FBDF
 using SciMLBase: ReturnCode, remake, DiscreteProblem, init, step!, derivative_discontinuity!,
                  DiscreteCallback, CallbackSet, successful_retcode, FullSpecialize
 # The AD choice types OrdinaryDiffEq's solvers take, as SciMLBase carries them.
@@ -85,6 +87,14 @@ include("organisms/syn3a/model/hook.jl")
 include("organisms/syn3a/model/model.jl")
 include("organisms/syn3a/mean_field/fluxes.jl")
 include("organisms/syn3a/mean_field/whole_cell.jl")
+# KIM-261: the model definition's process blocks (they read the fluxes' constants, so
+# they follow fluxes.jl), and the native engine, whose CME network they partition.
+include("organisms/syn3a/model/blocks.jl")
+include("organisms/syn3a/engine/program.jl")
+include("organisms/syn3a/engine/ode.jl")
+include("organisms/syn3a/engine/exchange.jl")
+include("organisms/syn3a/engine/cell.jl")
+include("organisms/syn3a/engine/declarations.jl")
 include("organisms/coreA/validation.jl")
 include("organisms/coreA/observables.jl")
 include("organisms/coreA/block1.jl")
