@@ -117,6 +117,9 @@ pilot does not run.
 
 ## KIM-268 results: the real modes PASS, but `sabotage_tl` also PASSES, so the pilot does not run
 
+The stop was overridden post hoc on 2026-12-09 and the pilot ran. The R = 64 reading
+below is superseded by the R = 128 run: see "Correction and R = 128" at the end.
+
 At aa2de34: jobs 22483593–22483678 (16 jobs of 4 chains per mode, 5 outdirs under
 `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/`) and 22484882. The merge
 logs are in `geweke/<mode>/merge.log`. The run took 203.1 CPU-h by sacct, against the
@@ -157,6 +160,9 @@ show that the k_chg/translation part is right. The pilot was not launched.
 
 ## KIM-268: how large is sabotage_tl's error? (job 22520413)
 
+**Superseded 2026-12-10.** The shift formula here, −γ s², is low by a factor of 2; see
+"Correction and R = 128" at the end. The numbers are kept as they were read.
+
 Tom approved 1 CPU-h on 2026-12-09 to choose between more chains and a stronger
 sabotage. `sabotage_tl_size.jl` at 98a0888, job 22520413: 32 prior-drawn Geweke
 states (seed 268_600_000 + i) × 4 proposals of k_chg's move at w = 0.5. Each
@@ -178,22 +184,20 @@ proposal is scored under the correct target and sabotage_tl's. The job ran in
 - **The predicted shift of k_chg's mean is small.** The acceptance-weighted drift
   E[δ(α_c − α_s)] / E[δ² α_c] gives an effective tilt γ = 0.114 per unit ln k_chg.
   With the prior SD of 0.693, the predicted shift is −γ s² = −0.055, with a 5–95%
-  bootstrap over states of −0.136 to −0.002. Without the 6 large proposals it is
-  −0.001.
+  bootstrap over states of −0.141 to −0.002. Without the 6 large proposals it is
+  −0.001. These were first worked out by hand from job 22520413's log; the script
+  that prints them is job 22526859's (`size2/size.md`, the tl row).
   - The Geweke run saw −0.099 against the prior (z −2.79) and −0.085 against
     joint_only. That is within the bootstrap range.
-  - The least-squares slope through the origin (−0.366, in size.md) is set by one
+  - The least-squares fit through the origin (γ 0.762, shift −0.366, in size.md) is set by one
     proposal where both log α are below −100. That proposal does not change the
     acceptance, so the slope is not used.
 - **Expected |z|.** The SE is 0.036 at R = 64, so −0.055 gives about 1.5 at R = 64 and
   2.2 on a fresh R = 128.
   - Pooled with the 2.79 already seen, the new 64 chains need z > 1.45. If their
     expected z is 1.5, that is a chance of about one half.
-  - Scaling the same error by κ hardly helps, because the rare proposals are already
-    rejected. The predicted shift is −0.067, −0.072 and −0.081 at κ = 2, 5 and 10
-    (z at R = 128: 2.6, 2.8 and 3.2).
 - **Reading.** On the scaled-down M13, the error the wider S invites is small and
-  rare. Adding chains or amplifying it gives a coin flip at best. A sabotage with
+  rare. Adding chains gives a coin flip at best. A sabotage with
   power has to act on most proposals, not on the rare states where translation's
   density moves with k_chg.
 
@@ -218,6 +222,9 @@ not change.
   (max |z| > 3) before the pilot runs.
 
 ### Gate A: FAIL, so sabotage_tl2's Geweke and the pilot do not run (job 22526859)
+
+The shift and z columns below are low by 2× (corrected table at the end). The verify
+was overridden post hoc on 2026-12-09 and the pilot ran.
 
 `sabotage_tl_size.jl` at d241f63, job 22526859: the same 32 states × 4 proposals as
 job 22520413, all 128 finite. It ran in 21:16 (0.35 CPU-h). The output is
