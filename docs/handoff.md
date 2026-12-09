@@ -2,17 +2,17 @@
 
 ## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/09)
 
-**State: pilot done, both §5 projections UNDER 12k (2026-12-09).**
-- Tom overrode the failed probe gate post hoc on 2026-12-08.
-- Geweke: the three real modes pass. sabotage_tl passed (2.79), and its stronger
-  replacement, sabotage_tl2, failed Gate A.
-- Tom overrode item 5's verify post hoc on 2026-12-09 (Decision log, entry
-  2026-12-09), and the pilot ran.
-- The pilot (jobs 22530507–22530518, at aa2de34) projects 4,457 CPU-h on the lower
-  bound and 7,895 on the diffusive projection, both against the 12k cap
-  (`pilot_result.md`, last section).
-- The branch is `tomkimpson/kim-268-exact-sampler-re-time-translation-with`. There is
-  no PR yet: the manager opens it after reading the results.
+**State: closing out (2026-12-10).** Tom said close it out. The branch has origin/main
+merged in (b7ea213, a merge so the cited commits stay reachable), and the PR follows
+with /check-PR under the merge guard.
+- **Two post-hoc overrides.** The probe gate (2026-12-08) and item 5's Geweke verify
+  (2026-12-09), each with its Decision log entry.
+- **The limit.** This Geweke setup cannot test the translation part of k_chg's move.
+  sabotage_tl passed (2.79), and sabotage_tl2 failed its Gate A (expected |z| 1.3).
+- **The pilot** (jobs 22530507–22530518, at aa2de34). Prereg §5 projects 4,457 CPU-h on
+  the lower bound and 7,895 diffusive, both under the 12k cap.
+- **Condition.** KIM-245 may not read gate 3 until a separate validation issue, which
+  the manager files, passes on a test bed where translation depends strongly on k_chg.
 
 **Item 4: k_chg's scale per dataset** (aa2de34, from probe jobs 22445741/2).
 - w = 0.1 on ref_1 and ref_2, 0.03 on ref_3; 5 proposals per sweep; k_b keeps 0.1.
@@ -62,8 +62,10 @@ moves with k_chg in most states, so this harness cannot test the translation par
 - This rests on 4 chains × 10 sweeps per dataset. ref_3's k_chg spread also fell
   (0.964 → 0.696).
 
-**Next.** Item 6 is ticked. The PR and /check-PR come when the manager says so, then
-the merge and the story check. KIM-245 then re-pilots under its prereg amendment.
+**Next.**
+- **Here:** the PR, /check-PR, the merge and the story check.
+- **Then:** the translation-part validation issue.
+- **After it passes:** KIM-245 re-pilots under its prereg amendment and reads gate 3.
 
 **Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
 target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
