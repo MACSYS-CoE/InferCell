@@ -14,8 +14,9 @@ with /check-PR under the merge guard.
   PASS, but **sabotage_tl still PASSES (2.44)**. So the overrides and the condition
   stand.
 - **The limit.** The R = 128 run still did not show the planted error in the
-  translation part (pooled shift −0.067; job 22614863's bootstrap for it, −0.281 to
-  −0.005). So the real modes' passes do not show that part to be right.
+  translation part: the pooled shift was −0.067, against a predicted −0.110 (job
+  22614863, bootstrap −0.281 to −0.005). So the real modes' passes do not show that
+  part to be right.
 - **The pilot** (jobs 22530507–22530518, at aa2de34). Prereg §5 projects 4,457 CPU-h on
   the lower bound and 7,895 diffusive, both under the 12k cap.
 - **Condition.** KIM-245 may not read gate 3 until a separate validation issue, which
@@ -32,7 +33,8 @@ with /check-PR under the merge guard.
 **Item 5: Geweke** (jobs 22483593–22483678 and 22484882, at aa2de34; 203.1 CPU-h).
 - Run 2's design: 5 modes × 64 chains × L = 40, seed0 265_500_000. Outdirs
   `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/<mode>`, each with a
-  `merge.log`. Table: `geweke_result.md`, last section.
+  `merge.log` (`merge_r64.log` for the three modes rerun at R = 128). Table:
+  `geweke_result.md`, "KIM-268 results".
 - control 1.28 PASS (R = 63; chain 29 hit block 2's promoter-ceiling guard again);
   joint_only 1.95 PASS; joint_block2 2.66 PASS (S_0779 mean); sabotage 3.11 FAIL;
   **sabotage_tl 2.79 PASS** (k_chg mean −18.817 against the prior's −18.718).
@@ -45,7 +47,7 @@ try a stronger sabotage, sabotage_tl2. When that failed its Gate A, accept the r
 modes' passes post hoc and run the pilot (Decision log, entry 2026-12-09).
 
 **sabotage_tl's size** (job 22520413, at 98a0888; 0.24 CPU-h; `geweke_result.md`,
-last section). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
+"how large is sabotage_tl's error?"). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
 1.2–10 nats in 5% of proposals. The predicted shift read then (−0.055) was low by 2×;
 see the correction above.
 

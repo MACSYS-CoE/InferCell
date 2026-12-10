@@ -17,14 +17,14 @@
 #
 # The predicted shift of the stationary mean of x = ln k_chg is −2 γ̂ s², with s the
 # prior SD and γ̂ = E[δ (α_c − α_s)] / E[δ² α_c] (α = min(1, exp log α), δ = x1 − x):
-# the sabotage's drift per proposal over the correct move's mixing. The factor 2:
-# a tilt exp(−γ x) changes only the downhill proposals (r < 1), which by detailed
-# balance carry half of E[δ² α_c], so γ̂ = γ/2 (a 1-D Gaussian check gives 0.500).
-# KIM-268's first runs (jobs 22520413, 22526859) left the 2 out; corrected 2026-12-10
-# (Decision log, "Correction: KIM-268's sabotage-size estimate was low by 2×"). For
-# an error confined to a narrow band of states the corrected value still
-# under-predicts. It is also given without the 5% of proposals with the largest |Δ|,
-# and with a 5–95% bootstrap over the states.
+# the sabotage's drift per proposal over the correct move's mixing. The factor 2 is
+# the first-order (small-error) result: the correct chain's restoring drift on x is
+# E[δ² α_c] / (2 s²) per unit x, and the sabotage's drift balances it. A tilt
+# exp(−γ x) in a 1-D Gaussian gives γ̂/γ = 0.500. KIM-268's first runs (jobs
+# 22520413, 22526859) left the 2 out; corrected 2026-12-10 (Decision log,
+# "Correction: KIM-268's sabotage-size estimate was low by 2×"). It is also given
+# without the 5% of proposals with the largest |Δ|, and with a 5–95% bootstrap over
+# the states.
 
 include(joinpath(@__DIR__, "geweke_joint.jl"))
 using Printf

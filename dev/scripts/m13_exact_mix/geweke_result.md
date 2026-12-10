@@ -122,7 +122,8 @@ below is superseded by the R = 128 run: see "Correction and R = 128" at the end.
 
 At aa2de34: jobs 22483593–22483678 (16 jobs of 4 chains per mode, 5 outdirs under
 `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/`) and 22484882. The merge
-logs are in `geweke/<mode>/merge.log`. The run took 203.1 CPU-h by sacct, against the
+logs are in `geweke/<mode>/merge.log`, or `merge_r64.log` for the three modes
+rerun at R = 128 (below). The run took 203.1 CPU-h by sacct, against the
 220 estimate.
 
 | mode | R | max \|z\| | worst test | k_chg z (1st, 2nd) | acceptance k_b, k_chg | k_chg corr(start, last) | verdict |
@@ -161,7 +162,9 @@ show that the k_chg/translation part is right. The pilot was not launched.
 ## KIM-268: how large is sabotage_tl's error? (job 22520413)
 
 **Superseded 2026-12-10.** The shift formula here, −γ s², is low by a factor of 2; see
-"Correction and R = 128" at the end. The numbers are kept as they were read.
+"Correction and R = 128" at the end. The numbers are kept as they were read, except
+that the bootstrap is now job 22526859's and the κ figures, which no script printed,
+are cut.
 
 Tom approved 1 CPU-h on 2026-12-09 to choose between more chains and a stronger
 sabotage. `sabotage_tl_size.jl` at 98a0888, job 22520413: 32 prior-drawn Geweke
@@ -185,8 +188,9 @@ proposal is scored under the correct target and sabotage_tl's. The job ran in
   E[δ(α_c − α_s)] / E[δ² α_c] gives an effective tilt γ = 0.114 per unit ln k_chg.
   With the prior SD of 0.693, the predicted shift is −γ s² = −0.055, with a 5–95%
   bootstrap over states of −0.141 to −0.002. Without the 6 large proposals it is
-  −0.001. These were first worked out by hand from job 22520413's log; the script
-  that prints them is job 22526859's (`size2/size.md`, the tl row).
+  −0.001. These were first worked out by hand from job 22520413's log. Job 22526859
+  (`size2/size.md`, the tl row) prints the shift, the trimmed shift and the
+  bootstrap; γ is the shift over s².
   - The Geweke run saw −0.099 against the prior (z −2.79) and −0.085 against
     joint_only. That is within the bootstrap range.
   - The least-squares fit through the origin (γ 0.762, shift −0.366, in size.md) is set by one
@@ -262,9 +266,9 @@ Decision log (from 2026-12-05), entry 2026-12-10 "Correction: KIM-268's
 sabotage-size estimate was low by 2×". It set the reading rule below before any new
 chain ran.
 
-**The correction.** The predicted shift is −2 γ̂ s², not −γ̂ s². A tilt changes only
-the downhill proposals, and by detailed balance those carry half of E[δ² α_c], so
-γ̂ = γ/2. A 1-D Gaussian check gives γ̂/γ = 0.500. `sabotage_tl_size.jl` at 6d8de18,
+**The correction.** The predicted shift is −2 γ̂ s², not −γ̂ s². To first order the
+correct chain's restoring drift on ln k_chg is E[δ² α_c] / (2 s²) per unit, half what
+the old formula assumed. For a tilt in a 1-D Gaussian, γ̂/γ = 0.500. `sabotage_tl_size.jl` at 6d8de18,
 job 22614863 (the same 32 states × 4 proposals; 0.39 CPU-h), output
 `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/size3/size.md`:
 
@@ -287,7 +291,8 @@ read by the frozen rule:
 
 **The run.** At aa2de34: 48 jobs from 22615905 to 22615965 (`jobs.tsv`,
 `kim268_gw128_*`), 130.6 CPU-h by sacct. The merge ran on the login node at
-aa2de34. The R = 64 merge logs are kept as `geweke/<mode>/merge_r64.log`.
+aa2de34. For these three modes the R = 64 merge logs are kept as
+`geweke/<mode>/merge_r64.log`, and `merge.log` holds R = 128.
 
 | mode | R | max \|z\| | worst test | k_chg z (1st, 2nd) | k_chg mean (prior −18.718) | verdict |
 |---|---|---|---|---|---|---|
@@ -298,8 +303,8 @@ aa2de34. The R = 64 merge logs are kept as `geweke/<mode>/merge_r64.log`.
 **By the rule, the override and the KIM-245 condition stand.**
 - sabotage_tl's pooled shift is −0.067. The first 64 chains gave −0.099; the new 64
   alone gave about −0.035 (twice the pooled mean minus the first half's). The
-  corrected prediction, −0.110, sits inside a bootstrap that reaches −0.005, and this
-  run came in below it.
+  corrected prediction, −0.110, over-predicted this run. Both observed shifts lie
+  inside its bootstrap, −0.281 to −0.005 (job 22614863).
 - So the error the wider S invites is real but small on the scaled-down M13. The
   R = 64 value of 2.79 was partly noise. The size table cannot say how many chains
   would make sabotage_tl fail.
