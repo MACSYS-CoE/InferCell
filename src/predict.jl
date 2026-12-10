@@ -148,7 +148,7 @@ function _summary(mu, s2, nok, w, shift, forward)
     # weights are equal.
     d = 1 - sum(abs2, v)
     raw = d > 0 ? sum(v[i] * (mu[i] - m)^2 for i in eachindex(mu) if ok[i]) / d : NaN
-    if forward === :hybrid
+    if _stochastic(forward)
         # The noise E[σ̂²/n] adds to the reliability-weighted variance:
         # Σ v(1 − v)τ / (1 − Σv²), which is Σ vτ only for equal weights (KIM-66).
         mc = d > 0 ? sum(v[i] * (1 - v[i]) * s2[i] / nok[i] for i in eachindex(mu) if ok[i]) / d :
@@ -160,7 +160,7 @@ function _summary(mu, s2, nok, w, shift, forward)
     pv = raw - mc
     # Below two finished cells a pair has no σ̂², so E[σ̂²]/n, and the parameter
     # variance with it, is undefined (NaN), and said to be.
-    few = forward === :hybrid && any(nok[i] < 2 for i in eachindex(mu) if ok[i])
+    few = _stochastic(forward) && any(nok[i] < 2 for i in eachindex(mu) if ok[i])
     return (; mean = m + shift, var = raw, mc, parameter_var = max(pv, 0.0),
             flagged = pv < 0, mc_undefined = few, intrinsic_var = intrinsic, ess = _kish(v),
             n_pairs = count(ok), n_no_q = count((w .> 0) .& .!isfinite.(mu)))
@@ -380,7 +380,7 @@ function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
             "`width` do not apply"))
     end
     n_held >= 1 || throw(ArgumentError("n_held must be at least 1, got $n_held"))
-    forward === :hybrid && n_cells < 1 && throw(ArgumentError(
+    _stochastic(forward) && n_cells < 1 && throw(ArgumentError(
         "n_cells must be at least 1, got $n_cells"))
     conditioned && n_viability_cells === nothing && throw(ArgumentError(forward === :hybrid ?
         "under a viability rule, give n_viability_cells: 0 reads V on the cells that " *
@@ -441,7 +441,7 @@ function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
         θH = completion === :none || isempty(hnames) ?
              [Pair{Symbol, Float64}[] for _ in 1:K] :
              draw_held(stream, ms, hnames, K; width)
-        nc = forward === :hybrid ? n_cells : 0
+        nc = _stochastic(forward) ? n_cells : 0
         seeds = reshape(_cell_seeds(stream, nc * K * M), nc, K, M)
 
         dc = if delta === :ensemble

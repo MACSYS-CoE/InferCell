@@ -168,7 +168,7 @@ function trajectory_split(p::Prediction, species::Symbol; weights = first(keys(p
     splits = map(times) do a
         mom = [_moments(view(X, :, a)) for X in vals]
         mu, s2, nok = first.(mom), getindex.(mom, 2), last.(mom)
-        τ = p.forward === :hybrid ? s2 ./ nok : zeros(size(mu))
+        τ = _stochastic(p.forward) ? s2 ./ nok : zeros(size(mu))
         _variance_split(mu, τ, w; held = !isempty(p.held))
     end
     return (; t = t[times],

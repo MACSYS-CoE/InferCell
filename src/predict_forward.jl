@@ -88,6 +88,10 @@ _quantity(f, run) = Float64(f(run))
 _quantity_label(q::Symbol) = q
 _quantity_label(f) = Symbol(string(f))
 
+# Whether a forward description runs stochastic cells, one per seed. Such a forward has
+# Monte Carlo noise in μ̂ and a cell-to-cell spread; the mean field has neither.
+_stochastic(forward::Symbol) = forward !== :mean_field
+
 const _METERS = (GLC_UPTAKE_METER, LAC_EXPORT_METER)
 
 # The asked-for species on the setup's grid, in particles. Hybrid times accumulate
@@ -245,7 +249,7 @@ function _run_matrix(f::_ForwardSetup, values::AbstractMatrix, seeds::AbstractAr
     jobs = Tuple{Int, Int, Int}[]
     for m in 1:M, k in 1:K
         values[m, k] === nothing && continue
-        n = f.forward === :hybrid ? size(seeds, 1) : 1
+        n = _stochastic(f.forward) ? size(seeds, 1) : 1
         out[m, k] = Vector{CellRun}(undef, n)
         append!(jobs, ((m, k, c) for c in 1:n))
     end
