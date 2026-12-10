@@ -303,9 +303,8 @@ aa2de34. The R = 64 merge logs are kept as `geweke/<mode>/merge_r64.log`.
 - So the error the wider S invites is real but small on the scaled-down M13. The
   R = 64 value of 2.79 was partly noise. The size table cannot say how many chains
   would make sabotage_tl fail.
-- What this Geweke setup shows: the real modes pass at R = 128. What it does not show:
-  that the translation part of k_chg's move is right, because a sabotage of that part
-  also passes at R = 128.
+- The real modes pass at R = 128, but the run still did not show the planted error in
+  the translation part, so those passes do not show that part to be right.
 - S_0779 is the worst real-mode test again in joint_only (2.33, 2.45), as at R = 64
   (1.85, 1.95). All pass. S_0779 is the promoter of gene 0779 (ptsG), and
   translocation, which reads that gene's translation product (Pcyto_0779), joined

@@ -13,8 +13,9 @@ with /check-PR under the merge guard.
   R = 128 (jobs 22615905–22615965, 130.6 CPU-h). joint_only 2.45 and joint_block2 1.76
   PASS, but **sabotage_tl still PASSES (2.44)**. So the overrides and the condition
   stand.
-- **The limit.** At R = 128 this Geweke setup still cannot show the translation part
-  of k_chg's move to be right: a sabotage of that part passes too.
+- **The limit.** The R = 128 run still did not show the planted error in the
+  translation part (pooled shift −0.067; job 22614863's bootstrap for it, −0.281 to
+  −0.005). So the real modes' passes do not show that part to be right.
 - **The pilot** (jobs 22530507–22530518, at aa2de34). Prereg §5 projects 4,457 CPU-h on
   the lower bound and 7,895 diffusive, both under the 12k cap.
 - **Condition.** KIM-245 may not read gate 3 until a separate validation issue, which
