@@ -75,6 +75,21 @@ _kim262_points(names, X) = PosteriorDraws(names, X, nothing, fill(1, size(X, 1))
         @test q.seeds == p.seeds && q.mu == p.mu && q.sigma2 == p.sigma2
     end
 
+    @testset "row blocks combine to one prediction" begin
+        X = [1.3 0.8 1.2; 1.1 0.9 1.0]
+        post = _kim262_points(names, X)
+        kw = (; horizon = 120, n_cells = 2, quantity = _kim262_atp, intervention = Knockdown(names[2], 0.5))
+        blocks = [predict(M, post; kw..., draws = [i], rng = Xoshiro(10 + i)) for i in 1:2]
+        c = combine_rows(blocks)
+        @test c.forward === :native && c.draws == [1, 2]
+        @test c.mu == vcat((b.mu for b in blocks)...) && c.effect == vcat((b.effect for b in blocks)...)
+        @test c.summary.uniform.mean ≈ mean(c.mu)
+        @test c.summary.uniform.mc ≈ mean(c.sigma2) / 2          # the cells' noise, not zero
+        # Blocks on one rng share their cells.
+        same = [predict(M, post; kw..., draws = [i], rng = Xoshiro(10)) for i in 1:2]
+        @test_throws ArgumentError combine_rows(same)
+    end
+
     @testset "interventions" begin
         kw = (; horizon = 60, quantity = _kim262_atp)
         zero_dose = predict(M, point; kw..., intervention = Knockdown(names[2], 0.0), rng = Xoshiro(4))
@@ -117,6 +132,14 @@ _kim262_points(names, X) = PosteriorDraws(names, X, nothing, fill(1, size(X, 1))
         @test_throws ArgumentError predict(M, point; kw..., forward = :mean_field)
         @test_throws ArgumentError predict(M, point; kw..., completion = :prior)
         @test_throws ArgumentError predict(M, point; kw..., delta = :ensemble)
+        run = InferCell.CellRun(0, 1.0, :none, "", 0, NamedTuple[], Dict{Symbol, Float64}(), nothing)
+        dc = DeltaCorrection(truth, 60.0, :q, _kim262_atp, Symbol[], UInt(0), [0], [run], run, 1.0,
+                             0.0, 1, 0.0, nothing, InferCell.CellRun[], nothing, NaN)
+        @test_throws "δ corrects the mean field" predict(M, point; kw..., delta = dc)
+        V = ViabilityRule(; label = "toy", allow_clipped = true, min_viable_fraction = 0.5)
+        @test_throws ArgumentError predict(M, point; kw..., viability = V)
+        @test_throws ArgumentError predict(M, point; kw..., viability = V, n_viability_cells = 0,
+                                           completion = :viability_conditioned_prior)
         @test_throws ArgumentError predict(M, point; kw..., horizon = 90)
         @test_throws ArgumentError predict(M, point; kw..., every = 60, trajectory = [:no_such])
         @test_throws ArgumentError predict(M, point; kw..., every = 45, trajectory = [_KIM262_ATP])

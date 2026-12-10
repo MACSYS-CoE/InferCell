@@ -51,7 +51,7 @@ published value. `predict` does not draw it from a prior: `completion` is `:none
 ## Seeds
 
 One integer seed fixes a cell. It sets both the cell's initial mRNA counts, one of the
-1,000 sets the published model ships, and its random stream. `simulate` returns its
+1,000 sets in the model's tables, and its random stream. `simulate` returns its
 cells' seeds and [`Prediction`](@ref) keeps its own, so
 `simulate(M, θ; design, seed, cells = p.seeds[:, 1, 1])` reruns a prediction's cells.
 At the same θ the two agree bit for bit on the same machine and Julia flags.
@@ -66,7 +66,11 @@ minutes to get there at the published constants, so give it a horizon of at leas
 A cell that collapses first, or has not doubled by the horizon, has no doubling time. It
 counts as a failed run, and its [`CellRun`](@ref) says which. So `summary`'s mean is a
 mean **over the cells that doubled**, not over all cells. Read it with `p.statuses`,
-which counts the failed ones.
+which counts the failed ones. `prereg/kim-180`'s population doubling time is another
+statistic, the median over the healthy cells; compute it from `p.cells`.
+
+A cell that collapsed still ran to the horizon, so its trajectory is kept, and
+[`trajectory_bands`](@ref) includes it.
 
 ## What it does not do
 
