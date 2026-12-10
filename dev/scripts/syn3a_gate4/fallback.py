@@ -30,6 +30,8 @@ def statistics(x, isfrac, labels):
     """The two-sample statistic for each labelling: x is the pooled sample, labels a
     (splits x cells) array of booleans, true for the first sample."""
     use = ~np.isnan(x)
+    if not use.any():
+        return np.full(len(labels), np.nan)
     x, lab = x[use], labels[:, use]
     order = np.argsort(x, kind="stable")
     x, lab = x[order], lab[:, order]

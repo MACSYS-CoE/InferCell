@@ -124,7 +124,7 @@ def gate(outdir):
     lines = ["# KIM-239, gate 4(b): the paired digest check", "", "**%s.** %d of %d digests equal." % (verdict, n1 + n2, total), ""]
     lines += ["- Not read because: " + u for u in unread]
     lines += ["- Prior draws: %d of %d equal (InferCell against KIM-58's archive). Differing: %s" % (n1, N_DRAWS * N_CELLS, diff1[:10]),
-              "  - In those cells, on SpeedyCell's side: %(completing)d complete a cycle, %(collapsing)d collapse, %(ode_failure)d end in an ODE failure." % tot,
+              "  - In those cells, on SpeedyCell's side: %(completing)d complete a cycle, %(collapsing)d collapse, and %(ode_failure)d end in an ODE failure (a cell can do both)." % tot,
               "  - Cells whose status, minutes, readouts or event count differ: %d." % read_diff,
               "- Published defaults: %d of %d equal (both engines run here). Differing: %s" % (n2, len(design), diff2[:10]),
               "- Controls (seed + 1; PGI.kcatF x 2): %s KIM-58's digest of the same cell." % ("both differ from" if ctrl_ok else "NOT both different from")]
