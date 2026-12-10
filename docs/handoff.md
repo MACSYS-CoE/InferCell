@@ -1,14 +1,20 @@
 # Handoff
 
-## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/09)
+## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/10)
 
 **State: closing out (2026-12-10).** Tom said close it out. The branch has origin/main
 merged in (b7ea213, a merge so the cited commits stay reachable), and the PR follows
 with /check-PR under the merge guard.
 - **Two post-hoc overrides.** The probe gate (2026-12-08) and item 5's Geweke verify
   (2026-12-09), each with its Decision log entry.
-- **The limit.** This Geweke setup cannot test the translation part of k_chg's move.
-  sabotage_tl passed (2.79), and sabotage_tl2 failed its Gate A (expected |z| 1.3).
+- **Review correction (2026-12-10).** The size estimator was low by 2× (fixed at
+  6d8de18; job 22614863: sabotage_tl's predicted shift −0.110, expected |z| 3.1 at
+  R = 64). By the rule in the Decision log entry of 2026-12-10, item 5 was rerun at
+  R = 128 (jobs 22615905–22615965, 130.6 CPU-h). joint_only 2.45 and joint_block2 1.76
+  PASS, but **sabotage_tl still PASSES (2.44)**. So the overrides and the condition
+  stand.
+- **The limit.** At R = 128 this Geweke setup still cannot show the translation part
+  of k_chg's move to be right: a sabotage of that part passes too.
 - **The pilot** (jobs 22530507–22530518, at aa2de34). Prereg §5 projects 4,457 CPU-h on
   the lower bound and 7,895 diffusive, both under the 12k cap.
 - **Condition.** KIM-245 may not read gate 3 until a separate validation issue, which
@@ -35,21 +41,19 @@ with /check-PR under the merge guard.
 
 **Tom's calls after Geweke (2026-12-09).** First, measure sabotage_tl's size. Then
 try a stronger sabotage, sabotage_tl2. When that failed its Gate A, accept the real
-modes' passes post hoc and run the pilot (option (b); Decision log, entry 2026-12-09).
+modes' passes post hoc and run the pilot (Decision log, entry 2026-12-09).
 
 **sabotage_tl's size** (job 22520413, at 98a0888; 0.24 CPU-h; `geweke_result.md`,
 last section). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
-1.2–10 nats in 5% of proposals. The predicted shift of k_chg's mean is −0.055
-(bootstrap −0.136 to −0.002), about 1.5 SE at R = 64 and 2.2 at R = 128. So adding
-chains gives about an even chance, and amplifying the same error saturates (κ = 10:
-z 3.2 at R = 128). A useful sabotage must act on most proposals. That is Tom's call.
+1.2–10 nats in 5% of proposals. The predicted shift read then (−0.055) was low by 2×;
+see the correction above.
 
 **sabotage_tl2 (Tom's call of 2026-12-09): Gate A FAILS** (job 22526859, at d241f63;
 0.35 CPU-h; `geweke_result.md`). Of the two parts, Σ log λ has the larger predicted
 shift: −0.048, expected |z| 1.3 at R = 64. Only 9% of proposals have |Δ| > 0.1, and the
-shift without the top 5% is +0.001. The exposure part gives −0.012. So its Geweke run
-and the pilot did not launch. On the scaled-down M13, translation's density barely
-moves with k_chg in most states, so this harness cannot test the translation part.
+shift without the top 5% is +0.001. The exposure part gives −0.012 (both low by 2×;
+corrected −0.096 and −0.025, still failing). So its Geweke run did not launch; the
+pilot ran under the override.
 
 **Item 6: pilot** (jobs 22530507–22530518, at aa2de34; 605.6 CPU-h by sacct).
 - k_chg's step per sweep is 0.201, 0.213 and 0.0614 on ref_1, ref_2 and ref_3, against
@@ -70,7 +74,7 @@ moves with k_chg in most states, so this harness cannot test the translation par
 **Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
 target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
 ±0.03, and the roughness moved to CoreATranscription. The δ = 0 check (job 22453598)
-showed the re-timing reproduces the path. Full suite at 3e557b2: job 22458098,
+showed the re-timing gives back the path at δ = 0 (it cannot see a defect at δ ≠ 0). Full suite at 3e557b2: job 22458098,
 39801/39801 in 2:37:49 under a 4.5 h limit.
 
 ## KIM-261, InferCell's native full-cell engine (2026-12-08)
