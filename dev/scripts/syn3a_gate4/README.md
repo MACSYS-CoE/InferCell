@@ -35,6 +35,6 @@ python3 dev/scripts/syn3a_gate4/f2a.py <outdir>
 
 `run.sh` does not submit gate 4(a). Add its job id to `<outdir>/jobs.tsv` and copy its log to `<outdir>/logs/` by hand. To archive, copy everything in the outdir but `depot/`, then write `SHA256SUMS`.
 
-`compare.py` gained two checks in review, after the run: each task must have its meta file with the right engine line, and the controls must be the named cells. The run's verdict and summary files are the same under both versions.
+`compare.py` gained three checks in review, after the run. Each task must have its meta file with the right engine line. The controls must be the named cells. The seed control's event count must differ, which is stricter than the frozen rule. The run's verdict and summary files are the same under both versions.
 
 Production takes about 62 CPU-h. The Python scripts need numpy.
