@@ -1,5 +1,85 @@
 # Handoff
 
+## Latest: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/10)
+
+**State: closing out (2026-12-10).** Tom said close it out. The branch has origin/main
+merged in (b7ea213, a merge so the cited commits stay reachable), and the PR follows
+with /check-PR under the merge guard.
+- **Two post-hoc overrides.** The probe gate (2026-12-08) and item 5's Geweke verify
+  (2026-12-09), each with its Decision log entry.
+- **Review correction (2026-12-10).** The size estimator was low by 2× (fixed at
+  6d8de18; job 22614863: sabotage_tl's predicted shift −0.110, expected |z| 3.1 at
+  R = 64). By the rule in the Decision log entry of 2026-12-10, item 5 was rerun at
+  R = 128 (jobs 22615905–22615965, 130.6 CPU-h). joint_only 2.45 and joint_block2 1.76
+  PASS, but **sabotage_tl still PASSES (2.44)**. So the overrides and the condition
+  stand.
+- **The limit.** The R = 128 run still did not show the planted error in the
+  translation part: the pooled shift was −0.067, against a predicted −0.110 (job
+  22614863, bootstrap −0.281 to −0.005). So the real modes' passes do not show that
+  part to be right.
+- **The pilot** (jobs 22530507–22530518, at aa2de34). Prereg §5 projects 4,457 CPU-h on
+  the lower bound and 7,895 diffusive, both under the 12k cap.
+- **Condition.** KIM-245 may not read gate 3 until a separate validation issue, which
+  the manager files, passes on a test bed where translation depends strongly on k_chg.
+
+**Item 4: k_chg's scale per dataset** (aa2de34, from probe jobs 22445741/2).
+- w = 0.1 on ref_1 and ref_2, 0.03 on ref_3; 5 proposals per sweep; k_b keeps 0.1.
+- `scale_from_probe.jl` gives the expected acceptance from the Δ tables: 0.978 at
+  0.1 on ref_1, 0.325 at 0.03 on ref_3. Record: `probe_result.md`, last section.
+- `pilot.jl` holds them as `KCHG_SCALES`, writes `kchg_scales.tsv` at setup, and sets
+  `JOINT_SCALES[:k_chg]` before KIM-245's `run_exact`. A login-node smoke showed
+  `joint_moves(g)` carries the set w on each dataset, and a changed file is refused.
+
+**Item 5: Geweke** (jobs 22483593–22483678 and 22484882, at aa2de34; 203.1 CPU-h).
+- Run 2's design: 5 modes × 64 chains × L = 40, seed0 265_500_000. Outdirs
+  `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/<mode>`, each with a
+  `merge.log` (`merge_r64.log` for the three modes rerun at R = 128). Table:
+  `geweke_result.md`, "KIM-268 results".
+- control 1.28 PASS (R = 63; chain 29 hit block 2's promoter-ceiling guard again);
+  joint_only 1.95 PASS; joint_block2 2.66 PASS (S_0779 mean); sabotage 3.11 FAIL;
+  **sabotage_tl 2.79 PASS** (k_chg mean −18.817 against the prior's −18.718).
+- The move decorrelates k_chg: corr(start, last) is 0.779 in the control and −0.224
+  in joint_only. sabotage_tl's k_chg mean is about 1.7 SE from joint_only's, and its
+  acceptance is the same (0.568 against 0.570): too little power, or a small term.
+
+**Tom's calls after Geweke (2026-12-09).** First, measure sabotage_tl's size. Then
+try a stronger sabotage, sabotage_tl2. When that failed its Gate A, accept the real
+modes' passes post hoc and run the pilot (Decision log, entry 2026-12-09).
+
+**sabotage_tl's size** (job 22520413, at 98a0888; 0.24 CPU-h; `geweke_result.md`,
+"how large is sabotage_tl's error?"). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
+1.2–10 nats in 5% of proposals. The predicted shift read then (−0.055) was low by 2×;
+see the correction above.
+
+**sabotage_tl2 (Tom's call of 2026-12-09): Gate A FAILS** (job 22526859, at d241f63;
+0.35 CPU-h; `geweke_result.md`). Of the two parts, Σ log λ has the larger predicted
+shift: −0.048, expected |z| 1.3 at R = 64. Only 9% of proposals have |Δ| > 0.1, and the
+shift without the top 5% is +0.001. The exposure part gives −0.012 (both low by 2×;
+corrected −0.096 and −0.025, still failing). So its Geweke run did not launch; the
+pilot ran under the override.
+
+**Item 6: pilot** (jobs 22530507–22530518, at aa2de34; 605.6 CPU-h by sacct).
+- k_chg's step per sweep is 0.201, 0.213 and 0.0614 on ref_1, ref_2 and ref_3, against
+  KIM-265's 0.0242, 0.0243 and 0.0142. k_b's is 0.159, 0.133 and 0.166.
+- k_chg's acceptance is 189, 167 and 122 of 200.
+- Median 4.642 CPU-h per sweep.
+- Exact alone: lower bound 445 and diffusive 3,883 (ref_3 2,395, ref_2 908 led by
+  kcatF_R_ENO, ref_1 589). With R1's 4,000 and the data's 12.1, the totals are 4,457
+  and 7,895, both UNDER.
+- This rests on 4 chains × 10 sweeps per dataset. ref_3's k_chg spread also fell
+  (0.964 → 0.696).
+
+**Next.**
+- **Here:** the PR, /check-PR, the merge and the story check.
+- **Then:** the translation-part validation issue.
+- **After it passes:** KIM-245 re-pilots under its prereg amendment and reads gate 3.
+
+**Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
+target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
+±0.03, and the roughness moved to CoreATranscription. The δ = 0 check (job 22453598)
+showed the re-timing gives back the path at δ = 0 (it cannot see a defect at δ ≠ 0). Full suite at 3e557b2: job 22458098,
+39801/39801 in 2:37:49 under a 4.5 h limit.
+
 ## KIM-261, InferCell's native full-cell engine (2026-12-08)
 
 **State.** Branch `tomkimpson/kim-261-infercells-native-full-cell-engine`, PR #238. Items
@@ -60,7 +140,7 @@ under the merge guard are in one PR comment, "Deferred review findings". KIM-262
 (simulate and predict on one model object) shares `src/InferCell.jl` and
 `test/runtests.jl`, so it follows this merge.
 
-## Latest: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
+## Earlier: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
 
 **State.** The move is in `src/organisms/coreA/noncentred.jl`, wired into
 `gibbs_sweep!`. Geweke run 2 passed, and the mixing pilot has run. The full suite is

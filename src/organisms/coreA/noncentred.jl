@@ -9,12 +9,14 @@ and the rate barely moves (KIM-245's pilot). This move changes the rate and the
 paths together, by a partially non-centred parametrisation (Papaspiliopoulos,
 Roberts and Sköld 2007, Statist. Sci. 22:59).
 
-**The augmentation.** Let S be every reaction of the module the rate belongs to
-([`joint_channels`](@ref)). By the random time change (Kurtz), each reaction j in S
-fires when its integrated propensity `Λ_j(t) = ∫ λ_j dt` reaches the next point of
-its own unit-rate Poisson process `P_j`. The move's state is the rate, the points of
-every j in S (its *clocks*), and the firing times of every reaction outside S (held
-*centred*). The path is a deterministic function of the three.
+**The augmentation.** Let S be every reaction of the module the rate belongs to, and
+of every jump module whose rate constants read what S's modules produce
+([`joint_channels`](@ref); for M13's `k_chg`, translation too, KIM-268). By the
+random time change (Kurtz), each reaction j in S fires when its integrated propensity
+`Λ_j(t) = ∫ λ_j dt` reaches the next point of its own unit-rate Poisson process
+`P_j`. The move's state is the rate, the points of every j in S (its *clocks*), and
+the firing times of every reaction outside S (held *centred*). The path is a
+deterministic function of the three.
 
 - **Clocks from a path.** Given a path at the current rate, the points up to
   `Λ_j(T)` are the integrated propensities at j's firings. The point after them is
@@ -61,23 +63,62 @@ const JOINT_SCALES = Dict(:k_chg => 0.01, :k_b => 0.1)
 const JOINT_PROPOSALS = 5
 
 """
-    joint_channels(models, labels, name) -> Vector{Int}
+    joint_channels(models, labels, name; observed = Int[]) -> Vector{Int}
 
-Every composed reaction (by index into `labels`, the driver's event log) of the one
-module whose reactions the rate constant `name` scales: the set S the joint move
-re-times. For M13's `:k_b` that is the whole DnaA walk and its fork, and for `:k_chg`
-the one charging reaction.
+The set S the joint move for rate constant `name` re-times, as composed reactions (by
+index into `labels`, the driver's event log), found from the model:
+
+1. every reaction of the one module whose reactions `name` scales;
+2. then, until nothing changes, every reaction of each further jump module with a
+   `RateConstantEdge` in on a species that a module already in S produces (an `:out`
+   edge). A centred reaction whose rate constant is rebuilt from what S makes would
+   otherwise see its rate move under a proposal at fixed firing times (KIM-268).
+
+A whole module joins, not only the reactions whose rate constant reads the edge,
+because a module's reactions can also read each other's states directly. M13's
+translocation reads the cytosolic ptsG that ptsG translation makes.
+
+For M13's `:k_b` this is the DnaA walk and its fork, since the walk has no
+`:out` edge. For `:k_chg` it is the charging reaction and all three translation
+reactions. Translation's rate constants read charged tRNA, and translocation reads
+ptsG translation's product. Nothing else reads a species S produces through a
+`RateConstantEdge`, except charging itself on `M_trna_c`.
+
+`observed` holds reactions that must stay centred, because their firings meet the
+data (the transcripts' births and deaths). It is an error for S to reach one.
 """
-function joint_channels(models, labels, name::Symbol)
+function joint_channels(models, labels, name::Symbol;
+                        observed::AbstractVector{<:Integer} = Int[])
     hits = [m for m in models if _rate_reactions(m, name) !== nothing]
     length(hits) == 1 || throw(ArgumentError(
         ":$name is not a rate constant the joint move can update: $(length(hits)) modules " *
         "name reactions it scales"))
-    m = only(hits)
-    id = module_id(m)
-    idx = [findfirst(==(Symbol(id, :_, j)), labels) for j in eachindex(reactions(m))]
-    any(isnothing, idx) && error("a reaction of $id is missing from the driver's event log")
-    return collect(Int, idx)
+    inS = Any[only(hits)]
+    made = Set{Symbol}()
+    while true
+        for m in inS, e in coupling(m)
+            e.direction === :out && push!(made, e.species)
+        end
+        new = [m for m in models
+               if formalism(m) === :jump && !any(x -> x === m, inS) &&
+                  any(e -> e isa RateConstantEdge && e.direction === :in &&
+                           e.species in made, coupling(m))]
+        isempty(new) && break
+        append!(inS, new)
+    end
+    idx = Int[]
+    for m in inS
+        id = module_id(m)
+        for j in eachindex(reactions(m))
+            i = findfirst(==(Symbol(id, :_, j)), labels)
+            i === nothing && error("a reaction of $id is missing from the driver's event log")
+            i in observed && throw(ArgumentError(
+                "the joint move for :$name would re-time $(labels[i]), whose firings " *
+                "meet the data; it must stay centred"))
+            push!(idx, i)
+        end
+    end
+    return idx
 end
 
 """
@@ -107,8 +148,9 @@ function joint_moves(g::GibbsSetup; scales = JOINT_SCALES)
     for name in JOINT_TARGETS
         k = findfirst(==(name), g.cme)
         k === nothing && continue
-        push!(out, JointMove(name, k, joint_channels(g.models, labels, name),
-                             Float64(scales[name])))
+        S = joint_channels(g.models, labels, name;
+                           observed = vcat(g.tmap.births, g.tmap.deaths))
+        push!(out, JointMove(name, k, S, Float64(scales[name])))
     end
     return out
 end

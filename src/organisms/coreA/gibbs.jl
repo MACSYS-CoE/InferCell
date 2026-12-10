@@ -17,7 +17,8 @@ One sweep is a systematic scan:
 4. Every cell's t = 0 driver is rebuilt at the new θ by writing all of θ onto a
    pristine snapshot, so transcription's starting constants are re-derived.
 5. **The joint move** (KIM-265), for each of M13's `k_chg` and `k_b` that is free:
-   the rate and its module's paths move together ([`joint_rate_move!`](@ref)), so
+   the rate and the paths of the reactions it drives move together
+   ([`joint_rate_move!`](@ref), [`joint_channels`](@ref)), so
    the rate is not pinned by counts drawn at its current value. A chain with neither
    (M0, the reduced model) makes no joint move and draws nothing for one.
 
