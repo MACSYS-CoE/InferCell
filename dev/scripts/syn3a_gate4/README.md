@@ -17,6 +17,8 @@ Both engines give a 64-bit digest of everything a cell outputs: the counts of al
 **Inputs outside the repo.**
 - KIM-58's archive, `/fred/oz022/tkimpson/infercell-kim58-2026-11-29/`, for the draws and SpeedyCell's digests at them. `compare.py` checks the files against its `SHA256SUMS`.
 - syn3a-ensemble at 2075809, a private repository, for SpeedyCell. It runs in KIM-58's environment (`dev/scripts/fullcell_prior_predictive/`) through KIM-56's adapter, which refuses any other commit.
+- KIM-58's pilot, `/fred/oz022/tkimpson/infercell-kim58-pilot-2026-11-29/`, for the smoke only.
+- Two package depots for SpeedyCell, named in `gate4.slurm`: KIM-183's (`infercell-kim183-2026-11-26/depot`) and `julia_depot`, both under `/fred/oz022/tkimpson/`.
 
 ## Running
 
@@ -31,4 +33,8 @@ python3 dev/scripts/syn3a_gate4/compare.py <outdir>
 python3 dev/scripts/syn3a_gate4/f2a.py <outdir>
 ```
 
-Production takes about 65 CPU-h. The Python scripts need numpy.
+`run.sh` does not submit gate 4(a). Add its job id to `<outdir>/jobs.tsv` and copy its log to `<outdir>/logs/` by hand. To archive, copy everything in the outdir but `depot/`, then write `SHA256SUMS`.
+
+`compare.py` gained two checks in review, after the run: each task must have its meta file with the right engine line, and the controls must be the named cells. The run's verdict and summary files are the same under both versions.
+
+Production takes about 62 CPU-h. The Python scripts need numpy.

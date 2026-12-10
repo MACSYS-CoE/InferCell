@@ -12,13 +12,14 @@ source "$(dirname "$0")/../launcher_guard.sh"
 X="gina[1-18,301-305],$excluded"                    # KIM-183's node set: the EPYC 7543 nodes
 KIM58=/fred/oz022/tkimpson/infercell-kim58-2026-11-29
 PILOT=/fred/oz022/tkimpson/infercell-kim58-pilot-2026-11-29
-job() {   # name, time, dependency or "", then sbatch arguments and the job's environment last
+job() {   # name, time, dependency or "", the job's environment, then sbatch arguments
     local name=$1 time=$2 dep=$3 env=$4; shift 4
     local id
     id=$(sbatch --parsable --partition=milan --exclude="$X" --ntasks=1 --cpus-per-task=1 --mem=6G --time="$time" \
          --job-name="kim239-$name" --output="$outdir/logs/%x_%A_%a.log" ${dep:+--dependency=afterok:$dep} "$@" \
          --export=ALL,DEPOT="$outdir/depot",OUT="$outdir/cells",DRAWS="${DRAWSDIR:-$KIM58/draws/default}","$env" \
          dev/scripts/syn3a_gate4/gate4.slurm)
+    [ -n "$id" ] || { echo "sbatch gave no job id for $name" >&2; exit 1; }
     record "$name" "$id"
     echo "$id"
 }

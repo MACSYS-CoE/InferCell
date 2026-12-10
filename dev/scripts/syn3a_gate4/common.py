@@ -36,9 +36,10 @@ def minutes(outdir, engine, arm):
 def outcome(r):
     """(completes, collapses, t_SA2) by prereg/kim-180 section 1.
 
-    A cell is unhealthy if it collapses (t_short) at or before its t_SA2, or anywhere if it
-    has none, or ends in an ODE failure, or throws. It completes if it is healthy and
-    reaches t_SA2."""
+    A cell collapses if it has a t_short at or before its t_SA2, or anywhere if it has no
+    t_SA2. It completes if it reaches t_SA2 and has not collapsed by then. So an ODE failure
+    before t_SA2, or a throw, does not complete; it counts as a collapse only if it also has
+    a t_short."""
     if r["status"] == "error":
         return False, False, None
     sa2, short = int(r["t_SA2"]), int(r["t_short"])

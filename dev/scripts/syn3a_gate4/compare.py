@@ -35,10 +35,11 @@ def check_meta(outdir, engine, arms):
     commit = open(os.path.join(outdir, "COMMIT")).readline().strip()
     bad = []
     for arm in arms:
-        for p in sorted(glob.glob(os.path.join(outdir, "cells", engine, arm, "meta_t*.txt"))):
-            m = open(p).read()
+        for c in sorted(glob.glob(os.path.join(outdir, "cells", engine, arm, "cells_t*.csv"))):
+            p = c.replace("cells_t", "meta_t").replace(".csv", ".txt")
+            m = open(p).read() if os.path.exists(p) else ""
             need = ["infercell_git " + commit, "AMD EPYC 7543", "julia 1.11.9 threads 1 check_bounds 0"]
-            need += ["syn3a_ensemble_git " + PIN] if engine == "speedycell" else []
+            need += ["engine InferCell"] if engine == "infercell" else ["engine SpeedyCell, syn3a_ensemble_git " + PIN]
             bad += ["%s: no '%s'" % (os.path.relpath(p, outdir), n) for n in need if n not in m]
     return bad
 
@@ -91,9 +92,12 @@ def gate(outdir):
 
     ctrl = cells(outdir, "infercell", "controls")
     c1 = ref[min((k for k in ref if k[0] == 0), key=lambda k: int(ref[k]["j"]))]
-    ctrl_ok = len(ctrl) == 2 and all(r["digest"] and r["digest"] != c1["digest"] for r in ctrl)
-    if len(ctrl) != 2:
-        unread.append("controls: %d cells, not 2" % len(ctrl))
+    # The digest hashes the seed, so the seed control must also differ in its event count.
+    ctrl_ok = len(ctrl) == 2 and all(r["digest"] and r["digest"] != c1["digest"] for r in ctrl) and \
+        ctrl[0]["nevents"] != c1["nevents"]
+    p, s = int(c1["procid"]), int(c1["seed"])
+    if [(int(r["procid"]), int(r["seed"])) for r in ctrl] != [(p, s + 1), (p, s)]:
+        unread.append("controls: not draw 0's first cell at seed + 1 and at its own seed")
 
     # What the paired cells covered, and the equality of the separate readouts.
     fields = ["status", "minutes_run", "stopped", "failure_minute", "failure_retcode", "t_SA2", "t_Vcap", "t_short", "nevents"]
