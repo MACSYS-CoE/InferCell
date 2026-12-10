@@ -249,3 +249,64 @@ job 22520413, all 128 finite. It ran in 21:16 (0.35 CPU-h). The output is
   translation part therefore lives in the same 5–10% of proposals. On this harness no
   translation sabotage of this kind, and no affordable R, will fail reliably. KIM-265
   saw the two parts nearly cancel on the full M13's ref_3 (job 22367249), not here.
+
+**Overridden post hoc on 2026-12-09** (Decision log (from 2026-12-05), entries
+2026-12-09 "KIM-268's second sabotage is replaced by a stronger one" and "KIM-268's
+Geweke verify is overridden"). The pilot ran (`pilot_result.md`, jobs
+22530507–22530518). The reading above ("no affordable R will fail reliably") rested
+on the halved estimate and is superseded by the next section.
+
+## KIM-268: correction and R = 128 (2026-12-10)
+
+Decision log (from 2026-12-05), entry 2026-12-10 "Correction: KIM-268's
+sabotage-size estimate was low by 2×". It set the reading rule below before any new
+chain ran.
+
+**The correction.** The predicted shift is −2 γ̂ s², not −γ̂ s². A tilt changes only
+the downhill proposals, and by detailed balance those carry half of E[δ² α_c], so
+γ̂ = γ/2. A 1-D Gaussian check gives γ̂/γ = 0.500. `sabotage_tl_size.jl` at 6d8de18,
+job 22614863 (the same 32 states × 4 proposals; 0.39 CPU-h), output
+`/fred/oz022/tkimpson/infercell-kim268-2026-12-08/size3/size.md`:
+
+| variant | shift | trimmed | bootstrap 5–95% | expected z at R = 64 |
+|---|---|---|---|---|
+| tl (sabotage_tl) | −0.110 | −0.002 | −0.281 to −0.005 | 3.1 |
+| tl2_loglam | −0.096 | +0.003 | −0.248 to −0.001 | 2.7 |
+| tl2_exposure | −0.025 | −0.007 | −0.063 to −0.003 | 0.7 |
+
+Gate A for `sabotage_tl2` still fails: 2.7 against the ≥ 4 needed, P(|Δ| > 0.1) 0.09
+against ≥ 0.5, and the trimmed shift has the other sign.
+
+**The rule, fixed before the new chains ran.** 64 more chains (i = 65–128) each for
+`sabotage_tl`, `joint_only` and `joint_block2`, pooled with the first 64 to R = 128,
+read by the frozen rule:
+- both real modes PASS and `sabotage_tl` FAILS: item 5 passes, and the override and
+  the KIM-245 condition are withdrawn;
+- `sabotage_tl` still PASSES: the override and the condition stand;
+- a real mode FAILS: stop.
+
+**The run.** At aa2de34: 48 jobs from 22615905 to 22615965 (`jobs.tsv`,
+`kim268_gw128_*`), 130.6 CPU-h by sacct. The merge ran on the login node at
+aa2de34. The R = 64 merge logs are kept as `geweke/<mode>/merge_r64.log`.
+
+| mode | R | max \|z\| | worst test | k_chg z (1st, 2nd) | k_chg mean (prior −18.718) | verdict |
+|---|---|---|---|---|---|---|
+| joint_only | 128 | 2.45 | S_0779 2nd moment | −0.13, 0.13 | −18.722 | PASS |
+| joint_block2 | 128 | 1.76 | S_0779 mean | 0.82, −0.82 | −18.695 | PASS |
+| sabotage_tl | 128 | 2.44 | k_chg mean and 2nd moment | −2.44, 2.44 | −18.785 | **PASS** |
+
+**By the rule, the override and the KIM-245 condition stand.**
+- sabotage_tl's pooled shift is −0.067. The first 64 chains gave −0.099; the new 64
+  alone gave about −0.035 (twice the pooled mean minus the first half's). The
+  corrected prediction, −0.110, sits inside a bootstrap that reaches −0.005, and this
+  run came in below it.
+- So the error the wider S invites is real but small on the scaled-down M13. The
+  R = 64 value of 2.79 was partly noise. The size table cannot say how many chains
+  would make sabotage_tl fail.
+- What this Geweke setup shows: the real modes pass at R = 128. What it does not show:
+  that the translation part of k_chg's move is right, because a sabotage of that part
+  also passes at R = 128.
+- S_0779 is the worst real-mode test again in joint_only (2.33, 2.45), as at R = 64
+  (1.85, 1.95). All pass. S_0779 is the promoter of gene 0779 (ptsG), and
+  translocation, which reads that gene's translation product (Pcyto_0779), joined
+  k_chg's S in this issue. Whether the two are linked is not known.
