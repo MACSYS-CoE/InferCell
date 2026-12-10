@@ -158,4 +158,110 @@ function simulate(M::Syn3AModel, θ::Union{AbstractVector{<:Pair}, AbstractDict}
             report = route_declarations(syn3a_engine(M)))
 end
 
+# ---------------------------------------------------------------------------------------
+# The `:native` forward for `predict`: the methods it asks of a model object. Comments
+# and not docstrings, since each generic's docstring is the composition's.
+
+"""
+    syn3a_doubling(M, run) -> (; time, failure)
+
+A run's doubling time in seconds, by `prereg/kim-180` §1: the first recorded minute at
+which `CellSA` is at least twice its minute-0 value. `time` is `NaN` and `failure` says
+why when the cell has none: `:collapsed` (a minute with fewer than
+`SYN3A_MIN_HEALTHY_HOOKS` hooks at or before its doubling, or anywhere if it does not
+double), `:ode_failure` or `:not_doubled`. A cell that collapses after doubling has
+finished its cycle.
+"""
+function syn3a_doubling(M::Syn3AModel, r::Syn3ARun)
+    sa = view(r.record, M.i_cellsa, :)
+    i = findfirst(>=(2 * Int(sa[1])), sa)
+    short = findfirst(<(SYN3A_MIN_HEALTHY_HOOKS), r.hooks_per_minute)
+    collapsed = short !== nothing && (i === nothing || short <= i - 1)
+    failure = collapsed ? :collapsed : i !== nothing ? :none :
+              r.failure !== nothing ? :ode_failure : :not_doubled
+    return (time = failure === :none ? (i - 1) * SYN3A_MINUTE_S : NaN, failure = failure)
+end
+
+_forwards(::Syn3AModel) = (:native,)
+_default_quantity(::Syn3AModel) = :doubling_time
+_check_quantity(q, ::Syn3AModel) = q isa Symbol && q !== :doubling_time ? throw(ArgumentError(
+    "quantity :$q is not :doubling_time, the full cell's one named Q; pass a function of the run instead")) : q
+_check_completion(completion, ::Syn3AModel) = completion === :none || throw(ArgumentError(
+    "completion = :$completion is not available on the full cell: a constant the posterior does not " *
+    "name keeps its published value"))
+
+# Nothing to meter, no reverse constants to derive (each of the 838 constants has its
+# own prior), and no slot a driver writes.
+metered(M::Syn3AModel) = M
+haldane_values(M::Syn3AModel, values) = (_syn3a_theta(M, values); values)
+_predict_driver(M::Syn3AModel) = syn3a_engine(M)
+_check_cells(::Syn3AModel, seeds) = syn3a_cells(seeds)
+
+function held_parameters(M::Syn3AModel, pd::PosteriorDraws; driver = nothing)
+    names = Symbol.(syn3a_param_names(M))
+    inferred = intersect(pd.names, names)
+    return (; held = setdiff(names, inferred), skipped = [(name = n, reason = :inferred) for n in inferred])
+end
+
+# A knockdown scales the named constant's multiplier, from 1 if `values` leaves it out.
+function intervene(a::Knockdown, M::Syn3AModel, values)
+    String(a.param) in syn3a_param_names(M) || throw(ArgumentError(
+        ":$(a.param) is not one of the full model's named constants (syn3a_param_names()), so it cannot be knocked down"))
+    vals = Pair{Symbol, Float64}[n => v for (n, v) in values]
+    i = findfirst(p -> first(p) === a.param, vals)
+    i === nothing ? push!(vals, a.param => 1 - a.dose) : (vals[i] = a.param => last(vals[i]) * (1 - a.dose))
+    return vals
+end
+
+function _recording(M::Syn3AModel, forward, trajectory, every, interval)
+    if trajectory === nothing
+        every == 60 || throw(ArgumentError(
+            "`every` is the grid of a recorded trajectory, and no `trajectory` was asked for"))
+        return (; trajectory = Symbol[], every = 60.0)
+    end
+    isempty(trajectory) && throw(ArgumentError("`trajectory` names no species; leave it out to record nothing"))
+    bad = setdiff(trajectory, Symbol.(M.names))
+    isempty(bad) || throw(ArgumentError("$bad are not species of the model"))
+    _syn3a_whole_minutes("every", every)
+    return (; trajectory = collect(Symbol, trajectory), every = Float64(every))
+end
+
+struct _NativeSetup
+    forward::Symbol
+    model::Syn3AModel
+    horizon::Float64
+    minutes::Int                 # the engine's recorded minutes, minute 0 included
+    trajectory::Vector{Symbol}
+    rows::Vector{Int}            # the trajectory's species
+    grid::Vector{Float64}
+end
+
+_declarations(::Syn3AModel, e::Syn3AEngine, ::_NativeSetup) = route_declarations(e)
+
+function _forward_setup(M::Syn3AModel, forward::Symbol; horizon::Real, every::Real = 60.0,
+                        trajectory::Vector{Symbol} = Symbol[])
+    n = _syn3a_whole_minutes("horizon", horizon)
+    grid = isempty(trajectory) ? Float64[] : _time_grid(Float64(horizon), every)
+    return _NativeSetup(forward, M, horizon, n + 1, trajectory, state_rows(trajectory, Symbol.(M.names)), grid)
+end
+
+# One cell, fixed by its seed. A failed ODE step, and for the doubling time a cell that
+# does not double in health, is a failed run, kept with its reason.
+function _run_cell(f::_NativeSetup, values, seed, quantity)
+    M = f.model
+    job = syn3a_cell(seed)
+    r = simulate(M, _syn3a_theta(M, values); job.seed, job.procid, minutes = f.minutes)
+    stopped = r.failure === nothing ? "" : "the ODE step failed in minute $(r.failure[1]) ($(r.failure[2]))"
+    q, failure = quantity === :doubling_time ? syn3a_doubling(M, r) :
+                 r.failure === nothing ? (Float64(quantity(r)), :none) : (NaN, :ode_failure)
+    message = failure === :none ? "" :
+              failure === :collapsed ? "the cell collapsed before doubling its surface area" :
+              failure === :not_doubled ? "the surface area did not double by $(f.horizon) s" : stopped
+    minima = Dict{Symbol, Float64}(Symbol(s) => minimum(view(r.record, i, :)) for (s, i) in zip(M.ode_ids, M.ode_cme))
+    trajectory = isempty(f.trajectory) || r.failure !== nothing ? nothing :
+                 (; t = copy(f.grid), species = copy(f.trajectory),
+                  values = Float64[r.record[i, round(Int, t / SYN3A_MINUTE_S) + 1] for t in f.grid, i in f.rows])
+    return CellRun(Int(seed), q, failure, message, 0, NamedTuple[], minima, nothing, trajectory)
+end
+
 export syn3a_model, syn3a_param_names, Syn3ADesign, simulate

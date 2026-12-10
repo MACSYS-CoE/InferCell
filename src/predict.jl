@@ -123,7 +123,6 @@ function Base.show(io::IO, p::Prediction)
           p.delta === nothing ? "" : ", δ-corrected", ")")
 end
 
-const PREDICT_FORWARDS = (:hybrid, :mean_field)
 const PREDICT_COMPLETIONS = (:none, :prior, :viability_conditioned_prior)
 
 # Q over the runs that finished: the mean, and the sample variance from two up.
@@ -224,7 +223,7 @@ function _check_delta(dc::DeltaCorrection, ms, horizon, quantity, intervention)
 end
 
 """
-    predict(models, posterior::PosteriorDraws; horizon, forward = :hybrid,
+    predict(models, posterior::PosteriorDraws; horizon, forward = :hybrid (:native on the full cell),
             completion = :none, held = nothing, width = 1.0, n_held = 1,
             viability = nothing, quantity = :lactate_out, estimand = :population_mean,
             intervention = nothing, delta = :none, theta_ref = nothing, n_ref = 100,
@@ -249,6 +248,23 @@ not form one crossed matrix.
 **The forward description:**
 - `forward = :hybrid` runs `n_cells` stochastic cells for each parameter set;
 - `forward = :mean_field` runs one route (ii) solve.
+
+**The full cell.** `models` may be the full syn3A model, [`syn3a_model`](@ref)`()`. Its
+one forward description, and its default, is `forward = :native`: `n_cells` cells per
+parameter set on InferCell's native engine. What differs there:
+- the posterior's values are multipliers on the published constants, by
+  [`syn3a_param_names`](@ref) name, as [`simulate`](@ref) takes θ. A constant the
+  posterior does not name keeps its published value;
+- Q is by default `:doubling_time`, in seconds: the first recorded minute at which the
+  surface area is twice its initial value. A cell that collapses by then
+  (`:collapsed`), or does not double by the horizon (`:not_doubled`), gives no Q and
+  counts as failed, so `summary`'s mean is over the cells that doubled. Read it beside
+  `statuses`. Q may also be a function of the engine's run (`InferCell.Syn3ARun`);
+- `horizon` and `every` are whole minutes, and `trajectory` may name any of the
+  model's species;
+- a [`Knockdown`](@ref) names one of the constants. Its default, the ptsG promoter, is
+  not one;
+- the mean field, δ, the prior completions and viability rules are refused.
 
 For the mean field, `delta = :ensemble` adds δ from a hybrid ensemble of `n_ref`
 cells at `theta_ref` ([`delta_correction`](@ref)). The default `theta_ref` is the
@@ -348,11 +364,11 @@ threads). On 128 such cells it cut the wall from 464–477 s to 150–166 s at 6
 threads, in three runs on two nodes, and from 551 s to 394 s at 16 (KIM-68,
 `dev/scripts/threading_kim68_result.md`).
 """
-function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
-                 horizon::Real, forward::Symbol = :hybrid, completion::Symbol = :none,
+function predict(models::Union{AbstractVector{<:AbstractSubModel}, Syn3AModel}, pd::PosteriorDraws;
+                 horizon::Real, forward::Symbol = first(_forwards(models)), completion::Symbol = :none,
                  held::Union{Nothing, AbstractVector{Symbol}} = nothing, width::Real = 1.0,
                  n_held::Integer = 1, viability::Union{Nothing, ViabilityRule} = nothing,
-                 quantity = :lactate_out, estimand::Symbol = :population_mean,
+                 quantity = _default_quantity(models), estimand::Symbol = :population_mean,
                  intervention::Union{Nothing, Intervention} = nothing,
                  delta::Union{Symbol, DeltaCorrection} = :none, theta_ref = nothing,
                  n_ref::Integer = 100, rng::AbstractRNG = Random.default_rng(),
@@ -363,13 +379,14 @@ function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
                  trajectory::Union{Nothing, AbstractVector{Symbol}} = nothing,
                  every::Real = 60.0, threads::Bool = Threads.nthreads() > 1)
     # Refuse before any work.
-    forward in PREDICT_FORWARDS || throw(ArgumentError(
-        "forward must be one of $PREDICT_FORWARDS, not :$forward"))
+    forward in _forwards(models) || throw(ArgumentError(
+        "forward must be one of $(_forwards(models)) on this model, not :$forward"))
     completion in PREDICT_COMPLETIONS || throw(ArgumentError(
         "completion must be one of $PREDICT_COMPLETIONS, not :$completion"))
     estimand === :population_mean || throw(ArgumentError(
         "estimand must be :population_mean, not :$estimand"))
-    _check_quantity(quantity)
+    _check_quantity(quantity, models)
+    _check_completion(completion, models)
     conditioned = completion === :viability_conditioned_prior
     conditioned == (viability !== nothing) || throw(ArgumentError(conditioned ?
         "completion = :viability_conditioned_prior needs a ViabilityRule as `viability`" :
@@ -407,8 +424,7 @@ function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
     # A knockdown of a reverse constant, or of a name the composition lacks, is
     # refused here, not after the baseline cells have run.
     intervention === nothing || intervene(intervention, ms, Pair{Symbol, Float64}[])
-    # Built for its slot lists and labels; a build may read the global generator.
-    driver = _restoring_global_rng(() -> build_problem(ms; tspan = (0.0, 1.0), complete = true))
+    driver = _predict_driver(ms)
     hp = held_parameters(ms, pd; driver)
     unused = [s for s in hp.skipped if s.name in pd.names && s.reason !== :inferred]
     isempty(unused) || throw(ArgumentError(
@@ -443,6 +459,7 @@ function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
              draw_held(stream, ms, hnames, K; width)
         nc = _stochastic(forward) ? n_cells : 0
         seeds = reshape(_cell_seeds(stream, nc * K * M), nc, K, M)
+        _check_cells(ms, seeds)
 
         dc = if delta === :ensemble
             ref = theta_ref === nothing ? _theta_ref(pd) : collect(theta_ref)
@@ -485,8 +502,7 @@ function predict(models::AbstractVector{<:AbstractSubModel}, pd::PosteriorDraws;
                       for i in CartesianIndices(plain)]
             _run_matrix(f, vals_i, seeds, quantity; threads)
         end
-        labels = forward === :hybrid ? reduction_declarations(ms, driver) :
-                                       reduction_declarations(ms, f.route)
+        labels = _declarations(ms, driver, f)
         settings = (; forward, completion, estimand, quantity = _quantity_label(quantity),
                     horizon = f.horizon, n_parameter_draws = M, n_held = K, width,
                     n_cells = nc, n_viability_cells = nv, intervention,
