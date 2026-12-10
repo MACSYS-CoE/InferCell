@@ -110,6 +110,10 @@ The mean field has no δ for Q of its own. The mixed route's δ covers only its 
 panel pools. [`delta_correction`](@ref) computes one from a hybrid ensemble at a
 reference point, once, and keeps it as a [`DeltaCorrection`](@ref) to reuse.
 
+On [the full syn3A model](../user-guide/full-syn3a.md) the one forward description is
+`forward = :native`, stochastic cells on InferCell's own engine, and Q is by default the
+doubling time.
+
 ## Viability
 
 A viability rule V is data, a [`ViabilityRule`](@ref), and nothing in the code

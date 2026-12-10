@@ -108,6 +108,8 @@ The suite takes about an hour on four cores. On a Slurm cluster, run
 
 - [The reduced syn3A model](user-guide/reduced-syn3a.md): what it contains and
   what it leaves out.
+- [The full syn3A model](user-guide/full-syn3a.md): simulate the whole cell and
+  predict on it.
 - [The conditional sampler](api/conditional-sampler.md): how the three
   blocks fit together.
 - [API reference](api/index.md): every exported symbol.
