@@ -15,10 +15,13 @@ the run name branch commits. Note: `dev/notes/2026-12-11-kim-239-gate4/README.md
   22723076 and 22723077). Both controls differ (job 22723075). The cells include
   2,822 collapses and 475 ODE failures. Cost: 62 CPU-h.
 - **Archive, with F2A's data:** `/fred/oz022/tkimpson/infercell-kim239-archive-2026-12-11/`.
+- **What it does not show:** agreement between independent implementations. The engines
+  share the SSA kernel (LowPrecSSA cb0abb6) and the model tables (syn3a-ensemble 2075809),
+  so an error there would pass.
 - No file under `src/` or `test/` changed.
 
 **Next.** F2A's caption could now say that the same seed gives the same cell; that is Tom's
-call. This was a blocker of KIM-191 (plan M15) and KIM-240.
+call. This was a blocker of KIM-191 (plan M15), KIM-192 (plan M16) and KIM-240.
 
 ## Earlier: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/10)
 
