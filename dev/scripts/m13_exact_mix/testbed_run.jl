@@ -89,7 +89,7 @@ end
 function read_pairs(rundir, arm, lost)
     rows, ids = pair_rows(rundir, arm)
     check_units("pairs", arm, ids, NSTATES, lost)
-    D = reduce(vcat, (permutedims(r[5:8] .- r[1:4]) for r in values(rows)))
+    D = reduce(vcat, [permutedims(r[5:8] .- r[1:4]) for r in values(rows)])
     n = size(D, 1)
     z = [mean(D[:, k]) / (std(D[:, k]) / sqrt(n)) for k in 1:4]
     println("\nBefore/after check ($arm), $BED: $n states × $PAIR_PROPOSALS proposals, state i seeded ",

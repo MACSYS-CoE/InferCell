@@ -299,7 +299,7 @@ function merge_chains(outdir, mode, M = "200000"; setup = geweke_setup, bed = GE
     all(x -> x.names == names, xs) || error("the chains' parameter names differ from the setup's")
     seed0 = only(unique(get(x, :seed0, 265_400_000) for x in xs))
     rng = Xoshiro(seed0 - 1)
-    prior = reduce(vcat, (permutedims(geweke_theta(geweke_prior(rng, g)...)) for _ in 1:M))
+    prior = reduce(vcat, [permutedims(geweke_theta(geweke_prior(rng, g)...)) for _ in 1:M])
     chains = [x.draws[2:end, :] for x in xs]
     z = geweke_z(chains, prior)
     steps = sum(x.L for x in xs)
