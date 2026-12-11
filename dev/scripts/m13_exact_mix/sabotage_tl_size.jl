@@ -33,12 +33,18 @@ const SIZE_SEED = 268_600_000
 const W = 0.5   # GEWEKE_JOINT_SCALES[:k_chg]
 const VARIANTS = (:tl, :tl2_loglam, :tl2_exposure)
 
-function score_state(rng, g)
+# A Geweke state (θ from the prior, then (X, y) from p(X, y | θ)) and k_chg's move on it.
+function geweke_state(rng, g)
     cme, u, σ = geweke_prior(rng, g)
     gl, paths, latents, bases = geweke_data(rng, g, cme, u, σ)
     s = GibbsState(copy(cme), copy(u), σ, paths, latents, bases, 0,
                    Xoshiro(rand(rng, UInt64)), NamedTuple[])
     mv = only(m for m in joint_moves(gl; scales = Dict(:k_chg => W, :k_b => W)) if m.name === :k_chg)
+    return gl, s, mv
+end
+
+function score_state(rng, g)
+    gl, s, mv = geweke_state(rng, g)
     C = length(s.paths)
     T = size(gl.bulk, 2)
     nsteps = T * gl.window
