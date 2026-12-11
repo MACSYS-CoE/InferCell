@@ -250,11 +250,19 @@ end
 # can overflow a count), and for the doubling time a cell that does not double in health
 # are failed runs, kept with their reason, so no cell stops the others. `sa` and `hooks`
 # are kept minute by minute because an error leaves no run to read.
+#
+# A cell that has doubled or collapsed has its doubling time settled, so when that is Q and
+# no trajectory is recorded, the run ends there.
 function _run_cell(f::_NativeSetup, values, seed, quantity)
     M = f.model
     θ, job = _syn3a_theta(M, values), syn3a_cell(seed)
     sa, hooks = Int[syn3a_initial_counts(syn3a_engine(M), job.procid)[M.i_cellsa]], Int[]
-    watch(k, X, n) = (push!(sa, X[M.i_cellsa]); push!(hooks, n); false)
+    settles = quantity === :doubling_time && isempty(f.trajectory)
+    function watch(k, X, n)
+        push!(sa, X[M.i_cellsa])
+        push!(hooks, n)
+        return settles && (n < SYN3A_MIN_HEALTHY_HOOKS || sa[end] >= 2 * sa[1])
+    end
     r = try
         simulate(M, θ; job.seed, job.procid, minutes = f.minutes, stop = watch)
     catch e

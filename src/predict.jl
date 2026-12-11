@@ -261,7 +261,8 @@ parameter set on InferCell's native engine. What differs there:
   surface area is twice its initial value. A cell that collapses by then
   (`:collapsed`), or does not double by the horizon (`:not_doubled`), gives no Q and
   counts as failed, so `summary`'s mean is over the cells that doubled. Read it beside
-  `statuses`. Q may also be a function of the engine's run (`InferCell.Syn3ARun`);
+  `statuses`. Unless a `trajectory` is recorded, a cell's run ends once it has doubled or
+  collapsed. Q may also be a function of the engine's run (`InferCell.Syn3ARun`);
 - `horizon` and `every` are whole minutes, and `trajectory` may name any of the
   model's species;
 - a [`Knockdown`](@ref) names one of the constants. Its default, the ptsG promoter, is

@@ -39,6 +39,17 @@ using Statistics: mean
     direct = simulate_cells(M, published, [(c.procid, c.seed) for c in syn3a_cell.(p.seeds[:, 1, 1])]; minutes = 121)
     want = [syn3a_doubling(M, r) for r in direct]
     @test isequal([(time = c.q, failure = c.failure) for c in p.cells[1, 1]], want)
+    # These runs ended once each doubling time was settled. Recording a trajectory runs
+    # them to the horizon, and a function Q does too; neither changes the doubling times.
+    i_atp = findfirst(==("M_atp_c"), M.names)
+    full = predict(M, point; horizon = 7200, n_cells = 8, trajectory = [:M_atp_c], rng = Xoshiro(262))
+    @test full.seeds == p.seeds && isequal([c.q for c in full.cells[1, 1]], [c.q for c in p.cells[1, 1]])
+    @test [c.failure for c in full.cells[1, 1]] == [c.failure for c in p.cells[1, 1]]
+    @test all(c -> length(c.trajectory.t) == 121, full.cells[1, 1])
+    @test any(b.minima != a.minima for (a, b) in zip(p.cells[1, 1], full.cells[1, 1]))   # they did end early
+    atp = predict(M, point; horizon = 7200, n_cells = 8, quantity = run -> run.record[i_atp, end], rng = Xoshiro(262))
+    @test [c.q for c in atp.cells[1, 1]] == [r.record[i_atp, 121] for r in direct]
+    @test isequal([c.accounts for c in atp.cells[1, 1]], want)
     doubled = [w.time for w in want if w.failure === :none]
     @test p.n_ok[1, 1] == length(doubled) > 0
     @test p.summary.uniform.mean ≈ mean(doubled)

@@ -48,7 +48,8 @@ Fields:
   field drains unclamped, so it never clips;
 - `minima`: each ODE state's smallest particle count over the run, the meters
   aside. It is read at every handshake for the hybrid, and only at the saves for
-  the mean field;
+  the mean field. On the full cell it is read at whole minutes, up to the minute the
+  run ended, and is empty when the engine threw;
 - `accounts`: [`carbon_accounts`](@ref) for the run, or `nothing` when it failed
   or is unmetered. On the full cell, whatever Q is, it is the cell's doubling time
   and health, `InferCell.syn3a_doubling`'s `(; time, failure)`;
