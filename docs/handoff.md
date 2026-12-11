@@ -2,8 +2,8 @@
 
 ## Latest: KIM-262, `simulate` and `predict` on the full cell (2026-12-11)
 
-**State:** in review, with the first review's findings fixed. One model object, `syn3a_model()`, now makes the data and the
-predictions; `infer` on the full cell comes with KIM-234 and M15.
+**State:** PR #240, reviewed and fixed. One model object, `syn3a_model()`, now makes the
+data and the predictions; `infer` on the full cell comes with KIM-234 and M15.
 
 - **`simulate(M, θ; design, seed)`** (`src/organisms/syn3a/api.jl`) returns a dataset
   with `corea_dataset`'s names: exact transcripts per cell and a noisy bulk panel.
@@ -36,7 +36,30 @@ predictions; `infer` on the full cell comes with KIM-234 and M15.
 **Left as is:** the header of `src/organisms/syn3a/model/model.jl` still says nothing is
 exported. It is outside this issue's Touches.
 
-## KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/10)
+## Earlier: KIM-239, gate 4 passes (2026-12-11)
+
+**State.** Branch `tomkimpson/kim-239-gate-4-infercells-native-engine-against`; run at
+164252d, the commit `prereg/kim-239` tags. Merge with a merge commit, because the tag and
+the run name branch commits. Note: `dev/notes/2026-12-11-kim-239-gate4/README.md`.
+
+- **The gate was changed before the run** (Tom's call, 2026-12-11; Decision log,
+  post-hoc). 4(b) is now a paired digest check, because KIM-261 had matched SpeedyCell bit
+  for bit. The two-sample test became the fallback, and was not run.
+- **4(a) passes:** 54 of 54 component tests and 52 of 52 gated tests (job 22723078).
+- **4(b) passes:** 5,400 of 5,400 digests equal SpeedyCell's. That is 5,000 cells at
+  KIM-58's draws 0–49 (job 22723074, against 21917816) and 400 at the defaults (jobs
+  22723076 and 22723077). Both controls differ (job 22723075). The cells include
+  2,822 collapses and 475 ODE failures. Cost: 62 CPU-h.
+- **Archive, with F2A's data:** `/fred/oz022/tkimpson/infercell-kim239-archive-2026-12-11/`.
+- **What it does not show:** agreement between independent implementations. The engines
+  share the SSA kernel (LowPrecSSA cb0abb6) and the model tables (syn3a-ensemble 2075809),
+  so an error there would pass.
+- No file under `src/` or `test/` changed.
+
+**Next.** F2A's caption could now say that the same seed gives the same cell; that is Tom's
+call. This was a blocker of KIM-191 (plan M15), KIM-192 (plan M16) and KIM-240.
+
+## Earlier: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/10)
 
 **State: closing out (2026-12-10).** Tom said close it out. The branch has origin/main
 merged in (b7ea213, a merge so the cited commits stay reachable), and the PR follows
