@@ -1,0 +1,14 @@
+summary,infercell_vs_speedycell_seed1,infercell_vs_speedycell_seed2,speedycell_seed1_vs_seed2,p99_random_splits
+completes,0,0,0.015,0.105
+collapses,0,0,0,0.1
+doubling_time,0,0,0.0608313,0.162368
+CellV,0,0,0.085,0.15
+CellSA,0,0,0.085,0.16
+M_atp_c,0,0,0.07,0.16
+agg_NTP,0,0,0.09,0.165
+agg_dNTP,0,0,0.07,0.155
+M_pep_c,0,0,0.085,0.16
+agg_aa_free,0,0,0.06,0.16
+agg_mRNA,0,0,0.06,0.16
+agg_protein,0,0,0.065,0.165
+genes_total,0,0,0.09,0.16
