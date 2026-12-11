@@ -6,7 +6,7 @@ CurrentModule = InferCell
 
 [`syn3a_model`](@ref) is the whole published JCVI-syn3A model of Thornburg et al.
 (2022), run by InferCell's own hybrid engine: stochastic gene expression, with an ODE
-for metabolism solved once per simulated minute. One model object makes the data and
+for metabolism solved about once per simulated second. One model object makes the data and
 the predictions. Inference on the full cell is not available yet.
 
 ## Quick start
