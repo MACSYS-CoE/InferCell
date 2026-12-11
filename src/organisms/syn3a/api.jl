@@ -275,9 +275,10 @@ function _run_cell(f::_NativeSetup, values, seed, quantity)
     doubling = _syn3a_doubling(sa, hooks, broke)
     q, failure = quantity === :doubling_time ? doubling :
                  broke === :none ? (Float64(quantity(r)), :none) : (NaN, broke)
-    message = failure === :none ? "" :
-              failure === :collapsed ? "the cell collapsed before doubling its surface area" :
-              failure === :not_doubled ? "the surface area did not double by $(f.horizon) s" : why
+    # `why` is kept even when the cell had doubled or collapsed before its run broke off.
+    message = failure === :collapsed ? "the cell collapsed before doubling its surface area" :
+              failure === :not_doubled ? "the surface area did not double by $(f.horizon) s" : ""
+    message = join(filter(!isempty, [message, why]), "; then ")
     minima = r isa Exception ? Dict{Symbol, Float64}() :
              Dict{Symbol, Float64}(Symbol(s) => minimum(view(r.record, i, :)) for (s, i) in zip(M.ode_ids, M.ode_cme))
     trajectory = isempty(f.trajectory) || broke !== :none ? nothing :

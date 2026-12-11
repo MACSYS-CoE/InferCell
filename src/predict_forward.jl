@@ -42,7 +42,8 @@ Fields:
   without success, such as at its step cap. On the full cell it is `:ode_failure`
   when the hook's ODE step failed, and, for `:doubling_time`, `:collapsed` or
   `:not_doubled`;
-- `message`: the failure's text, or empty;
+- `message`: the failure's text, or empty. On the full cell it also says if the run broke
+  off after the cell had collapsed or doubled;
 - `drains`: the drains the hybrid made, or 0 for the mean field;
 - `clips`: [`clip_summary`](@ref)'s rows, one per counter that clipped. The mean
   field drains unclamped, so it never clips;
