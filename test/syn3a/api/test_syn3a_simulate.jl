@@ -7,6 +7,7 @@
 using Test
 using InferCell
 using InferCell: syn3a_cell, syn3a_multipliers, SYN3A_PANEL
+using Random: Xoshiro
 using Statistics: mean
 
 @testset "KIM-262: simulate on the full cell" begin
@@ -80,13 +81,14 @@ using Statistics: mean
     @testset "a seed fixes its cell" begin
         @test syn3a_cell(0) == (procid = 1, seed = 0)
         @test syn3a_cell(1_999) == (procid = 1_000, seed = 1)
-        for s in (1, typemax(Int), 2^40 + 7)
-            c = syn3a_cell(s)
-            @test 1 <= c.procid <= 1000 && 0 <= c.seed <= typemax(UInt32)
-        end
-        # Distinct seeds that share a cell are refused, not run twice.
-        @test_throws ArgumentError InferCell.syn3a_cells([3, 3 + 1000 * 2^32])
+        # One seed per cell, up to the last procid's last 32-bit seed, and no further.
+        last_seed = 1000 * 2^32 - 1
+        @test syn3a_cell(last_seed) == (procid = 1_000, seed = Int(typemax(UInt32)))
+        @test_throws ArgumentError syn3a_cell(last_seed + 1)
         @test_throws ArgumentError syn3a_cell(-1)
+        drawn = InferCell._cell_seeds(Xoshiro(1), 10_000, M)
+        @test all(s -> 1000 * syn3a_cell(s).seed + syn3a_cell(s).procid - 1 == s, drawn)
+        @test maximum(drawn) > 0.99 * last_seed && length(unique(syn3a_cell(s).procid for s in drawn)) > 990
     end
 
     @testset "θ by name" begin

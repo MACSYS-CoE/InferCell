@@ -176,8 +176,6 @@ _kim262_points(names, X) = PosteriorDraws(names, X, nothing, fill(1, size(X, 1))
         @test_throws ArgumentError predict(M, point; horizon = 60, quantity = :lactate_out)
         @test_throws ArgumentError predict(M, _kim262_points([:no_such], ones(1, 1)); kw...)
         @test_throws ArgumentError predict(M, _kim262_points(names, fill(-1.0, 1, 3)); kw...)
-        # Two draws' seeds that are one cell are refused before any runs.
-        @test_throws ArgumentError InferCell._check_cells(M, reshape([3, 3 + 1000 * 2^32], 1, 1, 2))
         # And the full cell's forward is not the reduced model's.
         m0 = _kim262_points(M0_TARGETS, ones(1, length(M0_TARGETS)))
         @test_throws ArgumentError predict(m0_models(), m0; horizon = 60, forward = :native)

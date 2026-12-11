@@ -11,26 +11,23 @@
 # A cell from one seed
 
 const _SYN3A_N_PROCIDS = 1000            # cme/initial_counts.csv holds procids 1 … 1000
+const _SYN3A_N_CELLS = _SYN3A_N_PROCIDS * 2^32      # with the engine's 32-bit seeds
 
 """
     syn3a_cell(seed) -> (; procid, seed)
 
-The engine's cell for one non-negative integer `seed`, as `predict` and `simulate` draw
-them: the procid (1 … 1000, which sets the initial mRNA counts) and the 32-bit seed of
-the engine's random stream. `simulate(M, θ; seed, procid)` at these reruns the cell.
+The engine's cell for one integer `seed` from 0 to 1000 · 2³² − 1, as `predict` and
+`simulate` draw them: the procid (1 … 1000, which sets the initial mRNA counts) and the
+32-bit seed of the engine's random stream. Each seed is a different cell, and
+`simulate(M, θ; seed, procid)` at these reruns it.
 """
 function syn3a_cell(seed::Integer)
-    seed >= 0 || throw(ArgumentError("a cell seed must be non-negative, got $seed"))
+    0 <= seed < _SYN3A_N_CELLS || throw(ArgumentError("a cell seed must be from 0 to 1000 · 2³² − 1, got $seed"))
     q, r = divrem(seed, _SYN3A_N_PROCIDS)
-    return (procid = Int(r) + 1, seed = Int(q % UInt32))
+    return (procid = Int(r) + 1, seed = Int(q))
 end
 
-# The cells of `seeds`, refused if two are one cell.
-function syn3a_cells(seeds)
-    cells = [syn3a_cell(s) for s in seeds]
-    allunique(cells) || throw(ArgumentError("two of the seeds give the same cell; draw again with another rng"))
-    return cells
-end
+_draw_seeds(rng, n::Integer, ::Syn3AModel) = rand(rng, 0:(_SYN3A_N_CELLS - 1), n)
 
 function _syn3a_theta(M::Syn3AModel, θ)
     allunique(String(first(p)) for p in θ) || throw(ArgumentError("θ names a constant twice"))
@@ -125,12 +122,13 @@ function simulate(M::Syn3AModel, θ::Union{AbstractVector{<:Pair}, AbstractDict}
                   threads::Bool = Threads.nthreads() > 1)
     mult = _syn3a_theta(M, θ)
     rng = Xoshiro(seed)
-    drawn = _cell_seeds(rng, design.ncells)
+    drawn = _cell_seeds(rng, design.ncells, M)
     bulk_seed = Int(rand(rng, UInt32))
     seeds = cells === nothing ? drawn : collect(Int, cells)
     length(seeds) == design.ncells || throw(ArgumentError(
         "`cells` gives $(length(seeds)) seeds for a design of $(design.ncells) cells"))
-    jobs = [(c.procid, c.seed) for c in syn3a_cells(seeds)]
+    allunique(seeds) || throw(ArgumentError("`cells` gives a cell twice"))
+    jobs = [(c.procid, c.seed) for c in syn3a_cell.(seeds)]
 
     n = _syn3a_whole_minutes("horizon", design.horizon)
     step = _syn3a_whole_minutes("every", design.every)
@@ -199,7 +197,6 @@ _check_completion(completion, ::Syn3AModel) = completion === :none || throw(Argu
 metered(M::Syn3AModel) = M
 haldane_values(M::Syn3AModel, values) = (_syn3a_theta(M, values); values)
 _predict_driver(M::Syn3AModel) = syn3a_engine(M)
-_check_cells(::Syn3AModel, seeds) = syn3a_cells(seeds)
 
 function held_parameters(M::Syn3AModel, pd::PosteriorDraws; driver = nothing)
     names = Symbol.(syn3a_param_names(M))

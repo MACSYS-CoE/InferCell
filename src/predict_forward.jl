@@ -81,15 +81,13 @@ const PREDICT_QUANTITIES = (:lactate_out, :exported)
 
 # What `predict` asks of a model object that differs between a composition of modules
 # and the full cell (`organisms/syn3a/api.jl` holds the full cell's methods, for these
-# and for `_predict_driver`, `_recording`, `_forward_setup`, `_run_cell` and
+# and for `_draw_seeds`, `_predict_driver`, `_recording`, `_forward_setup`, `_run_cell` and
 # `_declarations`): its forward descriptions, the default first, its default Q, the Qs
 # it names, and any option it does not take.
 _forwards(::AbstractVector{<:AbstractSubModel}) = (:hybrid, :mean_field)
 _default_quantity(::AbstractVector{<:AbstractSubModel}) = :lactate_out
 _check_quantity(q, ::AbstractVector{<:AbstractSubModel}) = _check_quantity(q)
 _check_completion(completion, ::AbstractVector{<:AbstractSubModel}) = nothing
-# Distinct seeds are distinct cells for a composition; the full cell checks its own.
-_check_cells(::AbstractVector{<:AbstractSubModel}, seeds) = nothing
 
 function _check_quantity(q)
     q isa Symbol && !(q in PREDICT_QUANTITIES) && throw(ArgumentError(

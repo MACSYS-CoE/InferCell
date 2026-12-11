@@ -188,9 +188,11 @@ function _select_draws(rng, pd::PosteriorDraws, n::Integer)
     return n == length(pd) ? collect(1:n) : sort(randperm(rng, length(pd))[1:n])
 end
 
-# Seeds as positive Ints from the stream, refused if one repeats.
-function _cell_seeds(rng, n::Integer)
-    s = [Int(x >> 1) for x in rand(rng, UInt64, n)]
+# Seeds as non-negative Ints from the stream, refused if one repeats. The full cell draws
+# them from its own range, where distinct seeds are distinct cells.
+_draw_seeds(rng, n::Integer, _) = [Int(x >> 1) for x in rand(rng, UInt64, n)]
+function _cell_seeds(rng, n::Integer, models = nothing)
+    s = _draw_seeds(rng, n, models)
     allunique(s) || error("two cell seeds coincide; draw again with another rng")
     return s
 end
@@ -459,8 +461,7 @@ function predict(models::Union{AbstractVector{<:AbstractSubModel}, Syn3AModel}, 
              [Pair{Symbol, Float64}[] for _ in 1:K] :
              draw_held(stream, ms, hnames, K; width)
         nc = _stochastic(forward) ? n_cells : 0
-        seeds = reshape(_cell_seeds(stream, nc * K * M), nc, K, M)
-        _check_cells(ms, seeds)
+        seeds = reshape(_cell_seeds(stream, nc * K * M, ms), nc, K, M)
 
         dc = if delta === :ensemble
             ref = theta_ref === nothing ? _theta_ref(pd) : collect(theta_ref)
