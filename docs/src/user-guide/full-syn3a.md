@@ -56,6 +56,11 @@ cells' seeds and [`Prediction`](@ref) keeps its own, so
 `simulate(M, θ; design, seed, cells = p.seeds[:, 1, 1])` reruns a prediction's cells.
 At the same θ the two agree bit for bit on the same machine and Julia flags.
 
+Seeds run from 0 to 1000 · 2³² − 1, and each is a different cell. Two drawn seeds can be
+equal by chance: about 1% of the time among 300,000 cells, and 11% among a million. One
+`predict` call then stops before any cell runs; [`combine_rows`](@ref) refuses blocks that
+share a seed, but only after they have run.
+
 ## Doubling time
 
 `predict`'s default quantity is `:doubling_time`, in seconds: the first recorded minute
@@ -64,18 +69,31 @@ minutes to get there at the published constants, so give it a horizon of at leas
 7,200 s.
 
 A cell that collapses first, or has not doubled by the horizon, has no doubling time. It
-counts as a failed run, and its [`CellRun`](@ref) says which. So `summary`'s mean is a
+counts as a failed run, and its [`CellRun`](@ref) says which. The same
+goes for a cell whose ODE step fails, or whose engine throws, before it doubles. So `summary`'s mean is a
 mean **over the cells that doubled**, not over all cells. Read it with `p.statuses`,
-which counts the failed ones. `prereg/kim-180`'s population doubling time is another
-statistic, the median over the healthy cells; compute it from `p.cells`.
+which counts the failed ones. The same holds for an intervention's effect: a pair whose
+intervened cell no longer doubles by the horizon leaves the effect, so an intervention
+that slows growth loses its slowest pairs. `n_failed_intervened` counts them; a longer
+horizon keeps more of them.
 
-A cell that collapsed still ran to the horizon, so its trajectory is kept, and
-[`trajectory_bands`](@ref) includes it.
+`prereg/kim-180`'s population doubling time is another statistic: the median over the
+healthy cells of a 10,800 s run, where a healthy cell that does not double counts as +∞.
+Compute it from `p.cells` at that horizon.
+
+Whatever the quantity, each `CellRun`'s `accounts` holds the cell's doubling time and
+health, so a prediction of another quantity can still be split by them.
+
+With the doubling time as the quantity and no `trajectory`, a cell's run ends once it has
+doubled or collapsed. With a `trajectory`, a collapsed or undoubled cell runs to the
+horizon and keeps it, so [`trajectory_bands`](@ref) includes it and its `n_failed` does
+not count it.
 
 ## What it does not do
 
 - **Interventions** scale one of the 838 constants. None of them is one gene's promoter
-  strength, so [`Knockdown`](@ref)'s default, the ptsG promoter, is refused.
+  strength, so [`Knockdown`](@ref)'s default, the ptsG promoter, is refused. Knocking down
+  one gene needs a new parameter in the engine, and an intervention that sets it.
 - **The mean field, δ and viability rules** are refused on the full cell.
 - **Time** is recorded every minute, so `horizon` and `every` are whole minutes.
 

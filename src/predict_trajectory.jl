@@ -107,7 +107,9 @@ unconditioned band under a viability rule. A pair with zero weight is absent. In
 `baseline = true` subtracts each cell's own value at t = 0, so the metered export
 gives Q(t). A failed cell holds no trajectory: it is skipped at every time, so the
 bands at early times are those of the cells that finished, and the weighted pairs'
-failed cells are counted in `n_failed`. A pair with no finished cell leaves the
+failed cells are counted in `n_failed`. On the full cell, a cell that only lacks a
+doubling time (it collapsed, or did not double) did finish: it keeps its trajectory, is
+in the bands and is not in `n_failed`. A pair with no finished cell leaves the
 weights. Weighted quantiles are type 7 generalised by weight, and equal `Statistics.quantile`
 at equal weights.
 
@@ -187,7 +189,7 @@ end
 The recorded `species` itself, not its bands: `values` is a matrix over the pairs,
 like `p.cells`, of cells × times matrices, at the recorded times `t` with
 `after < t ≤ upto`. A cell that failed holds no trajectory and is not in its pair's
-matrix. These are the predictive's draws a score reads (Spec D3, Linear KIM-95).
+matrix, except a full cell that only lacks a doubling time, which is. These are the predictive's draws a score reads (Spec D3, Linear KIM-95).
 
 The window splits a run to the full cycle at the fit window's end (Linear KIM-94):
 `after = 0, upto = COREA_FIT_S` keeps the saves the data saw (`corea_dataset` keeps
