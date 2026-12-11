@@ -50,7 +50,8 @@ Fields:
   aside. It is read at every handshake for the hybrid, and only at the saves for
   the mean field;
 - `accounts`: [`carbon_accounts`](@ref) for the run, or `nothing` when it failed
-  or is unmetered;
+  or is unmetered. On the full cell, whatever Q is, it is the cell's doubling time
+  and health, `InferCell.syn3a_doubling`'s `(; time, failure)`;
 - `trajectory`: the recorded species, when `trajectory` was asked for: `t` in
   seconds, `species`, and `values`, one row per time and one column per species, in
   particles (each ODE state at the factor it was held at, as `carbon_accounts` reads

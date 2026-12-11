@@ -267,7 +267,8 @@ function _run_cell(f::_NativeSetup, values, seed, quantity)
     broke, why = r isa Exception ? (:engine_error, "the engine threw in minute $(length(sa)): $(sprint(showerror, r))") :
                  r.failure === nothing ? (:none, "") :
                  (:ode_failure, "the ODE step failed in minute $(r.failure[1]) ($(r.failure[2]))")
-    q, failure = quantity === :doubling_time ? _syn3a_doubling(sa, hooks, broke) :
+    doubling = _syn3a_doubling(sa, hooks, broke)
+    q, failure = quantity === :doubling_time ? doubling :
                  broke === :none ? (Float64(quantity(r)), :none) : (NaN, broke)
     message = failure === :none ? "" :
               failure === :collapsed ? "the cell collapsed before doubling its surface area" :
@@ -277,7 +278,7 @@ function _run_cell(f::_NativeSetup, values, seed, quantity)
     trajectory = isempty(f.trajectory) || broke !== :none ? nothing :
                  (; t = copy(f.grid), species = copy(f.trajectory),
                   values = Float64[r.record[i, round(Int, t / SYN3A_MINUTE_S) + 1] for t in f.grid, i in f.rows])
-    return CellRun(Int(seed), q, failure, message, 0, NamedTuple[], minima, nothing, trajectory)
+    return CellRun(Int(seed), q, failure, message, 0, NamedTuple[], minima, doubling, trajectory)
 end
 
 export syn3a_model, syn3a_param_names, Syn3ADesign, simulate

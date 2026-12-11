@@ -51,6 +51,8 @@ _kim262_points(names, X) = PosteriorDraws(names, X, nothing, fill(1, size(X, 1))
                 r = simulate(M, syn3a_multipliers(M; multipliers = θ); job.seed, job.procid, minutes = 11)
                 @test permutedims(tr.values) == r.record
                 @test cells[c].q == r.record[76, end]
+                # Q is the ATP count, and the cell's doubling is kept beside it.
+                @test isequal(cells[c].accounts, syn3a_doubling(M, r))
             end
         end
         @test p.cells[1, 1][1].trajectory.values != p.cells_intervened[1, 1][1].trajectory.values
@@ -147,6 +149,8 @@ _kim262_points(names, X) = PosteriorDraws(names, X, nothing, fill(1, size(X, 1))
             @test all(c -> isnan(c.q) && c.trajectory === nothing, vcat(p.cells[2:3, 1]...))
             @test all(c -> occursin("the engine threw in minute 1", c.message), p.cells[2, 1])
             @test all(c -> c.trajectory !== nothing, p.cells[1, 1])
+            @test [c.accounts.failure for cs in p.cells[:, 1] for c in cs] ==
+                  repeat([:not_doubled, :engine_error, :ode_failure]; inner = 2)
             quantity === :doubling_time || @test p.n_ok == [2; 0; 0;;]
             @test trajectory_bands(p, _KIM262_ATP).n_failed == 4
         end
