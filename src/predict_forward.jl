@@ -258,8 +258,9 @@ _run_cell(f::_ForwardSetup, values, seed, quantity) =
 # the threads share the work however M, K and n_cells fall. Each hybrid cell
 # reseeds the generator of the task it runs on (task-local) before its build and
 # its run, and the mean field is deterministic, so a threaded run is the serial
-# one. A cell whose metabolic block stalls is a result (`:not_advanced`), not an
-# error, so it never stops the others (`_each`).
+# one. A cell whose metabolic block stalls (`:not_advanced`), or on the full cell whose
+# engine throws (`:engine_error`), is a result, not an error, so it never stops the
+# others (`_each`).
 function _run_matrix(f, values::AbstractMatrix, seeds::AbstractArray{Int, 3},
                      quantity; threads::Bool)
     M, K = size(values)

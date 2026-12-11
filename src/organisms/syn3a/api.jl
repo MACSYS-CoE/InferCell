@@ -172,13 +172,17 @@ why when the cell has none: `:collapsed` (a minute with fewer than
 double), `:ode_failure` or `:not_doubled`. A cell that collapses after doubling has
 finished its cycle.
 """
-function syn3a_doubling(M::Syn3AModel, r::Syn3ARun)
-    sa = view(r.record, M.i_cellsa, :)
+syn3a_doubling(M::Syn3AModel, r::Syn3ARun) =
+    _syn3a_doubling(view(r.record, M.i_cellsa, :), r.hooks_per_minute, r.failure === nothing ? :none : :ode_failure)
+
+# The same from a cell's surface area at minutes 0, 1, … and its hooks in minutes 1, 2, …
+# `broke` is why its run ended early, or `:none`. It counts only if the cell had neither
+# doubled nor collapsed by then.
+function _syn3a_doubling(sa, hooks, broke::Symbol)
     i = findfirst(>=(2 * Int(sa[1])), sa)
-    short = findfirst(<(SYN3A_MIN_HEALTHY_HOOKS), r.hooks_per_minute)
+    short = findfirst(<(SYN3A_MIN_HEALTHY_HOOKS), hooks)
     collapsed = short !== nothing && (i === nothing || short <= i - 1)
-    failure = collapsed ? :collapsed : i !== nothing ? :none :
-              r.failure !== nothing ? :ode_failure : :not_doubled
+    failure = collapsed ? :collapsed : i !== nothing ? :none : broke !== :none ? broke : :not_doubled
     return (time = failure === :none ? (i - 1) * SYN3A_MINUTE_S : NaN, failure = failure)
 end
 
@@ -245,20 +249,32 @@ function _forward_setup(M::Syn3AModel, forward::Symbol; horizon::Real, every::Re
     return _NativeSetup(forward, M, horizon, n + 1, trajectory, state_rows(trajectory, Symbol.(M.names)), grid)
 end
 
-# One cell, fixed by its seed. A failed ODE step, and for the doubling time a cell that
-# does not double in health, is a failed run, kept with its reason.
+# One cell, fixed by its seed. A failed ODE step, an error the engine throws (an extreme θ
+# can overflow a count), and for the doubling time a cell that does not double in health
+# are failed runs, kept with their reason, so no cell stops the others. `sa` and `hooks`
+# are kept minute by minute because an error leaves no run to read.
 function _run_cell(f::_NativeSetup, values, seed, quantity)
     M = f.model
-    job = syn3a_cell(seed)
-    r = simulate(M, _syn3a_theta(M, values); job.seed, job.procid, minutes = f.minutes)
-    stopped = r.failure === nothing ? "" : "the ODE step failed in minute $(r.failure[1]) ($(r.failure[2]))"
-    q, failure = quantity === :doubling_time ? syn3a_doubling(M, r) :
-                 r.failure === nothing ? (Float64(quantity(r)), :none) : (NaN, :ode_failure)
+    θ, job = _syn3a_theta(M, values), syn3a_cell(seed)
+    sa, hooks = Int[syn3a_initial_counts(syn3a_engine(M), job.procid)[M.i_cellsa]], Int[]
+    watch(k, X, n) = (push!(sa, X[M.i_cellsa]); push!(hooks, n); false)
+    r = try
+        simulate(M, θ; job.seed, job.procid, minutes = f.minutes, stop = watch)
+    catch e
+        e isa Union{InterruptException, OutOfMemoryError} && rethrow()
+        e
+    end
+    broke, why = r isa Exception ? (:engine_error, "the engine threw in minute $(length(sa)): $(sprint(showerror, r))") :
+                 r.failure === nothing ? (:none, "") :
+                 (:ode_failure, "the ODE step failed in minute $(r.failure[1]) ($(r.failure[2]))")
+    q, failure = quantity === :doubling_time ? _syn3a_doubling(sa, hooks, broke) :
+                 broke === :none ? (Float64(quantity(r)), :none) : (NaN, broke)
     message = failure === :none ? "" :
               failure === :collapsed ? "the cell collapsed before doubling its surface area" :
-              failure === :not_doubled ? "the surface area did not double by $(f.horizon) s" : stopped
-    minima = Dict{Symbol, Float64}(Symbol(s) => minimum(view(r.record, i, :)) for (s, i) in zip(M.ode_ids, M.ode_cme))
-    trajectory = isempty(f.trajectory) || r.failure !== nothing ? nothing :
+              failure === :not_doubled ? "the surface area did not double by $(f.horizon) s" : why
+    minima = r isa Exception ? Dict{Symbol, Float64}() :
+             Dict{Symbol, Float64}(Symbol(s) => minimum(view(r.record, i, :)) for (s, i) in zip(M.ode_ids, M.ode_cme))
+    trajectory = isempty(f.trajectory) || broke !== :none ? nothing :
                  (; t = copy(f.grid), species = copy(f.trajectory),
                   values = Float64[r.record[i, round(Int, t / SYN3A_MINUTE_S) + 1] for t in f.grid, i in f.rows])
     return CellRun(Int(seed), q, failure, message, 0, NamedTuple[], minima, nothing, trajectory)

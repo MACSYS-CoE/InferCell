@@ -118,12 +118,38 @@ _kim262_points(names, X) = PosteriorDraws(names, X, nothing, fill(1, size(X, 1))
         @test syn3a_doubling(M, sa([100, 150], [ok]; failure = (2, "Unstable"))).failure === :ode_failure
         @test syn3a_doubling(M, sa([100, 200], [ok]; failure = (2, "Unstable"))) == (time = 60.0, failure = :none)
 
+        # A cell that broke off: its doubling or collapse, if it came first, still counts.
+        doubling = InferCell._syn3a_doubling
+        for broke in (:ode_failure, :engine_error)
+            @test doubling([100, 150], [ok], broke).failure === broke
+            @test doubling([100, 200], [ok], broke) == (time = 60.0, failure = :none)
+            @test doubling([100, 150], [low], broke).failure === :collapsed
+            @test doubling([100], Int[], broke).failure === broke
+        end
+
         # The default Q. Nothing doubles in a minute, so every cell fails, and is counted.
         p = predict(M, point; horizon = 60, n_cells = 2, trajectory = [_KIM262_ATP], rng = Xoshiro(5))
         @test p.quantity === :doubling_time
         @test all(c -> c.failure === :not_doubled && isnan(c.q), p.cells[1, 1])
         @test p.n_ok == zeros(Int, 1, 1) && p.statuses[:failed] == 2
         @test all(c -> c.trajectory !== nothing, p.cells[1, 1])       # the run itself finished
+    end
+
+    @testset "a cell that breaks is a failed run, and the others are kept" begin
+        # At 1e308 the RNA polymerase's rate overflows and the engine throws; PGI's fails
+        # the ODE step instead.
+        X = [1.3 0.8 1.2; 1.3 0.8 1e308; 1e308 0.8 1.2]
+        for quantity in (_kim262_atp, :doubling_time), threads in (false, true)
+            p = predict(M, _kim262_points(names, X); horizon = 60, n_cells = 2, quantity, threads,
+                        trajectory = [_KIM262_ATP], rng = Xoshiro(6))
+            fine = quantity === :doubling_time ? :not_doubled : :none
+            @test [[c.failure for c in cs] for cs in p.cells[:, 1]] == [fill(f, 2) for f in (fine, :engine_error, :ode_failure)]
+            @test all(c -> isnan(c.q) && c.trajectory === nothing, vcat(p.cells[2:3, 1]...))
+            @test all(c -> occursin("the engine threw in minute 1", c.message), p.cells[2, 1])
+            @test all(c -> c.trajectory !== nothing, p.cells[1, 1])
+            quantity === :doubling_time || @test p.n_ok == [2; 0; 0;;]
+            @test trajectory_bands(p, _KIM262_ATP).n_failed == 4
+        end
     end
 
     @testset "refusals" begin

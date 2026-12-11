@@ -350,7 +350,8 @@ thread), the cells run threaded: every baseline cell or solve of the matrix, μ�
 and V's own alike, as one pool, then the intervened ones of the pairs V keeps, and
 δ's ensemble likewise. Each thread takes the next cell as it frees up. An error
 stops the others taking more and is thrown as itself; a cell whose metabolic block
-stalls is not an error but a failed run, kept with its reason.
+stalls, or a full cell whose engine throws, is not an error but a failed run, kept with
+its reason.
 Each hybrid cell reseeds the generator of the task it runs on before its build
 and its run, so the result is the serial one. A crossed matrix with completion
 is run by one call, threaded on one node: calls cannot share it, as above.
