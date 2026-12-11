@@ -167,6 +167,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("syn3a/engine/test_syn3a_blocks.jl")           # KIM-261: the full cell's process blocks
         include("syn3a/engine/test_syn3a_engine.jl")           # KIM-261: the native engine against SpeedyCell
         include("syn3a/engine/test_syn3a_declarations.jl")     # KIM-261: what the native engine declares
+        include("syn3a/api/test_syn3a_simulate.jl")            # KIM-262: the full cell's synthetic data
         # KIM-261's whole cycles: gated, and run by test/run_syn3a_tests.slurm on 8 threads.
         get(ENV, "INFERCELL_SYN3A_TESTS", "false") == "true" && include("syn3a/engine/test_syn3a_cycle.jl")
         include("test_block1.jl")
@@ -188,6 +189,9 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_predict_reference.jl")   # KIM-68: against the M4 freeze
         include("test_predict_variance.jl")
         include("test_predict_provenance.jl")
+        include("syn3a/api/test_syn3a_predict.jl")  # KIM-262: the full cell
+        # KIM-262's whole cycles: gated, and run by test/syn3a/api/doubling.slurm.
+        get(ENV, "INFERCELL_SYN3A_TESTS", "false") == "true" && include("syn3a/api/test_syn3a_doubling.jl")
         include("test_posterior_predictive.jl")
 
         if get(ENV, "INFERCELL_INTEGRATION_TESTS", "false") == "true"

@@ -121,6 +121,8 @@ include("predict.jl")
 include("predict_combine.jl")
 include("predict_variance.jl")
 include("predict_trajectory.jl")
+# KIM-262: the full cell's `simulate` and its forward for `predict`, after both.
+include("organisms/syn3a/api.jl")
 include("boundary.jl")
 
 export InferParameter, free_params, rate_params, ic_params, obs_params,

@@ -57,6 +57,9 @@ sparse weights. That does not make it signal: `total` can still be cell noise, s
 
 A cell that fails holds no trajectory, so it leaves the bands at every time and is counted
 in `b.n_failed`. The bands at early times are therefore those of the cells that finished.
+On the [full cell](full-syn3a.md) a cell that collapsed, or did not double, has no doubling
+time, but it is in the bands if its run reached the horizon. `b.n_failed` counts the cells
+whose ODE step failed or whose engine threw.
 
 ## Releasing a parameter to its prior
 

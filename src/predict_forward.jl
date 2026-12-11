@@ -34,26 +34,32 @@ One forward run, as [`predict`](@ref) keeps it: one hybrid cell, or one
 mean-field solve.
 
 Fields:
-- `seed`: the cell's seed, or 0 for the mean field, which has none;
+- `seed`: the cell's seed (on the full cell, `InferCell.syn3a_cell` reads it), or 0 for the mean field, which has none;
 - `q`: the predicted quantity, `NaN` when the run failed;
-- `failure`: `:none`, or why the run did not finish. It is `:overdraw` when the
+- `failure`: `:none`, or why the run gave no Q. It is `:overdraw` when the
   mean field overdrew a pool (its form of starving), `:not_advanced` when the
   hybrid's metabolic block stopped, and `:retcode` when a mean-field solve ended
-  without success, such as at its step cap;
-- `message`: the failure's text, or empty;
+  without success, such as at its step cap. On the full cell it is `:ode_failure`
+  when the hook's ODE step failed or `:engine_error` when the engine threw. For
+  `:doubling_time` it is whichever came first of those and `:collapsed`, `:none` if the
+  cell had doubled by then, or `:not_doubled`;
+- `message`: the failure's text, or empty. On the full cell it also says if the run broke
+  off after the cell had collapsed or doubled;
 - `drains`: the drains the hybrid made, or 0 for the mean field;
 - `clips`: [`clip_summary`](@ref)'s rows, one per counter that clipped. The mean
   field drains unclamped, so it never clips;
 - `minima`: each ODE state's smallest particle count over the run, the meters
   aside. It is read at every handshake for the hybrid, and only at the saves for
-  the mean field;
+  the mean field. On the full cell it is read at whole minutes, up to the minute the
+  run ended, and is empty when the engine threw;
 - `accounts`: [`carbon_accounts`](@ref) for the run, or `nothing` when it failed
-  or is unmetered;
+  or is unmetered. On the full cell, whatever Q is, it is the cell's doubling time
+  and health, `InferCell.syn3a_doubling`'s `(; time, failure)`;
 - `trajectory`: the recorded species, when `trajectory` was asked for: `t` in
   seconds, `species`, and `values`, one row per time and one column per species, in
   particles (each ODE state at the factor it was held at, as `carbon_accounts` reads
   them, and each jump species, such as a transcript, as its count). It is `nothing`
-  when nothing was recorded or the run failed.
+  when nothing was recorded or the run did not reach the horizon.
 """
 struct CellRun
     seed::Int
@@ -76,6 +82,16 @@ _failed_cell(seed, failure, message) =
 "The quantities `predict` names: `carbon_accounts`' integrated export and exported fraction."
 const PREDICT_QUANTITIES = (:lactate_out, :exported)
 
+# What `predict` asks of a model object that differs between a composition of modules
+# and the full cell (`organisms/syn3a/api.jl` holds the full cell's methods, for these
+# and for `_draw_seeds`, `_predict_driver`, `_recording`, `_forward_setup`, `_run_cell` and
+# `_declarations`): its forward descriptions, the default first, its default Q, the Qs
+# it names, and any option it does not take.
+_forwards(::AbstractVector{<:AbstractSubModel}) = (:hybrid, :mean_field)
+_default_quantity(::AbstractVector{<:AbstractSubModel}) = :lactate_out
+_check_quantity(q, ::AbstractVector{<:AbstractSubModel}) = _check_quantity(q)
+_check_completion(completion, ::AbstractVector{<:AbstractSubModel}) = nothing
+
 function _check_quantity(q)
     q isa Symbol && !(q in PREDICT_QUANTITIES) && throw(ArgumentError(
         "quantity :$q is not one of $PREDICT_QUANTITIES; pass a function of the run instead"))
@@ -87,6 +103,10 @@ _quantity(f, run) = Float64(f(run))
 
 _quantity_label(q::Symbol) = q
 _quantity_label(f) = Symbol(string(f))
+
+# Whether a forward description runs stochastic cells, one per seed. Such a forward has
+# Monte Carlo noise in μ̂ and a cell-to-cell spread; the mean field has neither.
+_stochastic(forward::Symbol) = forward !== :mean_field
 
 const _METERS = (GLC_UPTAKE_METER, LAC_EXPORT_METER)
 
@@ -231,29 +251,33 @@ function _mean_field_cell(f::_ForwardSetup, values, quantity)
     return _cell(0, _route_run(rt, sol), quantity, 0, NamedTuple[], f)
 end
 
+# One run of a setup: a hybrid cell at its seed, or the mean field, which has none.
+_run_cell(f::_ForwardSetup, values, seed, quantity) =
+    f.forward === :hybrid ? _hybrid_cell(f, values, seed, quantity) : _mean_field_cell(f, values, quantity)
+
 # Every run of a matrix of parameter sets at once, the pairs whose values are
 # `nothing` left empty: one job per hybrid cell, or one per mean-field solve, so
 # the threads share the work however M, K and n_cells fall. Each hybrid cell
 # reseeds the generator of the task it runs on (task-local) before its build and
 # its run, and the mean field is deterministic, so a threaded run is the serial
-# one. A cell whose metabolic block stalls is a result (`:not_advanced`), not an
-# error, so it never stops the others (`_each`).
-function _run_matrix(f::_ForwardSetup, values::AbstractMatrix, seeds::AbstractArray{Int, 3},
+# one. A cell whose metabolic block stalls (`:not_advanced`), or on the full cell whose
+# engine throws (`:engine_error`), is a result, not an error, so it never stops the
+# others (`_each`).
+function _run_matrix(f, values::AbstractMatrix, seeds::AbstractArray{Int, 3},
                      quantity; threads::Bool)
     M, K = size(values)
     out = [CellRun[] for _ in 1:M, _ in 1:K]
     jobs = Tuple{Int, Int, Int}[]
     for m in 1:M, k in 1:K
         values[m, k] === nothing && continue
-        n = f.forward === :hybrid ? size(seeds, 1) : 1
+        n = _stochastic(f.forward) ? size(seeds, 1) : 1
         out[m, k] = Vector{CellRun}(undef, n)
         append!(jobs, ((m, k, c) for c in 1:n))
     end
     _each(length(jobs), threads) do j
         m, k, c = jobs[j]
-        out[m, k][c] = f.forward === :hybrid ?
-                       _hybrid_cell(f, values[m, k], seeds[c, k, m], quantity) :
-                       _mean_field_cell(f, values[m, k], quantity)
+        seed = _stochastic(f.forward) ? seeds[c, k, m] : 0
+        out[m, k][c] = _run_cell(f, values[m, k], seed, quantity)
     end
     return out
 end
@@ -274,9 +298,17 @@ function _restoring_global_rng(f)
     end
 end
 
+# The built driver, for its slot lists, labels and handshake. A build may read the
+# global generator.
+_predict_driver(ms::AbstractVector{<:AbstractSubModel}) =
+    _restoring_global_rng(() -> build_problem(ms; tspan = (0.0, 1.0), complete = true))
+
+# The composition's declared reductions on the forward `f`.
+_declarations(ms, driver, f::_ForwardSetup) =
+    reduction_declarations(ms, f.forward === :hybrid ? driver : f.route)
+
 # The composition's handshake, in seconds. A build may read the global generator.
-_interval(ms) = _restoring_global_rng(() -> build_problem(ms; tspan = (0.0, 1.0),
-                                                          complete = true)).interval
+_interval(ms) = _predict_driver(ms).interval
 
 """
     forward_cells(models, values, seeds; forward = :hybrid, horizon,
