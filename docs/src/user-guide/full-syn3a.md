@@ -55,7 +55,7 @@ One integer seed fixes a cell. It sets both the cell's initial mRNA counts, one 
 cells' seeds and [`Prediction`](@ref) keeps its own, so
 `simulate(M, θ; design, seed, cells = p.seeds[:, 1, 1])` reruns a prediction's cells.
 At the same θ the two agree bit for bit on the same machine and Julia flags. `simulate`
-stops with an error if one of the cells breaks off, where `predict` records a failed run.
+runs every cell to the horizon and stops with an error if one breaks off.
 
 Seeds run from 0 to 1000 · 2³² − 1, and each is a different cell. Two drawn seeds can be
 equal by chance: about 1% of the time among 300,000 cells, and 11% among a million. One
