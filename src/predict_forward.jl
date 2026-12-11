@@ -40,8 +40,9 @@ Fields:
   mean field overdrew a pool (its form of starving), `:not_advanced` when the
   hybrid's metabolic block stopped, and `:retcode` when a mean-field solve ended
   without success, such as at its step cap. On the full cell it is `:ode_failure`
-  when the hook's ODE step failed, and, for `:doubling_time`, `:collapsed` or
-  `:not_doubled`;
+  when the hook's ODE step failed or `:engine_error` when the engine threw. For
+  `:doubling_time` it is whichever came first of those and `:collapsed`, `:none` if the
+  cell had doubled by then, or `:not_doubled`;
 - `message`: the failure's text, or empty. On the full cell it also says if the run broke
   off after the cell had collapsed or doubled;
 - `drains`: the drains the hybrid made, or 0 for the mean field;

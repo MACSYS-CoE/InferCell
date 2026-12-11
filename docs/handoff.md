@@ -15,15 +15,16 @@ predictions; `infer` on the full cell comes with KIM-234 and M15.
   maps a seed to the engine's procid and 32-bit seed, so `p.seeds` replays a cell.
   Seeds come from 0 to 1000 · 2³² − 1, one per cell.
 - **A cell that breaks is a failed run** (`:ode_failure`, or `:engine_error` when the
-  engine throws), by `prereg/kim-180`'s rule: only if it had not doubled first. It no
-  longer stops the call. Every `CellRun`'s `accounts` holds its doubling time and health.
+  engine throws) and does not stop the call. For the doubling time, `prereg/kim-180`'s
+  rule holds: a cell that had already doubled counts, and one that had already collapsed
+  is `:collapsed`. Every `CellRun`'s `accounts` holds its doubling time and health.
 - **Early end:** with the doubling time as Q and no `trajectory`, a cell stops once it has
   doubled or collapsed.
 - **The Spec's point-mass check holds:** at a truth away from the published values, all
   2,661 species at every minute of 2 cells × 10 minutes are equal (`==`) to a direct
   `simulate`, at baseline and under a knockdown (`test/syn3a/api/test_syn3a_predict.jl`).
 - **Doubling time, the default Q,** matches KIM-180's table on procids 1–8 over whole
-  cycles (job 22722696, 20 of 20, at fc16cad; `sbatch test/syn3a/api/doubling.slurm`).
+  cycles (job 22742701, 26 of 26, at 7d92a07; `sbatch test/syn3a/api/doubling.slurm`).
 
 **For M16 (KIM-192) to settle**
 - `summary.mean` is a mean over the cells that doubled; `prereg/kim-180`'s T is a median

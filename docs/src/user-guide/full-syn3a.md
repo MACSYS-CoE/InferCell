@@ -54,7 +54,8 @@ One integer seed fixes a cell. It sets both the cell's initial mRNA counts, one 
 1,000 sets in the model's tables, and its random stream. `simulate` returns its
 cells' seeds and [`Prediction`](@ref) keeps its own, so
 `simulate(M, θ; design, seed, cells = p.seeds[:, 1, 1])` reruns a prediction's cells.
-At the same θ the two agree bit for bit on the same machine and Julia flags.
+At the same θ the two agree bit for bit on the same machine and Julia flags. `simulate`
+stops with an error if one of the cells breaks off, where `predict` records a failed run.
 
 Seeds run from 0 to 1000 · 2³² − 1, and each is a different cell. Two drawn seeds can be
 equal by chance: about 1% of the time among 300,000 cells, and 11% among a million. One
@@ -69,8 +70,8 @@ minutes to get there at the published constants, so give it a horizon of at leas
 7,200 s.
 
 A cell that collapses first, or has not doubled by the horizon, has no doubling time. It
-counts as a failed run, and its [`CellRun`](@ref) says which. The same
-goes for a cell whose ODE step fails, or whose engine throws, before it doubles. So `summary`'s mean is a
+counts as a failed run, and its [`CellRun`](@ref) says which. The same goes for a cell
+whose ODE step fails, or whose engine throws, before it doubles. So `summary`'s mean is a
 mean **over the cells that doubled**, not over all cells. Read it with `p.statuses`,
 which counts the failed ones. The same holds for an intervention's effect: a pair whose
 intervened cell no longer doubles by the horizon leaves the effect, so an intervention
@@ -82,12 +83,14 @@ healthy cells of a 10,800 s run, where a healthy cell that does not double count
 Compute it from `p.cells` at that horizon.
 
 Whatever the quantity, each `CellRun`'s `accounts` holds the cell's doubling time and
-health, so a prediction of another quantity can still be split by them.
+health, so a prediction of another quantity can still be split by them. For another
+quantity, a cell whose run breaks off at any time is a failed run.
 
 With the doubling time as the quantity and no `trajectory`, a cell's run ends once it has
-doubled or collapsed. With a `trajectory`, a collapsed or undoubled cell runs to the
-horizon and keeps it, so [`trajectory_bands`](@ref) includes it and its `n_failed` does
-not count it.
+doubled or collapsed. With a `trajectory` it runs on. If it reaches the horizon it is in
+[`trajectory_bands`](@ref), whether or not it collapsed. If its ODE step fails or its
+engine throws first, as happens to some collapsed cells, it has no trajectory, and the
+bands' `n_failed` counts it.
 
 ## What it does not do
 
