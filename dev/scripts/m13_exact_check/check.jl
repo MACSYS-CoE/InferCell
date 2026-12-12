@@ -19,6 +19,9 @@
 #                               dataset (k = 1…3, in select's order), resumable: it checkpoints after every sweep and, if the
 #                               chain's file exists, continues it to <sweeps>
 #   project <out>               the pilot's projection against the hard cap (prereg §5)
+#   diagnose <burn> <out>       the exact chains' own R̂, bulk ESS and τ after <burn>
+#                               sweeps, and the length and CPU-h projected to ESS_MIN
+#                               (prereg amendment of 2026-12-13); reads no R1 output
 #   sbc <out>                   rule (a): the rank-ECDF bands, per arm
 #   compare <out>               rule (b): R1 against the exact reference. Refuses to run
 #                               until the prereg carries the chain-length amendment.
@@ -82,6 +85,11 @@ const RHAT_MAX = 1.02
 const ESS_MIN = 100
 const SHIFT_MAX = 0.8                           # rule (b), in exact SD
 const CAP_CPUH = 12_000.0
+# k_chg's joint-move scale on ln k_chg for reference dataset i (KIM-268 item 4, fixed from
+# its probe; `dev/scripts/m13_exact_mix/pilot.jl` KCHG_SCALES). k_b keeps InferCell's
+# JOINT_SCALES default (0.1), and each target takes JOINT_PROPOSALS (5) steps a sweep.
+# Named by the prereg amendment of 2026-12-13.
+const KCHG_SCALES = Dict(1 => 0.1, 2 => 0.1, 3 => 0.03)
 
 # The 8 coordinates, in this order everywhere (the log scale).
 const PNAMES = vcat(M13_TARGETS, [:sigma_b])
@@ -287,10 +295,17 @@ function run_exact(k, c, sweeps, out)
                 round.(meta.start_x; digits = 3), tinit)
         flush(stdout)
     end
+    # gibbs_sweep!'s joint_scales default is JOINT_SCALES itself, read at each call, so
+    # k_chg's entry set here is the scale this chain runs (as m13_exact_mix/pilot.jl does).
+    haskey(KCHG_SCALES, i) || error("no k_chg scale for ref_$i")
+    JOINT_SCALES[:k_chg] = KCHG_SCALES[i]
+    @printf("%s exact ref_%d/%d: joint move scales %s, %d proposals a sweep\n", now(), i, c,
+            JOINT_SCALES, JOINT_PROPOSALS)
+    flush(stdout)
     # Each job's cores and commit, by the sweep it started at.
     jobs = vcat(get(meta, :jobs, NamedTuple[]),
                 [(; job = slurm_job(), commit = COMMIT, cpus, threads = Threads.nthreads(),
-                  from_sweep = s.sweep)])
+                  from_sweep = s.sweep, kchg_scale = KCHG_SCALES[i])])
     meta = merge(meta, (; jobs))
     atomic_serialize(f, (; state = gibbs_checkpoint(s), meta))
     while s.sweep < sweeps
@@ -424,6 +439,57 @@ function run_project(out)
                      total_lower, total_diff, CAP_CPUH, verdict),
         verdict == "UNDER" ? "The fan-out may launch; the chain length is fixed by amendment (prereg §6)." :
         "The run stops here and goes to Tom (prereg §5).")
+    close(io)
+end
+
+# ------------------------------------------------------------ diagnose (amendment 2026-12-13)
+
+"""
+The exact chains' own convergence after `burn` sweeps, per reference dataset and
+coordinate: rank R̂ and bulk ESS over the common length of the 4 chains; τ, the sweeps
+per effective draw, 4 (n − burn) / ESS; and the sweeps per chain projected to reach
+ESS_MIN, burn + ESS_MIN τ / 4. A dataset's projection is its largest coordinate's, and its
+CPU-h is 4 × that × the median CPU-h per sweep over every traced sweep of the 12 chains.
+Reads no R1 output, so it may run before the `exact_length:` amendment.
+"""
+function run_diagnose(burn, out)
+    burn = parse(Int, burn)
+    io = open(joinpath(out, "diagnose_b$(burn).md"), "w")
+    say(io, "# KIM-245: the exact chains' convergence after $burn sweeps\n")
+    say(io, "Commit $COMMIT, $(now()). τ = 4 (n − burn) / bulk ESS, in sweeps; projected sweeps per chain = burn + $ESS_MIN τ / 4. ",
+        "Every CPU-h is wall × cores held, over the chains' traced sweeps.\n")
+    trs = Dict(i => [exact_trace(out, i, c) for c in 1:NCHAIN_EXACT] for i in selected(out))
+    cost_sweep = [t.wall[k] * t.cpus[k] / 3600 for i in keys(trs) for t in trs[i] for k in eachindex(t.wall)]
+    cs = median(cost_sweep)
+    rows = String[]
+    remaining = 0.0
+    for i in selected(out)
+        n = minimum(size(t.X, 1) for t in trs[i])
+        n > burn + 3 || error("ref_$i's chains have $n sweeps, too few after a burn of $burn")
+        E = cat((t.X[(burn + 1):n, :] for t in trs[i])...; dims = 3)
+        rh, es = diagnostics(E)
+        τ = NCHAIN_EXACT * (n - burn) ./ es
+        need = burn .+ ESS_MIN .* τ ./ NCHAIN_EXACT
+        say(io, "## ref_$i (seed $(REF_SEED0 + i)), $n sweeps per chain, sweeps $(burn + 1)…$n read\n")
+        say(io, "| coordinate | R̂ | bulk ESS | τ (sweeps) | sweeps/chain to ESS $ESS_MIN |")
+        say(io, "|---|---|---|---|---|")
+        for q in 1:P
+            say(io, @sprintf("| %s | %.3f | %.1f | %.1f | %.0f |", PNAMES[q], rh[q], es[q], τ[q], need[q]))
+        end
+        q = argmax(need)
+        rest = max(0.0, need[q] - n)
+        remaining += NCHAIN_EXACT * rest * cs
+        push!(rows, @sprintf("| ref_%d | %s | %.0f | %.0f | %.0f | %.1f |", i, PNAMES[q], need[q],
+                             NCHAIN_EXACT * need[q] * cs, NCHAIN_EXACT * rest * cs,
+                             rest * median(t.wall[k] for t in trs[i] for k in eachindex(t.wall)) / 86400))
+        say(io)
+    end
+    say(io, @sprintf("Median CPU-h per sweep: %.3f, over %d sweeps.\n", cs, length(cost_sweep)))
+    say(io, "| dataset | binding coordinate | sweeps/chain | exact CPU-h in all | CPU-h still to run | wall days still to run |")
+    say(io, "|---|---|---|---|---|---|")
+    foreach(r -> say(io, r), rows)
+    say(io, @sprintf("\n**Exact CPU-h still to run to ESS %d on every coordinate: %.0f.** ", ESS_MIN, remaining),
+        "With so few sweeps after burn-in, ESS and τ are themselves noisy: a projection, not a verdict.")
     close(io)
 end
 
@@ -603,6 +669,7 @@ function main(args)
     stage == "chain" ? run_chain(args[2], args[3], args[4], args[5]) :
     stage == "exact" ? run_exact(args[2], args[3], args[4], args[5]) :
     stage == "project" ? run_project(args[2]) :
+    stage == "diagnose" ? run_diagnose(args[2], args[3]) :
     stage == "sbc" ? run_sbc(args[2]) :
     stage == "compare" ? run_compare(args[2]) :
     error("unknown stage $stage")
