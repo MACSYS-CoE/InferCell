@@ -1,6 +1,29 @@
 # Handoff
 
-## Latest: KIM-262, `simulate` and `predict` on the full cell (2026-12-11)
+## Latest: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
+
+**State:** branch `tomkimpson/kim-286-exact-sampler-validate-the-translation`. Rule frozen
+at tag `prereg/kim-286` (7645ec7); every production job ran at that commit. Note:
+`dev/scripts/m13_exact_mix/testbed_result.md`. Merge with a merge commit, because the tag
+and the jobs cite branch commits.
+
+- **Test bed:** KIM-268's scaled-down M13 with k_chg centred at 0.03 × D14 and 4 windows
+  (`testbed_setup(0.03, 4)`). There the planted translation error (`sabotage_tl`) changes
+  log α by more than 0.1 in 95% of proposals, against 5% on KIM-268's bed.
+- **The planted error fails both checks:** before/after max |z| 6.43 (jobs
+  22813518–22813535), Geweke max |z| 5.49 on k_chg (jobs 22816867–22816898).
+- **The real move passes both:** before/after max |z| 1.02, Geweke max |z| 1.65 (jobs
+  22850796–22850849). S_0779: −0.10, −0.02.
+- **By the frozen rule: VALIDATED**, so KIM-245's condition on gate 3 is withdrawn.
+- **Cost:** 388.3 CPU-h of the 650 approved, 109 jobs, none lost.
+- **Limits:** only 7.7% of k_chg proposals are accepted and k_chg's corr(start, last) is
+  0.81 on this bed, so the pass rules out errors as large as the planted one, not small
+  ones. `joint_block2` was not run here.
+- **Code:** `testbed_run.jl` (run and read the three steps). `geweke_joint.jl`'s
+  `run_chains` and `merge_chains` take a test bed by keyword, with the default unchanged.
+  No file under `src/` or `test/` changed.
+
+## Earlier: KIM-262, `simulate` and `predict` on the full cell (2026-12-11)
 
 **State:** PR #240, reviewed and fixed. One model object, `syn3a_model()`, now makes the
 data and the predictions; `infer` on the full cell comes with KIM-234 and M15.

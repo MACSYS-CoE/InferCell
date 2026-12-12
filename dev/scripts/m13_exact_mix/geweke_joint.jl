@@ -28,6 +28,11 @@
 # share their starts. Each chain file records its seed0; `merge` pools every chain
 # file in the outdir, so each run keeps its own outdir.
 #
+# `run_chains` and `merge_chains` take another test bed by keyword (KIM-286,
+# testbed_run.jl): `setup` builds it and `bed` names it. Each chain file records its
+# bed, and a merge on another bed's prior is refused. A file without one is KIM-268's
+# or earlier, on this scaled-down M13.
+#
 # The move here takes GEWEKE_JOINT_PROPOSALS steps per sweep at GEWEKE_JOINT_SCALES,
 # near the prior's scale, so k_chg and k_b both move along a chain. Invariance holds at
 # any fixed scale, so this tests the same move the pilot runs at its smaller scales.
@@ -49,6 +54,8 @@ const SABOTAGE_TL2_PART = :loglam
 const GEWEKE_JOINT_PROPOSALS = 3
 "The joint move's scales on ln θ in this test, near the prior's scale."
 const GEWEKE_JOINT_SCALES = Dict(:k_chg => 0.5, :k_b => 0.5)
+"The name of geweke_lib.jl's test bed."
+const GEWEKE_BED = "scaled-down M13"
 
 # The joint move's target without its prior: a deliberately wrong ratio.
 function _sabotaged_target(g, mv, x, logpaths, latents, σ)
@@ -260,17 +267,18 @@ function joint_chain(rng::AbstractRNG, g::GibbsSetup, L::Integer, mode)
     return draws, accepted
 end
 
-function run_chains(outdir, first, count, L, mode, seed0 = string(GEWEKE_JOINT_SEED))
+function run_chains(outdir, first, count, L, mode, seed0 = string(GEWEKE_JOINT_SEED);
+                    setup = geweke_setup, bed = GEWEKE_BED)
     mode in GEWEKE_JOINT_MODES || error("mode must be one of $GEWEKE_JOINT_MODES, not $mode")
     first, count, L, seed0 = parse.(Int, (first, count, L, seed0))
     mkpath(outdir)
-    g = geweke_setup()
+    g = setup()
     for i in first:(first + count - 1)
         t = time()
         draws, accepted = joint_chain(Xoshiro(seed0 + i), g, L, mode)
         secs = time() - t
         serialize(joinpath(outdir, "chain_$(lpad(i, 4, '0')).jls"),
-                  (; i, L, mode, seed0, draws, accepted, seconds = secs, names = geweke_names(g),
+                  (; i, L, mode, seed0, bed, draws, accepted, seconds = secs, names = geweke_names(g),
                    proposals = GEWEKE_JOINT_PROPOSALS, scales = GEWEKE_JOINT_SCALES,
                    tl2_part = mode == "sabotage_tl2" ? SABOTAGE_TL2_PART : nothing))
         println("chain $i ($mode): $L steps in ", round(secs; digits = 1), " s; accepted ",
@@ -279,22 +287,23 @@ function run_chains(outdir, first, count, L, mode, seed0 = string(GEWEKE_JOINT_S
     end
 end
 
-function merge_chains(outdir, mode, M = "200000")
+function merge_chains(outdir, mode, M = "200000"; setup = geweke_setup, bed = GEWEKE_BED)
     M = parse(Int, M)
     files = filter(f -> startswith(basename(f), "chain_") && endswith(f, ".jls"),
                    readdir(outdir; join = true))
     xs = deserialize.(files)
     all(x -> x.mode == mode, xs) || error("the outdir holds chains of another mode")
-    g = geweke_setup()
+    all(x -> get(x, :bed, GEWEKE_BED) == bed, xs) || error("the outdir holds chains of another test bed")
+    g = setup()
     names = geweke_names(g)
     all(x -> x.names == names, xs) || error("the chains' parameter names differ from the setup's")
     seed0 = only(unique(get(x, :seed0, 265_400_000) for x in xs))
     rng = Xoshiro(seed0 - 1)
-    prior = reduce(vcat, (permutedims(geweke_theta(geweke_prior(rng, g)...)) for _ in 1:M))
+    prior = reduce(vcat, [permutedims(geweke_theta(geweke_prior(rng, g)...)) for _ in 1:M])
     chains = [x.draws[2:end, :] for x in xs]
     z = geweke_z(chains, prior)
     steps = sum(x.L for x in xs)
-    println("Geweke of the joint move ($mode), scaled-down M13: R = $(length(xs)) chains of ",
+    println("Geweke of the joint move ($mode), $bed: R = $(length(xs)) chains of ",
             "L = $(first(xs).L) steps, M = $M prior draws, chain i seeded $seed0 + i")
     # Same statistic on the start rows alone: the start draws' own share of any z.
     z0 = geweke_z(Matrix{Float64}[x.draws[1:1, :] for x in xs], prior)
@@ -318,6 +327,7 @@ function merge_chains(outdir, mode, M = "200000")
     println("seconds per step: ", round(sum(x.seconds for x in xs) / steps; digits = 1))
     println("VERDICT (frozen rule, every |z| ≤ $GEWEKE_ZMAX over $GEWEKE_NTESTS): ",
             geweke_pass(z) ? "PASS" : "FAIL")
+    return z
 end
 
 function main(mode, args...)
