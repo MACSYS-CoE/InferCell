@@ -147,13 +147,16 @@ function geweke_data(rng::AbstractRNG, g::GibbsSetup, cme, u, σ)
 end
 
 """
-    geweke_chain(rng, g, L) -> (draws, diagnostics)
+    geweke_chain(rng, g, L; joint = false) -> (draws, diagnostics)
 
 One successive-conditional chain of `L` steps from a prior draw. `draws` is
 (L + 1) × parameters on the log scale, row 1 the start. `diagnostics` counts the
 windows whose transcripts' birth rate steps (a fork copies a gene inside it).
+`joint` turns on KIM-265's joint move for k_b and k_chg; it is off by default, so
+this is the sampler KIM-242 tested. The move's own Geweke run is
+`dev/scripts/m13_exact_mix/geweke_joint.jl`.
 """
-function geweke_chain(rng::AbstractRNG, g::GibbsSetup, L::Integer)
+function geweke_chain(rng::AbstractRNG, g::GibbsSetup, L::Integer; joint::Bool = false)
     cme, u, σ = geweke_prior(rng, g)
     draws = zeros(L + 1, length(geweke_names(g)))
     draws[1, :] = geweke_theta(cme, u, σ)
@@ -167,7 +170,7 @@ function geweke_chain(rng::AbstractRNG, g::GibbsSetup, L::Integer)
         end
         s = GibbsState(copy(cme), copy(u), σ, paths, latents, bases, 0,
                        Xoshiro(rand(rng, UInt64)), NamedTuple[])
-        gibbs_sweep!(s, gl; threads = false)
+        gibbs_sweep!(s, gl; threads = false, joint)
         cme, u, σ = s.cme, s.u, s.σ
         draws[l + 1, :] = geweke_theta(cme, u, σ)
     end

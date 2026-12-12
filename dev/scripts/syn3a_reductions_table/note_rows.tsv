@@ -1,0 +1,34 @@
+# T2's rows that come from notes, not from a route_declarations label (KIM-240).
+# Read by make_t2.jl. Tab-separated. Columns:
+#   id        a stable key, used for the row order
+#   kind      row: a departure of its own; xref: cites a note for a code label (subject
+#             names the label, and make_t2.jl fails if no label has it); closed: checked
+#             and not a departure, listed under the table
+#   route     meanfield (the inference description) or engine
+#   category  one of InferCell.REDUCTION_CATEGORIES (row only)
+#   subject   the label's subject (xref) or this row's
+#   reactions second-order (LM type 2) reactions the row covers, or empty; the rows'
+#             sum must equal the model's count of type-2 reactions
+#   text      the departure, one line (row and closed)
+#   cites     ' ; '-separated citations, each path§section@anchor or path:line@anchor;
+#             make_t2.jl fails unless the anchor text is in that section or on that line
+id	kind	route	category	subject	reactions	text	cites
+k177_1a	row	meanfield	formalism	dnaa_site_binding	99	the 99 bindings of DnaA to a 0/1 site are closed as the product of means, which is not exact; the route comparison names a conservation-aware closure for them as R1's first arm, and the code does not hold it	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 1a | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 1a |
+k177_1b	row	meanfield	formalism	dnaa_multicopy_site	2	the 2 bindings of DnaA to a multi-copy site (1594 and 1657) are closed as the product of means, not exact	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 1b | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 1b |
+k177_1c	row	meanfield	formalism	cascade_site_site	177	the 177 site × site reactions within one origin's cascade are closed as the product of means, which is not exact; re-encoded as first order in the origin's state they would close exactly for one pass per origin, and stay bilinear if 2364 fires again	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 1c | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 1c |
+k177_2	row	meanfield	formalism	initiation	2	the 2 initiations, initiator × chromosome, are closed as the product of means, which is not exact; re-encoded as first order they would close exactly in the first round, for fork CC always and for fork C unless 2364 fires before 1873	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 2 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 2 |
+k177_3	row	meanfield	formalism	trna_charging	62	the 62 tRNA-charging reactions, enzyme state × metabolite or tRNA, are closed as the product of means, not exact	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 3 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 3 |
+k177_4	row	meanfield	formalism	cost_payment_reactions	20	the 20 cost payments, residue counter × charged tRNA, are closed as the product of means, not exact; they read nothing downstream, so they cannot change an observable	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 4 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 4 |
+k177_5	row	meanfield	formalism	gene_copy_number		gene copy number, which multiplies transcription (493 genes, 486 reactions), enters as the mean dosage from the mean replication state	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 5 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 5 |
+k177_6	row	meanfield	formalism	fork_step_constants		the count-dependent constants of the 491 first-order fork steps are rebuilt from the mean state each minute	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 6 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 6 |
+k177_7	row	meanfield	formalism	pool_floor		the max(1, pool) floor (29 nodes, 1,434 rules) is applied to the mean pool	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 7 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 7 |
+k177_8	row	meanfield	formalism	own_protein_promoter		the 29 promoters that read their own protein's count, min(c·P/180, 180), read the mean protein count	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 8 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 8 |
+k177_9	row	meanfield	formalism	volume_and_cap		the volume is continuous, from the lipid means, and rebuilt each minute; the rounded CellV and the volume cap (1 + 2 nodes) are evaluated at the mean	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 9 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 9 |
+k177_10	row	meanfield	formalism	complex_and_rule		the AND rule of a complex, min over its subunits (9 nodes, 18 ODE reactions), takes the min over the subunit means	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 10 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 10 |
+x_cadence	xref	meanfield		minute_cadence			dev/notes/2026-11-27-route-comparison/README.md§2.1@The 1 s cadence
+x_payment	xref	meanfield		continuous_payment			dev/notes/2026-11-27-route-comparison/README.md§2.1@The counter payment
+x_clamp	xref	meanfield		payment_clamp			dev/notes/2026-11-27-route-comparison/README.md§2.1@The counters are paid through a clamp
+x_rounding	xref	meanfield		hook_rounding			dev/notes/2026-11-27-route-comparison/README.md§2.1@The hook's rounding ; dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 11 |
+x_closure	xref	meanfield		product_of_means			dev/notes/2026-11-27-route-comparison/README.md§2.1@The second-order closure ; dev/notes/2026-11-26-kim177-nonclosure/README.md§1@363 of type 2
+k177_1720	closed	meanfield		high_affinity_site3	1	reaction 1720, DnaA × High_Affinity_Site3, never fires, so it closes trivially	dev/notes/2026-11-26-kim177-nonclosure/README.md§1@(1720)
+k177_12	closed	meanfield		doubling_time		doubling time, a threshold crossing of CellSA, is an observable and not a reaction; it is not in the mean field's likelihood	dev/notes/2026-11-26-kim177-nonclosure/README.md§4@| 12 | ; dev/notes/2026-11-27-route-comparison/README.md§1.1@| 12 |

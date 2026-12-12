@@ -107,7 +107,10 @@ unconditioned band under a viability rule. A pair with zero weight is absent. In
 `baseline = true` subtracts each cell's own value at t = 0, so the metered export
 gives Q(t). A failed cell holds no trajectory: it is skipped at every time, so the
 bands at early times are those of the cells that finished, and the weighted pairs'
-failed cells are counted in `n_failed`. A pair with no finished cell leaves the
+failed cells are counted in `n_failed`. On the full cell what counts
+is whether the run reached the horizon, not the cell's `failure`: one that collapsed or
+did not double but ran on is in the bands, and one whose ODE step failed or whose engine
+threw, at any time, is in `n_failed`. A pair with no finished cell leaves the
 weights. Weighted quantiles are type 7 generalised by weight, and equal `Statistics.quantile`
 at equal weights.
 
@@ -168,7 +171,7 @@ function trajectory_split(p::Prediction, species::Symbol; weights = first(keys(p
     splits = map(times) do a
         mom = [_moments(view(X, :, a)) for X in vals]
         mu, s2, nok = first.(mom), getindex.(mom, 2), last.(mom)
-        τ = p.forward === :hybrid ? s2 ./ nok : zeros(size(mu))
+        τ = _stochastic(p.forward) ? s2 ./ nok : zeros(size(mu))
         _variance_split(mu, τ, w; held = !isempty(p.held))
     end
     return (; t = t[times],
@@ -187,7 +190,7 @@ end
 The recorded `species` itself, not its bands: `values` is a matrix over the pairs,
 like `p.cells`, of cells × times matrices, at the recorded times `t` with
 `after < t ≤ upto`. A cell that failed holds no trajectory and is not in its pair's
-matrix. These are the predictive's draws a score reads (Spec D3, Linear KIM-95).
+matrix. A full cell that collapsed or did not double but reached the horizon is. These are the predictive's draws a score reads (Spec D3, Linear KIM-95).
 
 The window splits a run to the full cycle at the fit window's end (Linear KIM-94):
 `after = 0, upto = COREA_FIT_S` keeps the saves the data saw (`corea_dataset` keeps

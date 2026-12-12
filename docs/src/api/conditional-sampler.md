@@ -60,5 +60,5 @@ The threaded sweep is bitwise equal to the serial one at one seed. `gibbs_checkp
 
 ```@autodocs
 Modules = [InferCell]
-Pages = ["transcript_bridge.jl", "transcript_factor.jl", "conditional_updates.jl", "organisms/coreA/block1.jl", "csmc.jl", "organisms/coreA/gibbs.jl"]
+Pages = ["transcript_bridge.jl", "transcript_factor.jl", "conditional_updates.jl", "organisms/coreA/block1.jl", "csmc.jl", "organisms/coreA/gibbs.jl", "organisms/coreA/noncentred.jl"]
 ```

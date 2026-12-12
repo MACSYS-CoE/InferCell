@@ -20,6 +20,7 @@ makedocs(;
         "Home" => "index.md",
         "Getting started" => "getting-started.md",
         "The reduced syn3A model" => "user-guide/reduced-syn3a.md",
+        "The full syn3A model" => "user-guide/full-syn3a.md",
         "Prediction uncertainty over time" => "user-guide/prediction-uncertainty.md",
         "Toy models" => [
             "ODE inference (NUTS)" => "user-guide/ode-inference.md",
@@ -44,6 +45,7 @@ makedocs(;
             "Handshake driver" => "api/handshake.md",
             "Conditional sampler" => "api/conditional-sampler.md",
             "Prediction" => "api/predict.md",
+            "The full syn3A model" => "api/full-syn3a.md",
             "Inference (toy models)" => "api/inference.md",
             "Boundary (toy models)" => "api/boundary.md",
             "Toy models" => "api/models.md",

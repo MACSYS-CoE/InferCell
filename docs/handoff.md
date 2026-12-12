@@ -1,6 +1,280 @@
 # Handoff
 
-## Latest: KIM-245, gate 3's pilot is OVER the cap, so it stops for Tom (2026-12-06)
+## Latest: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
+
+**State:** branch `tomkimpson/kim-286-exact-sampler-validate-the-translation`. Rule frozen
+at tag `prereg/kim-286` (7645ec7); every production job ran at that commit. Note:
+`dev/scripts/m13_exact_mix/testbed_result.md`. Merge with a merge commit, because the tag
+and the jobs cite branch commits.
+
+- **Test bed:** KIM-268's scaled-down M13 with k_chg centred at 0.03 × D14 and 4 windows
+  (`testbed_setup(0.03, 4)`). There the planted translation error (`sabotage_tl`) changes
+  log α by more than 0.1 in 95% of proposals, against 5% on KIM-268's bed.
+- **The planted error fails both checks:** before/after max |z| 6.43 (jobs
+  22813518–22813535), Geweke max |z| 5.49 on k_chg (jobs 22816867–22816898).
+- **The real move passes both:** before/after max |z| 1.02, Geweke max |z| 1.65 (jobs
+  22850796–22850849). S_0779: −0.10, −0.02.
+- **By the frozen rule: VALIDATED**, so KIM-245's condition on gate 3 is withdrawn.
+- **Cost:** 388.3 CPU-h of the 650 approved, 109 jobs, none lost.
+- **Limits:** only 7.7% of k_chg proposals are accepted and k_chg's corr(start, last) is
+  0.81 on this bed, so the pass rules out errors as large as the planted one, not small
+  ones. `joint_block2` was not run here.
+- **Code:** `testbed_run.jl` (run and read the three steps). `geweke_joint.jl`'s
+  `run_chains` and `merge_chains` take a test bed by keyword, with the default unchanged.
+  No file under `src/` or `test/` changed.
+
+## Earlier: KIM-262, `simulate` and `predict` on the full cell (2026-12-11)
+
+**State:** PR #240, reviewed and fixed. One model object, `syn3a_model()`, now makes the
+data and the predictions; `infer` on the full cell comes with KIM-234 and M15.
+
+- **`simulate(M, θ; design, seed)`** (`src/organisms/syn3a/api.jl`) returns a dataset
+  with `corea_dataset`'s names: exact transcripts per cell and a noisy bulk panel.
+  `Syn3ADesign`'s defaults are all 455 mRNAs and the 15 of M0's 17 panel pools that the
+  full ODE holds. M15 sets the real design.
+- **θ is named multipliers** on the published constants, here and in a full-cell
+  posterior (Decision log, 2026-12-11). Unnamed constants stay at 1.
+- **`predict(M, posterior; horizon)`** has one forward, `:native`. `syn3a_cell(seed)`
+  maps a seed to the engine's procid and 32-bit seed, so `p.seeds` replays a cell.
+  Seeds come from 0 to 1000 · 2³² − 1, one per cell.
+- **A cell that breaks is a failed run** (`:ode_failure`, or `:engine_error` when the
+  engine throws) and does not stop the call. For the doubling time, `prereg/kim-180`'s
+  rule holds: a cell that had already doubled counts, and one that had already collapsed
+  is `:collapsed`. Every `CellRun`'s `accounts` holds its doubling time and health.
+- **Early end:** with the doubling time as Q and no `trajectory`, a cell stops once it has
+  doubled or collapsed.
+- **The Spec's point-mass check holds:** at a truth away from the published values, all
+  2,661 species at every minute of 2 cells × 10 minutes are equal (`==`) to a direct
+  `simulate`, at baseline and under a knockdown (`test/syn3a/api/test_syn3a_predict.jl`).
+- **Doubling time, the default Q,** matches KIM-180's table on procids 1–8 over whole
+  cycles (job 22742701, 26 of 26, at 7d92a07; `sbatch test/syn3a/api/doubling.slurm`).
+
+**For M16 (KIM-192) to settle**
+- `summary.mean` is a mean over the cells that doubled; `prereg/kim-180`'s T is a median
+  over healthy cells, with one that does not double in 10,800 s as +∞. An intervention
+  that slows growth loses its slowest pairs at a short horizon.
+- None of the 838 constants is one gene's promoter strength. An intervention on one gene
+  needs a new parameter in the engine and a new `Intervention` type.
+
+**Left as is:** the header of `src/organisms/syn3a/model/model.jl` still says nothing is
+exported. It is outside this issue's Touches.
+
+## Earlier: KIM-239, gate 4 passes (2026-12-11)
+
+**State.** Branch `tomkimpson/kim-239-gate-4-infercells-native-engine-against`; run at
+164252d, the commit `prereg/kim-239` tags. Merge with a merge commit, because the tag and
+the run name branch commits. Note: `dev/notes/2026-12-11-kim-239-gate4/README.md`.
+
+- **The gate was changed before the run** (Tom's call, 2026-12-11; Decision log,
+  post-hoc). 4(b) is now a paired digest check, because KIM-261 had matched SpeedyCell bit
+  for bit. The two-sample test became the fallback, and was not run.
+- **4(a) passes:** 54 of 54 component tests and 52 of 52 gated tests (job 22723078).
+- **4(b) passes:** 5,400 of 5,400 digests equal SpeedyCell's. That is 5,000 cells at
+  KIM-58's draws 0–49 (job 22723074, against 21917816) and 400 at the defaults (jobs
+  22723076 and 22723077). Both controls differ (job 22723075). The cells include
+  2,822 collapses and 475 ODE failures. Cost: 62 CPU-h.
+- **Archive, with F2A's data:** `/fred/oz022/tkimpson/infercell-kim239-archive-2026-12-11/`.
+- **What it does not show:** agreement between independent implementations. The engines
+  share the SSA kernel (LowPrecSSA cb0abb6) and the model tables (syn3a-ensemble 2075809),
+  so an error there would pass.
+- No file under `src/` or `test/` changed.
+
+**Next.** F2A's caption could now say that the same seed gives the same cell; that is Tom's
+call. This was a blocker of KIM-191 (plan M15), KIM-192 (plan M16) and KIM-240.
+
+## Earlier: KIM-268, translation re-timed with charging in k_chg's joint move (2026-12-08/10)
+
+**State: closing out (2026-12-10).** Tom said close it out. The branch has origin/main
+merged in (b7ea213, a merge so the cited commits stay reachable), and the PR follows
+with /check-PR under the merge guard.
+- **Two post-hoc overrides.** The probe gate (2026-12-08) and item 5's Geweke verify
+  (2026-12-09), each with its Decision log entry.
+- **Review correction (2026-12-10).** The size estimator was low by 2× (fixed at
+  6d8de18; job 22614863: sabotage_tl's predicted shift −0.110, expected |z| 3.1 at
+  R = 64). By the rule in the Decision log entry of 2026-12-10, item 5 was rerun at
+  R = 128 (jobs 22615905–22615965, 130.6 CPU-h). joint_only 2.45 and joint_block2 1.76
+  PASS, but **sabotage_tl still PASSES (2.44)**. So the overrides and the condition
+  stand.
+- **The limit.** The R = 128 run still did not show the planted error in the
+  translation part: the pooled shift was −0.067, against a predicted −0.110 (job
+  22614863, bootstrap −0.281 to −0.005). So the real modes' passes do not show that
+  part to be right.
+- **The pilot** (jobs 22530507–22530518, at aa2de34). Prereg §5 projects 4,457 CPU-h on
+  the lower bound and 7,895 diffusive, both under the 12k cap.
+- **Condition.** KIM-245 may not read gate 3 until a separate validation issue, which
+  the manager files, passes on a test bed where translation depends strongly on k_chg.
+
+**Item 4: k_chg's scale per dataset** (aa2de34, from probe jobs 22445741/2).
+- w = 0.1 on ref_1 and ref_2, 0.03 on ref_3; 5 proposals per sweep; k_b keeps 0.1.
+- `scale_from_probe.jl` gives the expected acceptance from the Δ tables: 0.978 at
+  0.1 on ref_1, 0.325 at 0.03 on ref_3. Record: `probe_result.md`, last section.
+- `pilot.jl` holds them as `KCHG_SCALES`, writes `kchg_scales.tsv` at setup, and sets
+  `JOINT_SCALES[:k_chg]` before KIM-245's `run_exact`. A login-node smoke showed
+  `joint_moves(g)` carries the set w on each dataset, and a changed file is refused.
+
+**Item 5: Geweke** (jobs 22483593–22483678 and 22484882, at aa2de34; 203.1 CPU-h).
+- Run 2's design: 5 modes × 64 chains × L = 40, seed0 265_500_000. Outdirs
+  `/fred/oz022/tkimpson/infercell-kim268-2026-12-08/geweke/<mode>`, each with a
+  `merge.log` (`merge_r64.log` for the three modes rerun at R = 128). Table:
+  `geweke_result.md`, "KIM-268 results".
+- control 1.28 PASS (R = 63; chain 29 hit block 2's promoter-ceiling guard again);
+  joint_only 1.95 PASS; joint_block2 2.66 PASS (S_0779 mean); sabotage 3.11 FAIL;
+  **sabotage_tl 2.79 PASS** (k_chg mean −18.817 against the prior's −18.718).
+- The move decorrelates k_chg: corr(start, last) is 0.779 in the control and −0.224
+  in joint_only. sabotage_tl's k_chg mean is about 1.7 SE from joint_only's, and its
+  acceptance is the same (0.568 against 0.570): too little power, or a small term.
+
+**Tom's calls after Geweke (2026-12-09).** First, measure sabotage_tl's size. Then
+try a stronger sabotage, sabotage_tl2. When that failed its Gate A, accept the real
+modes' passes post hoc and run the pilot (Decision log, entry 2026-12-09).
+
+**sabotage_tl's size** (job 22520413, at 98a0888; 0.24 CPU-h; `geweke_result.md`,
+"how large is sabotage_tl's error?"). Over 128 proposals at w = 0.5, Δ log α is 0 in most states and is
+1.2–10 nats in 5% of proposals. The predicted shift read then (−0.055) was low by 2×;
+see the correction above.
+
+**sabotage_tl2 (Tom's call of 2026-12-09): Gate A FAILS** (job 22526859, at d241f63;
+0.35 CPU-h; `geweke_result.md`). Of the two parts, Σ log λ has the larger predicted
+shift: −0.048, expected |z| 1.3 at R = 64. Only 9% of proposals have |Δ| > 0.1, and the
+shift without the top 5% is +0.001. The exposure part gives −0.012 (both low by 2×;
+corrected −0.096 and −0.025, still failing). So its Geweke run did not launch; the
+pilot ran under the override.
+
+**Item 6: pilot** (jobs 22530507–22530518, at aa2de34; 605.6 CPU-h by sacct).
+- k_chg's step per sweep is 0.201, 0.213 and 0.0614 on ref_1, ref_2 and ref_3, against
+  KIM-265's 0.0242, 0.0243 and 0.0142. k_b's is 0.159, 0.133 and 0.166.
+- k_chg's acceptance is 189, 167 and 122 of 200.
+- Median 4.642 CPU-h per sweep.
+- Exact alone: lower bound 445 and diffusive 3,883 (ref_3 2,395, ref_2 908 led by
+  kcatF_R_ENO, ref_1 589). With R1's 4,000 and the data's 12.1, the totals are 4,457
+  and 7,895, both UNDER.
+- This rests on 4 chains × 10 sweeps per dataset. ref_3's k_chg spread also fell
+  (0.964 → 0.696).
+
+**Next.**
+- **Here:** the PR, /check-PR, the merge and the story check.
+- **Then:** the translation-part validation issue.
+- **After it passes:** KIM-245 re-pilots under its prereg amendment and reads gate 3.
+
+**Earlier on this issue.** Probe gate failed (jobs 22445741/2, at 3e36ba0): ref_3's
+target is far wider (Δ −30.3 at −0.3 against KIM-265's −1767.6) but rough within
+±0.03, and the roughness moved to CoreATranscription. The δ = 0 check (job 22453598)
+showed the re-timing gives back the path at δ = 0 (it cannot see a defect at δ ≠ 0). Full suite at 3e557b2: job 22458098,
+39801/39801 in 2:37:49 under a 4.5 h limit.
+
+## KIM-261, InferCell's native full-cell engine (2026-12-08)
+
+**State.** Branch `tomkimpson/kim-261-infercells-native-full-cell-engine`, PR #238. Items
+1–5 are done. Item 6 (the docs quick start) is not done: `docs/` is outside the issue's
+Touches, so it is a divergence, and the PR proposes moving it to KIM-262. The PR merges
+under the night manager's rules with a merge commit, because the fixtures name 5179f61.
+Outputs and logs are in `/fred/oz022/tkimpson/infercell-kim261-2026-12-08/` (`jobs.tsv`).
+
+**What landed.**
+- `src/organisms/syn3a/model/blocks.jl`: nine process blocks (transcription 486 CME
+  reactions, translation 455, mRNA degradation 455, translocation 93, replication with
+  DnaA 772, tRNA charging 84, amino-acid cost payment 20, metabolism 175 ODE fluxes and
+  805 constants, growth none). A reaction's block is its cost counter, or else a name rule
+  on the species it moves; an unmatched or doubly matched reaction is an error. The edges
+  declare rate-constant reads, counters, shared moved species, enzyme levels and the
+  membrane proteins (on their owner); not a propensity's reads of another block's species. The published model has no division: the volume stops
+  at 6.70e-17 L. Relation to KIM-186's modules: `cme_replication` (8 constants) is the
+  replication block, `cme_gene_expression` (25) is the other six CME blocks, and the four
+  `ode_*` modules partition metabolism's 805.
+- `src/organisms/syn3a/engine/`: the spike (KIM-259) in `src/`, on the parameterised
+  path. `InferCell.simulate(M, θ; seed, procid, minutes = 106, stop, ode_failure)`,
+  `InferCell.simulate_cells` (threads), `syn3a_output_digest` (SpeedyCell's
+  `output_digest`). FBDF with KLU and a hand-coloured ForwardDiff Jacobian: no new
+  dependency. `route_declarations(::Syn3AEngine)` gives three labels: SpeedyCell's
+  documented departures from the published model (the SSA kernel, FBDF for lsoda,
+  signed counts). The list of departures from SpeedyCell is empty.
+- `dev/scripts/syn3a_reference_dump/engine_dump.jl` (+ `run_engine.sh`): SpeedyCell's
+  values at fixed states (job 22455712 at 5179f61; fixtures in
+  `test/syn3a/engine/fixtures/`).
+
+**Results (cite the job ids).**
+- Components against SpeedyCell (rates after a rebuild, propensities, p, y0, RHS,
+  Jacobian, the ODE step, writeback, at m1/m2 at the defaults and θ, plus a clamp and a
+  volume-cap state): every error 0.0, so bit for bit (`test_syn3a_engine.jl`, 54 of 54;
+  gated job 22472391 on dave108 at 4843219).
+- Bounds checks. `Pkg.test` forces `--check-bounds=yes`, which changes FBDF's roundoff:
+  under it the ODE step at m1 differs by 2.4e-8 (suites 22456064, 22460586). The suite
+  therefore compares the ODE step only where bounds checks are at their default
+  (Decision log, 2026-12-08). Every other component is still compared under the suite.
+- Full suite at 4843219: job 22484657, 4 h wall, result on PR #238 (22472392 hit the
+  3 h limit on dave1; 22456064 and 22460586 took 2 h 39 and 2 h 16). CI at 4843219:
+  unit groups 1 and 2 pass.
+- Timing (prereg/kim-259's cells, measure, statistic and node rule; its SpeedyCell
+  context arm replaced by the comparison with job 22312920): job 22456063 on dave8 at
+  cc7018e, procids 1/3/5 to minute 105 in 53.03/51.54/49.17 s, median 51.54 s against
+  120 s, PASS. 318 of 318 per-minute records equal the spike's. The loop has not changed
+  since cc7018e; later commits change the block edges, the declarations' text and add
+  an ODE-table guard at load.
+- Gated group (`test/run_syn3a_tests.slurm`, 8 threads), 52 of 52 pass in each of jobs
+  22456062 (cc7018e), 22460128, 22460585 and 22472391 (dave108, 4843219): the golden
+  digest (5,168,483 events, 0x4eec80217dcaa9cb); the 3-minute runs at the defaults and
+  at θ equal SpeedyCell's digests; equal seeds; an early stop is a prefix; KIM-56's six
+  181-minute cells equal SpeedyCell's digests threaded (116.9 s on 8 threads) and
+  serially (481.4 s), and serial == threaded.
+
+**Next.** Tom's call on item 6 (PR #238 proposes KIM-262). Review findings deferred
+under the merge guard are in one PR comment, "Deferred review findings". KIM-262
+(simulate and predict on one model object) shares `src/InferCell.jl` and
+`test/runtests.jl`, so it follows this merge.
+
+## Earlier: KIM-265, a joint rate–path move for k_b and k_chg in M13's exact sampler (2026-12-07)
+
+**State.** The move is in `src/organisms/coreA/noncentred.jl`, wired into
+`gibbs_sweep!`. Geweke run 2 passed, and the mixing pilot has run. The full suite is
+job 22384235. The PR and `/check-PR` follow.
+
+**What the move is.** A partially non-centred MH step on ln θ (Papaspiliopoulos,
+Roberts and Sköld):
+- **The non-centred set.** The clocks of the non-centred set S are unit-rate and are
+  held fixed while θ moves:
+  - for k_chg, S is `:TrnaChargingJump_1`;
+  - for k_b, S is the whole DnaAOriginWalk (54 channels).
+- **The target.** Prior + centred path log-density + the bulk term, over all 50 cells
+  at once.
+- **The settings.** Scales are fixed: `JOINT_SCALES` = 0.01 for k_chg and 0.1 for k_b.
+  `JOINT_PROPOSALS` = 5.
+- **Switches.** `gibbs_sweep!(…; joint = false)` turns the move off. `block2_skip`
+  removes targets from block 2, for Geweke tests.
+
+**Results.**
+- **Geweke run 2** (jobs 22375978–22376057 and 22376580; 64 chains of 40 steps per mode).
+  `dev/scripts/m13_exact_mix/geweke_result.md` has the full table.
+  - joint_only: 1.51, PASS.
+  - joint + block 2: 1.34, PASS.
+  - control: 1.28, PASS.
+  - sabotage: 3.60, FAIL, as it should. The margin is narrow.
+  - Run 1's failure came from its seeds' starts. The control fails there too (3.93).
+  - One control chain was lost to block 2's promoter-ceiling guard, which is main's
+    code.
+- **Pilot** (jobs 22367234–48; `pilot_result.md`).
+  - **Steps per sweep:** k_b grew 12–28×, to about 0.15. k_chg grew 2–36×, to
+    0.014–0.024.
+  - **Cost:** 5.0 CPU-h per sweep.
+  - **Prereg §5:** 6,693 CPU-h on the lower bound, under the 12k cap. 144,396 on the
+    diffusive projection, over it.
+
+**Next.**
+- **k_chg is the gap.** On ref_1 and ref_2 its acceptance is 0.93–0.99, so the
+  small scale (w = 0.01) limits it. On ref_3 acceptance is 0.69 on a rough target,
+  and ref_3 is the slowest (4,580 diffusive sweeps), about two thirds of the
+  diffusive projection. ref_1 and ref_2 alone would still be over the cap.
+- **Tom's call:** re-pilot KIM-245 under a prereg amendment on the lower bound, or
+  first widen k_chg. The ways to widen it are:
+  - a larger w on ref_1 and ref_2;
+  - a non-centred set that includes translation, which the ref_3 diagnosis points at.
+- **The move is on by default** (`gibbs_sweep!(...; joint = true)`). KIM-242's
+  `geweke_chain` turns it off, so its Geweke run is unchanged, but KIM-242's
+  `m13_sweeps.jl` and KIM-245's runs reproduce only at their own commits.
+- **KIM-245's code:** the probe, diagnosis and pilot include `check.jl` from KIM-245's
+  tree at 1b9e203, which is not on main.
+- **Outputs:** `/fred/oz022/tkimpson/infercell-kim265-2026-12-06/`. Detached
+  worktrees `wt-<sha>` are there for every commit that ran.
+## Earlier: KIM-245, gate 3's pilot is OVER the cap, so it stops for Tom (2026-12-06)
 
 **State.** Item 1 is done. The prereg and the code are frozen at the tag
 `prereg/kim-245` (1b9e203). The pilot (prereg §5) ran at 1b9e203 as jobs

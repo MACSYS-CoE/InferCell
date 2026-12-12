@@ -89,7 +89,7 @@ field, τ = 0.
 function variance_split(p::Prediction; weights::Symbol = first(keys(p.weights)))
     haskey(p.weights, weights) || throw(ArgumentError(
         "this prediction has weight sets $(keys(p.weights)), not :$weights"))
-    τ = p.forward === :hybrid ? p.sigma2 ./ p.n_ok : zeros(size(p.mu))
+    τ = _stochastic(p.forward) ? p.sigma2 ./ p.n_ok : zeros(size(p.mu))
     return (; weights, _variance_split(p.mu, τ, p.weights[weights]; held = !isempty(p.held))...)
 end
 
