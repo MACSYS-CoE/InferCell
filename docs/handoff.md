@@ -1,6 +1,37 @@
 # Handoff
 
-## Latest: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
+## Latest: KIM-245, gate 3 resumes, stage 1 running (2026-12-13)
+
+**State:** branch `tomkimpson/kim-245-gate-3-r1-against-the-exact-reference-on`.
+- It includes main as 27a5c2d.
+- Commits:
+  - bd4e052 gives `check.jl` k_chg's scale for each dataset and adds the `diagnose` stage;
+  - fdb9b8a is the prereg amendment of 2026-12-13;
+  - 09cabd1 is `stage1.sh`.
+- Merge with a merge commit, because the tag `prereg/kim-245` and the jobs cite branch commits.
+- The issue stays In Progress (compute).
+- Tom's calls are recorded in the Decision log entry of 2026-12-13:
+  - KIM-268's pilot is §5's re-pilot;
+  - its sweep-10 chains continue;
+  - the exact chains go to 60 sweeps, with R1's SBC and reference fits run in parallel;
+  - `exact_length:` is fixed only after τ is measured.
+
+- **Run dir:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-13/run`.
+  - Jobs are listed in `jobs.tsv`.
+  - The inputs were copied from the 2026-12-06 run and from KIM-268's pilot. The `inputs_from_*.sha256` files verify them; the originals stay in place.
+  - Jobs are submitted from the detached tree `../tree` at 09cabd1.
+- **Smoke:** job 23049014 resumed ref_3 chain 1 from sweep 10 with k_chg's scale at 0.03. Sweep 11 took 4,469 s. Its files are in `../smoke`.
+- **Exact chains, 10 → 60 sweeps:** jobs 23061697–23061713, about 2.8k CPU-h, roughly 2.6 days of wall time.
+- **R1:** 366 jobs from 23049025 (data sbc_3..50, then prep and 2 chains per arm, plus reference fits), about 3.85k CPU-h.
+- **Budget:** about 1.23k CPU-h spent before stage 1. With stage 1, about 7.9k is committed against the 12k cap.
+
+**Next, at sweep 60:**
+1. Run `check.jl diagnose <burn> <run>` on the login node. Its sweep-10 output in the run dir is a plumbing check only; do not quote it.
+2. If spent + projected remainder ≤ 12k: add the `exact_length:` amendment and a Decision log entry, extend the chains, then run `sbc`, `compare`, the result note, the archive and the PR.
+3. If it is over: stop for Tom. The levers are those of 2026-12-08.
+4. The result note must carry KIM-286's limit: the check rules out an error as large as the planted one, not small ones, at 7.7% acceptance.
+
+## Earlier: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
 
 **State:** branch `tomkimpson/kim-286-exact-sampler-validate-the-translation`. Rule frozen
 at tag `prereg/kim-286` (7645ec7); every production job ran at that commit. Note:
