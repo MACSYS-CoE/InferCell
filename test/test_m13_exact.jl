@@ -235,10 +235,10 @@ end
     path = only(window_events(recorded_path(d), 1))
     lw, _ = advance_window!(Xoshiro(1), restore(base), spec, y0, y, nothing; fixed = path)
     @test isfinite(lw)
-    # Fresh particles reach y; replaying one as the reference gives the same driver,
-    # bitwise, and the same weight, so the proposal's forward and bridged parts and
-    # the weight's masks agree.
+    # Fresh particles reach y, and replaying one as the reference gives the same
+    # driver, bitwise, and the same weight.
     nchecked = 0
+    withfwd = nothing
     for seed in 1:4
         e = restore(base)
         lwe, ev = advance_window!(Xoshiro(seed), e, spec, y0, y, nothing)
@@ -250,8 +250,36 @@ end
         @test evf.times == ev.times && evf.reactions == ev.reactions
         @test lwf == lwe
         @test f.jump.u == e.jump.u && f.jump.p == e.jump.p
+        # Gene 1 is simulated over the first 59 s, so it can die there.
+        any(((t, j),) -> j == tm.deaths[1] && t < 59.0, zip(ev.times, ev.reactions)) &&
+            (withfwd = ev)
     end
     @test nchecked > 0
+    @test withfwd !== nothing
+    # That path's weight, composed gene by gene without the sampler's masks: gene 2's
+    # 60 s bridge and its last second at R_0, and both genes' last second at R_1.
+    # Gene 1's first 59 s are the target's own law and cancel.
+    ev = withfwd
+    cap = spec.cap_floor
+    walk = InferCell._only(ev, Set(tm.walk))
+    p0 = InferCell._birth_pieces(base, tm, base.jump.u, walk, 0.0, 60.0)
+    lp60 = log(InferCell._gene_transition(p0[2], 60.0, y0[2], y[2], cap))
+    h = restore(base)
+    cut = searchsortedfirst(ev.times, 59.0)
+    InferCell._replay_events!(h, WindowEvents(ev.times[1:(cut - 1)], ev.reactions[1:(cut - 1)]), 59)
+    c = [h.jump.u[s] for s in tm.states]
+    lastwalk = InferCell._between(walk, 59.0, 60.0)
+    p59 = InferCell._birth_pieces(h, tm, h.jump.u, lastwalk, 59.0, 1.0)
+    lp1_prev = log(InferCell._gene_transition(p59[2], 1.0, c[2], y[2], cap))
+    lp1_new = Ref(0.0)
+    InferCell._last_step!(h, e -> begin
+        p1 = InferCell._birth_pieces(e, tm, e.jump.u, lastwalk, 59.0, 1.0)
+        lp1_new[] = sum(log(InferCell._gene_transition(p1[g], 1.0, c[g], y[g], cap)) for g in 1:2)
+        WindowEvents(ev.times[cut:end], ev.reactions[cut:end])
+    end)
+    @test isfinite(lp60 + lp1_new[] - lp1_prev)
+    lw, _ = advance_window!(Xoshiro(7), restore(base), spec, y0, y, nothing; fixed = ev)
+    @test lw ≈ lp60 + lp1_new[] - lp1_prev rtol = 1e-12
 end
 
 # The second-by-second proposal's law, against the forward SSA (slow; KIM-242 review).
