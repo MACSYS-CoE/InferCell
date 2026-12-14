@@ -173,6 +173,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_block1.jl")
         include("test_fixed_path_kink.jl")
         include("test_csmc.jl")
+        include("test_csmc_zero_rate.jl")   # KIM-306: a zero birth rate at a window's start
         include("test_gibbs.jl")
         include("test_mixed_likelihood.jl")
         include("test_corea_mixed.jl")

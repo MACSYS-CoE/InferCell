@@ -1,6 +1,54 @@
 # Handoff
 
-## Latest: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
+## Latest: KIM-306, the exact sampler covers a gene whose birth rate is 0 over a window (2026-12-14)
+
+**State:** branch `tomkimpson/kim-306-exact-sampler-cover-paths-with-births`; fix 7e07e1a
+in `src/csmc.jl`. Note with derivation and results:
+`dev/scripts/m13_exact_mix/kim306_note.md`. Outputs: `/fred/oz022/tkimpson/infercell-kim306-2026-12-14/`. Merge with a merge commit:
+the jobs cite branch commits, and KIM-245 restarts from one.
+
+- **Cause:** in KIM-245's crashed chain ref_3/4, the live GTP pool was exactly 0.0 at the
+  rebuild at 419 s. Transcription's rate constants rebuild every 60 s, not every second,
+  so genes 1 and 2 had birth rate 0 until the rebuild at 479 s. The bridge proposed at
+  that rate cannot place the reference's births, which fall in the last second (job
+  23359124).
+- **Fix (Tom's call): per-gene forward mode.** A gene whose rate is 0 over the whole
+  window is simulated from the model's own law for 59 s, which cancels in the weight,
+  and bridged at the new rate for its last second. Its weight factor is that second's
+  transition probability. Windows with no such gene are unchanged bitwise.
+- **Also new:** `csmc_sweep` raises a clear error when the reference's weight is not
+  finite or any weight is NaN, instead of crashing in `_categorical`.
+- **Checks:**
+  - New `test/test_csmc_zero_rate.jl` fails 5 of 15 at main (NaN, and a silent bias of
+    0.0555 when the count falls; job 23360056) and passes 15 of 15 at the fix (job
+    23360057).
+  - Added after review, run in CI: a reference with a birth at rate 0 gets −Inf and
+    stops the sweep; on M13's stepwise proposal, one gene forward and one bridged,
+    with the weight checked against one composed gene by gene.
+  - Suite 40,052 / 40,052 (job 23359590). M0 draws sha256 equal at main and fix (jobs
+    23360059, 23360061).
+  - KIM-242's Geweke as run: PASS, max |z| 1.61 on k_chg, no gene-window forward (merge
+    23379283), the same max |z| and σ_b z as KIM-265's run at main.
+  - Forced forward on every gene (163,840 gene-windows): PASS, max |z| 2.51 on k_b (merge
+    23389584). Both k_b moments are near the limit (2.33, −2.51). Forcing never meets a
+    zero rate or mixes modes; the new M13 test covers the mix on one window.
+- **Replay:** the crashed chain's sweep 35 completes at the fix (job 23360507). The
+  reference's log weight at [420, 480) s is finite: −1.746 in a call before the sweep,
+  with the other cells' latents at sweep 34. 14 gene-windows went forward among 10,000
+  window proposals, 12 of them fresh particles'. At most 8 can lie in the crash window
+  (main's debug job 23331355 had 3 fresh particles at −Inf there), so fresh particles
+  met zero rates elsewhere in one sweep, assuming the jobs reproduce bitwise across
+  hosts.
+- **How often:** 0 of 500 cell-windows in each of KIM-245's 11 running chains' current
+  references (jobs 23359136, 23359139, 23359142). One snapshot each, of references only:
+  it cannot see fresh particles and cannot certify sweeps 1–60.
+- **Follow-ups (not done):** near-zero rates (k ≈ ε) are exact but can make windows
+  sticky, and a threshold rule would be equally exact; measure near-zero rebuilds
+  first. `docs/src/api/conditional-sampler.md` still describes every gene as bridged.
+- **Open, Tom's call:** whether KIM-245 reuses or reruns its sweeps 1–60 (comment on
+  KIM-245). Its restart needs a prereg amendment naming this sampler, in KIM-245.
+
+## Earlier: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
 
 **State:** branch `tomkimpson/kim-286-exact-sampler-validate-the-translation`. Rule frozen
 at tag `prereg/kim-286` (7645ec7); every production job ran at that commit. Note:
