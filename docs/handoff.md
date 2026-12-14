@@ -35,6 +35,16 @@
 - The other 11 chains and R1 keep running, per Tom's call (Decision log 2026-12-14).
 - `compare` waits for KIM-306. Its fix says whether sweeps 1–60 are reused or rerun, and the exact chains then restart at its commit, under a further prereg amendment.
 
+**2026-12-15: a stop for Tom (§5's running rule). Supersedes "Next, at sweep 60" below.**
+- **Tom's calls:** option (b) from KIM-306's hand-over (restart at 7719b5d, counting sweeps 1–60 as warm-up), and cancelling the 11 exact jobs. They were cancelled at 07:21.
+- **Archive:** `/fred/oz022/tkimpson/infercell-kim245-archive-2026-12-15/exact_prefix_09cabd1/`, with SHA256SUMS.
+- **Pre-fix `diagnose`** (`run/diagnose_b10.md`, `run/diagnose_b20.md`):
+  - R̂ 1.5–2.8 on most coordinates, so the chains have not converged.
+  - Exact CPU-h still to run to ESS 100: 15.9k at burn 20, 30.9k at burn 10.
+- **Budget:** about 8.4k committed (sacct, including the R1 still running). So the total is ≫ 12k, and the restart is held.
+- **Still running:** R1, which rule (a) needs.
+- **Next:** Tom picks a lever (KIM-245 comment 640c5aa6). They are: rule (a) alone, a smaller reference, the lower bound only, or a higher cap.
+
 **Next, at sweep 60:**
 1. Run `check.jl diagnose <burn> <run>` on the login node. Its sweep-10 output in the run dir is a plumbing check only; do not quote it.
 2. If spent + projected remainder ≤ 12k: add the `exact_length:` amendment and a Decision log entry, extend the chains, then run `sbc`, `compare`, the result note, the archive and the PR.
