@@ -87,7 +87,7 @@ drop out of `lp60` and `lp1_prev`, and stay in `lp1_new`.
 - **A reference outside the target.** A reference whose zero-rate gene has a birth
   in the first 59 s has target density 0. It gets weight 0, and `csmc_sweep` then
   stops with an error, since a reference must lie in the target's support. Under an
-  annealing `schedule` it does not stop: there the reference's own weight does not
+  annealing `schedule` it need not stop: there the reference's own weight does not
   enter. No M13 run anneals; its second-by-second proposal refuses a schedule.
 
 **What it changes.**
@@ -110,9 +110,11 @@ Forward mode needs neither, and it changes nothing where k > 0.
 
 Outputs and logs are under `/fred/oz022/tkimpson/infercell-kim306-2026-12-14/`
 (`$O` below). `jobs.tsv` lists each job by name with the commits it ran: `script@`
-is the tree the script came from, `project@` the tree whose `src/` ran. Each tree is
-a detached worktree `$O/tree_<commit>`. Jobs went through this directory's
-`launch.sh`, the suite through `sbatch test/run_tests.slurm`.
+is the tree the script came from, `project@` the tree whose `src/` ran. Project
+trees are detached worktrees `$O/tree_<commit>`. The scan jobs read `kim306_scan.jl`
+from the branch's own worktree; it is unchanged since 04879f4. Jobs went through
+this directory's `launch.sh`, except the M0 pair (`dev/scripts/m13_exact/launch.sh`)
+and the suite (`sbatch test/run_tests.slurm`).
 
 Inputs outside the repo:
 - KIM-245's run directory, `/fred/oz022/tkimpson/infercell-kim245-2026-12-13/run`
@@ -127,7 +129,7 @@ Commands, each `julia --project=<project tree> --threads=<n> <script> <args>`:
 |---|---|---|
 | `k306_scan_archive`, `k306_scan_ref{1,2,3}` | `kim306_scan.jl`, 4 | `<KIM-245 run> $O/scan_<name>.tsv <i>:$O/ckpt/<file> ...` |
 | `k306_test_prefix2`, `k306_test_fix2` | `kim306_run_test.jl`, 1 | none; project tree 049be10 (main's `src/`) or b4eb84e |
-| `k306_m0_main`, `k306_m0_fix` | `dev/scripts/m13_exact/m0_sweeps.jl`, 5 | `run $O/m0_{main,fix}.jls`; then `compare` the two |
+| `k306_m0_main`, `k306_m0_fix` | `dev/scripts/m13_exact/m0_sweeps.jl`, 5 | `run $O/m0_{main,fix}.jls`; each log prints the draws' sha256 |
 | `k306_gw_0`…`k306_gw_15` | `kim306_geweke.jl`, 1 | `chains $O/geweke_m13 <4k+1> 4 40` |
 | `k306_gwF_0`…`k306_gwF_15` | `kim306_geweke.jl`, 1 | `force chains $O/geweke_m13_forced2 <4k+1> 4 40` |
 | `k306_gw_merge`, `k306_gwF_merge` | `kim306_geweke.jl`, 1 | `merge $O/geweke_m13`, `force merge $O/geweke_m13_forced2` |
@@ -164,8 +166,12 @@ one. The replay below shows fresh particles do.
   - on the toy, a reference with a birth at rate 0 in the first 59 s gets −Inf,
     and `csmc_sweep` stops with the new error;
   - on M13's second-by-second proposal (`test/test_m13_exact.jl`), gene 1's
-    constant at 0 puts gene 1 forward while gene 2 is bridged, and fresh particles
-    replayed as the reference give the same driver and weight.
+    constant at 0 puts gene 1 forward while gene 2 is bridged. Fresh particles
+    replayed as the reference give the same driver and weight; one of them has a
+    gene-1 death in the first 59 s; and its weight as the reference equals one
+    composed gene by gene without the sampler's masks. On the login node the
+    testset fails if the forward gene's reactions are dropped from the proposal
+    or the masks are ignored.
 
 **The full suite** at bfda06f: 40,052 of 40,052 pass (job 23359590).
 
@@ -175,12 +181,14 @@ and at the fix (job 23360061) give draws with the same sha256,
 
 **KIM-242's Geweke check on the scaled-down M13**, 64 chains × 40 steps,
 frozen rule every |z| ≤ 3 over 16:
-- **As run** (`k306_gw_*` at b4eb84e, merge job 23379283): PASS, max |z| 1.61
+- **As run** (chains `k306_gw_0`…`k306_gw_15` at b4eb84e, merge job 23379283 at
+  e7271b6): PASS, max |z| 1.61
   (k_chg). No gene-window went forward, so this shows the bridged path still
   passes; it does not test forward mode. KIM-265 ran the same `geweke.jl` at main
   e86f62f with the same seeds (jobs 22368489–22368504; `geweke_result.md`): max
   |z| 1.61 and σ_b's z −0.11 and −0.70, as here.
-- **Forward forced on every gene** (`k306_gwF_*` at e7271b6, merge job 23389584):
+- **Forward forced on every gene** (`k306_gwF_0`…`k306_gwF_15` and merge job
+  23389584, all at e7271b6):
   PASS, max |z| 2.51 (k_b). All 163,840 gene-windows of the 81,920 window
   proposals went forward (2 genes a window), and 0.534 of windows had a fork
   (0.511 as run).
@@ -190,7 +198,7 @@ frozen rule every |z| ≤ 3 over 16:
     reference.
   - Both of k_b's moments are near the limit (z = 2.33 and −2.51), against 0.09 and
     −0.07 as run. It passes the frozen rule; the margin is thin.
-- **A first forced attempt** (`k306_gwf_*`) was not forced: `KIM306_FORCE=1`, set on
+- **A first forced attempt** (`k306_gwf_0`…`k306_gwf_15`) was not forced: `KIM306_FORCE=1`, set on
   the launcher, did not reach the jobs, and all 16 logged it false. The cause was
   not found. Its merge (job 23376192) gives the same table as the as-run merge and
   is not used. The switch is now an argument (e7271b6).
@@ -215,5 +223,5 @@ of the sweep-34 archive):
   - This assumes the jobs reproduce bitwise across hosts, which is inferred, not
     observed.
 - So, within one sweep, fresh particles met zero-rate windows away from the crash.
-  On main, any of those with a falling count was silently biased, and the
-  reference scan above cannot see them.
+  On main, each of those was silently mis-weighted (weight 0 on a rise, biased on
+  a fall), and the reference scan above cannot see them.
