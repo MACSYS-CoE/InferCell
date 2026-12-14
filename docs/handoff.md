@@ -18,17 +18,31 @@ the jobs cite branch commits, and KIM-245 restarts from one.
   transition probability. Windows with no such gene are unchanged bitwise.
 - **Also new:** `csmc_sweep` raises a clear error when the reference's weight is not
   finite or any weight is NaN, instead of crashing in `_categorical`.
-- **Checks:** new `test/test_csmc_zero_rate.jl` fails 5 of 15 at main (NaN, and a silent
-  bias of 0.0555 when the count falls; job 23360056) and passes 15 of 15 at the fix (job
-  23360057). Suite 40,052 / 40,052 (job 23359590). M0 draws sha256 equal at main and fix
-  (jobs 23360059, 23360061). KIM-242's Geweke as run: PASS, max |z| 1.61, no gene-window
-  forward (merge 23379283). Forced forward on every gene (163,840 gene-windows): PASS, max |z| 2.51 (merge 23389584).
+- **Checks:**
+  - New `test/test_csmc_zero_rate.jl` fails 5 of 15 at main (NaN, and a silent bias of
+    0.0555 when the count falls; job 23360056) and passes 15 of 15 at the fix (job
+    23360057).
+  - Added after review, run in CI: a reference with a birth at rate 0 gets −Inf and
+    stops the sweep; on M13's stepwise proposal, one gene forward and one bridged.
+  - Suite 40,052 / 40,052 (job 23359590). M0 draws sha256 equal at main and fix (jobs
+    23360059, 23360061).
+  - KIM-242's Geweke as run: PASS, max |z| 1.61 on k_chg, no gene-window forward (merge
+    23379283), the same table as KIM-265's run at main.
+  - Forced forward on every gene (163,840 gene-windows): PASS, max |z| 2.51 on k_b (merge
+    23389584). Both k_b moments are near the limit (2.33, −2.51). Forcing never meets a
+    zero rate or mixes modes; the new M13 test covers the mix.
 - **Replay:** the crashed chain's sweep 35 completes at the fix (job 23360507). The
   reference's log weight at [420, 480) s is finite: −1.746 in a call before the sweep,
   with the other cells' latents at sweep 34. 14 gene-windows went forward among 10,000
-  window proposals, perhaps all at cell 25's window 8.
+  window proposals, 12 of them fresh particles'. At most 8 can lie in the crash window
+  (main's debug job 23331355 had 3 fresh particles at −Inf there), so fresh particles
+  met zero rates elsewhere in one sweep.
 - **How often:** 0 of 500 cell-windows in each of KIM-245's 11 running chains' current
-  references (jobs 23359136, 23359139, 23359142). One snapshot each; it cannot certify sweeps 1–60.
+  references (jobs 23359136, 23359139, 23359142). One snapshot each, of references only:
+  it cannot see fresh particles and cannot certify sweeps 1–60.
+- **Follow-ups (not done):** near-zero rates (k ≈ ε) are exact but can make windows
+  sticky, and a threshold rule would be equally exact; measure near-zero rebuilds
+  first. `docs/src/api/conditional-sampler.md` still describes every gene as bridged.
 - **Open, Tom's call:** whether KIM-245 reuses or reruns its sweeps 1–60 (comment on
   KIM-245). Its restart needs a prereg amendment naming this sampler, in KIM-245.
 
