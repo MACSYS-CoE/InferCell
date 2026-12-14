@@ -11,8 +11,9 @@
 # the Geweke rule applies unchanged, and it exercises the forward branch in every
 # window, which the unforced run almost never reaches.
 using InferCell
-# An argument, not an environment variable: sbatch on this cluster did not pass
-# KIM306_FORCE to the jobs (all 16 of the first forced run logged it false).
+# An argument, not an environment variable: KIM306_FORCE=1 set on launch.sh did not
+# reach the jobs (all 16 of the first forced run logged it false); the cause was
+# not found.
 const FORCE = !isempty(ARGS) && ARGS[1] == "force"
 FORCE && popfirst!(ARGS)
 const NCALLS = Threads.Atomic{Int}(0)

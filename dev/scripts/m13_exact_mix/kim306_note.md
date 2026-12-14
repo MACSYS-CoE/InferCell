@@ -97,5 +97,61 @@ Forward mode needs neither, and it changes nothing where k > 0.
 
 ## Results
 
-Filled in from the runs, with job ids; outputs under
-`/fred/oz022/tkimpson/infercell-kim306-2026-12-14/`.
+Outputs and logs are under `/fred/oz022/tkimpson/infercell-kim306-2026-12-14/`
+(`jobs.tsv` lists each job with the commit it ran).
+
+**The cause** (`kim306_scan.jl`, job 23359124, on a copy of the sweep-34
+archive). The sweep-34 archive has one cell-window, of 500, with a gene at rate
+0 over the window: cell 25, window 8, [420, 480) s, genes 1 and 2.
+- The live GTP pool was exactly 0.0 at the rebuild at 419 s, so both genes'
+  transcription slots were set to 0.0.
+- They stayed at 0.0 to 479 s, while GTP recovered to 0.03–0.55 mM.
+- The rebuild at 479 s set them to 0.0062 and 0.0086.
+- The reference's births (6→7 and 5→6) all fall in that last second.
+
+**How often** (same script, copies of the 11 running chains' checkpoints, jobs
+23359136, 23359139, 23359142). In each chain's current reference, 0 of 500
+cell-windows have a gene at rate 0. That is one snapshot per chain. It does not
+say how often earlier sweeps, or fresh particles, met one.
+
+**The unit tests** (`test/test_csmc_zero_rate.jl`):
+- At main's `src/` (job 23360056), 5 of 15 fail:
+  - the reference's log weight is NaN; the exact value is −1.767;
+  - on a rise, every fresh particle is at −Inf;
+  - the mean weight misses the forward-SSA probability by 0.1665 on the rise
+    (tolerance 0.024) and by 0.0555 on the fall (tolerance 0.014). The fall
+    raises no error: it is a silent bias.
+- At the fix (job 23360057), 15 of 15 pass.
+
+**The full suite** at bfda06f: 40,052 of 40,052 pass (job 23359590).
+
+**M0 is unchanged.** Three exact sweeps on M0 at main's `src/` (job 23360059)
+and at the fix (job 23360061) give draws with the same sha256,
+`54c209866ba0…0aa811`.
+
+**KIM-242's Geweke check on the scaled-down M13**, 64 chains × 40 steps,
+frozen rule every |z| ≤ 3 over 16:
+- As run (chains in jobs 23360390–23360446 at b4eb84e, merge job 23379283): PASS, max |z|
+  1.61 (k_chg). No gene-window went forward, so this run checks that the bridge
+  path is unchanged, not forward mode.
+- Forward mode forced on every gene (chains in jobs 23376318–23376343 at e7271b6, merge
+  job 23389584): PASS, max |z| 2.51 (k_b). All 163,840 gene-windows of the
+  81,920 window proposals went forward (2 genes a window), and 0.534 of windows
+  had a fork (0.511 as run), so this run exercises forward mode throughout.
+- A first forced run (jobs 23360391–23360450) was not forced: `KIM306_FORCE=1`,
+  set on the launcher, did not reach the jobs, and all 16 logged it false. The
+  cause was not found. Its merge (job 23376192) gives the same table as the run
+  above and is not used. The switch is now an argument (e7271b6).
+
+**The crashed chain's sweep 35** (`kim306_replay.jl`, job 23360507, from a copy
+of the sweep-34 archive):
+- At [420, 480) s, cell 25's reference has log weight −1.746, where main gave
+  NaN. This value is from a call made before the sweep, with every other cell's
+  latents at sweep 34. Inside the sweep, cells 1–24 have new latents by then, so
+  the bulk term differs. The in-sweep weight was finite too: the sweep completed,
+  and `csmc_sweep` now raises an error on a non-finite reference weight.
+- The sweep completes in 4,129 s.
+- Block 3 made 10,000 window proposals, and 14 gene-windows among them went
+  forward. That is more than the reference's 2, so fresh particles went forward
+  too. The count is not broken down by cell; it may come only from particles at
+  cell 25's window 8 that share the reference's state.
