@@ -9,7 +9,8 @@
 #
 # - the reference's weight at cell 25, window [420, 480) s, where the crash was,
 #   computed by `advance_window!` on the reference replayed to 420 s;
-# - every window a particle proposed with a forward gene, by count;
+# - the total number of window proposals and of gene-windows proposed forward
+#   (not broken down by cell or window);
 # - the sweep's completion, its seconds and θ, as `run_exact` prints them.
 #
 # The chain state after the sweep goes to `<out.jls>`, never to the checkpoint.
