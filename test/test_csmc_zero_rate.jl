@@ -10,7 +10,12 @@ using Test
 using InferCell
 using Statistics
 
-isdefined(@__MODULE__, :ToyRebuiltExpression) || include("hybrid_test_models.jl")
+# Run alone, the toy's helpers load in the suite's order (runtests.jl).
+if !isdefined(@__MODULE__, :ToyRebuiltExpression)
+    include("contribution_test_models.jl")
+    include("jump_test_models.jl")
+    include("hybrid_test_models.jl")
+end
 
 # The phase-4 toy (one gene, its transcription constant rebuilt from ATP every
 # 60 s), with the constant set to 0 at t = 0 and the gene's count to `a`. The
