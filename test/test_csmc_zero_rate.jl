@@ -92,6 +92,47 @@ end
         @test lw ≈ expected rtol = 1e-12
     end
 
+    @testset "a reference with a birth at rate 0 has zero density, and the sweep stops" begin
+        # A two-window path from the same state with the constant left positive, whose
+        # gene has a birth in window 1's first 59 s: at rate 0 it has no density.
+        pos, _, _, _ = _zero_rate_toy(a)
+        e = restore(pos)
+        e.jump.p[slot] = 2.0
+        pos = snapshot(e)
+        path, y = nothing, nothing
+        for seed in 1:10_000
+            Random.seed!(306_400 + seed)
+            f = restore(pos)
+            record_path!(f)
+            ys = Int[]
+            for _ in 1:2
+                for _ in 1:60
+                    handshake_step!(f)
+                end
+                push!(ys, f.jump.u[tm.states[1]])
+            end
+            ev = window_events(recorded_path(f), 2)
+            if any(((t, j),) -> j == tm.births[1] && t < 59.0, zip(ev[1].times, ev[1].reactions))
+                path, y = ev, reshape(ys, 1, 2)
+                break
+            end
+        end
+        @test path !== nothing
+        spec0 = CSMCSpec(tm, Int[]; sigma = 0.1, cap_floor = bridge_cap(20))
+        lw, _ = advance_window!(Xoshiro(1), restore(base), spec0, [a], y[:, 1], nothing;
+                                fixed = path[1])
+        @test lw == -Inf
+        err = try
+            csmc_sweep(Xoshiro(1), base, spec0, CellData(y, zeros(0, 2)), path; N = 3,
+                       threads = false)
+            nothing
+        catch ex
+            ex
+        end
+        @test err isa ErrorException
+        @test occursin("reference's log weight is -Inf", sprint(showerror, err))
+    end
+
     @testset "fresh particles reach the observed count with finite weight" begin
         for yend in (a + 3, a - 1)
             lws = [first(advance_window!(Xoshiro(seed), restore(base), spec, [a], [yend], nothing))
