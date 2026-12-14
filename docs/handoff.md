@@ -25,6 +25,16 @@
 - **R1:** 366 jobs from 23049025 (data sbc_3..50, then prep and 2 chains per arm, plus reference fits), about 3.85k CPU-h.
 - **Budget:** about 1.23k CPU-h spent before stage 1. With stage 1, about 7.9k is committed against the 12k cap.
 
+**2026-12-14: ref_3 chain 4 crashed in sweep 35 (job 23061713). KIM-306 now blocks KIM-245.**
+- The crash comes from a hole in the exact sampler's support.
+  - The second-by-second proposal freezes each gene's birth rate at the window's start. There the rate was 0, but the reference has births in that window.
+  - So the pinned particle's weight is NaN. Replay jobs 23331355 and 23342589 reproduced the crash exactly.
+- What was kept:
+  - the checkpoint, archived at `../chain_4_sweep34_archive.jls`;
+  - the replays, in `../debug_3_4/`.
+- The other 11 chains and R1 keep running, per Tom's call (Decision log 2026-12-14).
+- `compare` waits for KIM-306. Its fix says whether sweeps 1–60 are reused or rerun, and the exact chains then restart at its commit, under a further prereg amendment.
+
 **Next, at sweep 60:**
 1. Run `check.jl diagnose <burn> <run>` on the login node. Its sweep-10 output in the run dir is a plumbing check only; do not quote it.
 2. If spent + projected remainder ≤ 12k: add the `exact_length:` amendment and a Decision log entry, extend the chains, then run `sbc`, `compare`, the result note, the archive and the PR.
