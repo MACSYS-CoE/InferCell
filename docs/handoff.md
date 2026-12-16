@@ -1,6 +1,25 @@
 # Handoff
 
-## Latest: KIM-245, gate 3 resumes, stage 1 running (2026-12-13)
+## Latest: KIM-245, rule (a) FAILS in both arms, so neither arm passes gate 3 (2026-12-16)
+
+**The verdict.** The SBC was job 23691861 at 09cabd1, written to `run/sbc.md`.
+- CA: 5 of 8 coordinates within the band. PM: 5 of 8.
+- Both arms fall outside on the same three: S_0607, S_0779 and k_b.
+- An arm must pass both (a) and (b) (prereg §1), so neither arm can pass. §1 sends that case to "a discussion with Tom".
+- The levers of 2026-12-15 (comment 640c5aa6) are overtaken: none of them can produce a pass. The restart at 7719b5d and its prereg amendment are not started.
+- The full read, with a post-hoc diagnosis, is KIM-245 comment a02b0941.
+
+**The diagnosis so far** (information only):
+- **Not a convergence artefact.** Fits that meet the floor show at least as many extreme ranks as fits that miss it.
+- **Same failure in both arms.** In 19 non-initiating datasets, the promoters sit below the truth and k_b above it. sbc_13, 17, 21 and 35 give ranks 100/100/0 in both arms, with R̂ ≤ 1.02 and ESS ≥ 198.
+- **A second failure in CA only.** In the initiating datasets CA is off with the opposite sign. PM is within on all 8 coordinates there.
+- **One hypothesis, untested:** the mean-dosage transcript factor, which both arms share (KIM-243).
+
+**Spend:** 7,747 CPU-h by sacct over `run/jobs.tsv`, or about 8.8k including KIM-268's pilot and the exact pilot of 2026-12-06. No compute is running.
+
+**Next:** stop for Tom. He decides whether to diagnose (the cheapest check is R1's likelihood against the simulator on sbc_13/17/21/35) and how the plan changes. Make no Decision log entry until he has decided.
+
+## Earlier: KIM-245, gate 3 resumes, stage 1 running (2026-12-13)
 
 **State:** branch `tomkimpson/kim-245-gate-3-r1-against-the-exact-reference-on`.
 - It includes main as 27a5c2d.
