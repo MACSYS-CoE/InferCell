@@ -1,6 +1,35 @@
 # Handoff
 
-## Latest: KIM-245, rule (a) FAILS in both arms, so neither arm passes gate 3 (2026-12-16)
+## Latest: KIM-245, gate 3 closes on PM's rule (a), rerun with a dosage-shear sampler (2026-12-18)
+
+**Tom's call (post-hoc):** gate 3 is now PM's rule (a) alone, read together with the diagnosis, in which the other seven coordinates recover once k_b is fixed at its truth. The CA arm (KIM-263 to be Canceled), rule (b) and the exact reference are dropped, and the exact chains are not restarted. The record:
+- prereg amendment c693175;
+- the Decision log (from 2026-12-05) entry 2026-12-18;
+- the project description, Gates 3 (patched);
+- KIM-245 comment a21b45e9.
+
+**How it got here:**
+- **`diag_sbc.jl`** (f60df93, jobs 23710463–74): the posterior is bimodal across a switch in log k_b near −2.5 to −2.1, and θ_ref sat in the wrong mode on non-initiating datasets.
+- **`reparam.jl`** (c45820b, jobs 23755830–63, report in `infercell-kim245-2026-12-13/reparam/report.md`) tested the fix on 6 datasets:
+  - NUTS in ũ_S = u_S + h_g(u_kb), a PCHIP shear;
+  - a two-sided θ_ref.
+  - It mixed for the chains started about θ_ref.
+
+**Running:** `sbc_pm.jl` and `sbc_pm.sh` at da8753b, jobs 24061358–24061513, in `/fred/oz022/tkimpson/infercell-kim245-2026-12-18` (`jobs.tsv`, `logs/`).
+- The jobs were submitted from the detached tree `tree/` there.
+- 50 preps, each with δ and S at the new θ_ref; then 100 chains of 200 + 350; then `sbc` (24061513), which writes `sbc.md` and `ranks_pm.tsv` and is held until every chain finishes.
+- About 2.1k CPU-h and about 1.5 days of wall time. About 8.1k CPU-h was spent before it.
+
+**Next:**
+1. When `sbc` lands, read `sbc.md`.
+2. Write the result note, tick KIM-245 and post the story check. A pass means the full cell runs PM with this sampler; a fail stops for Tom.
+3. Then open the PR (merge commit, because the jobs cite branch commits).
+
+**Tom's, open:**
+- F3(c)'s caption still claims agreement with the exact reference.
+- KIM-263 is not yet Canceled.
+
+## Earlier: KIM-245, rule (a) FAILS in both arms, so neither arm passes gate 3 (2026-12-16)
 
 **The verdict.** The SBC was job 23691861 at 09cabd1, written to `run/sbc.md`.
 - CA: 5 of 8 coordinates within the band. PM: 5 of 8.
