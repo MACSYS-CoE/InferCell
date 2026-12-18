@@ -108,12 +108,14 @@ function rebuild_pullback_dense(m, xm, λp, μk0, μp, μc)
     return transpose(J) * vcat(λp, μk0, μp, [μc])
 end
 
-"""The sparsity of Jᵀ and the map from its non-zeros to J's."""
+"""The sparsity of Jᵀ and the map from its non-zeros to J's. Stored entries are filled
+with 1.0 (not 0.0) so `jac_prototype` never carries all-zero entries that a sparse linear
+solver's nonstructural-zero auto-reduction could drop (cf. OrdinaryDiffEq.jl #4992)."""
 function transpose_perm(P)
     Q = copy(P); nonzeros(Q) .= 1:nnz(Q)
     QT = sparse(transpose(Q))
     perm = round.(Int, nonzeros(QT))
-    PT = copy(QT); fill!(nonzeros(PT), 0.0)
+    PT = copy(QT); fill!(nonzeros(PT), 1.0)
     return PT, perm
 end
 

@@ -77,6 +77,9 @@ function build_syn3a_mean_field(m::Syn3AModel = syn3a_model(); flux = syn3a_flux
     append!(I, 1:n)
     append!(J, 1:n)
     proto = sparse(I, J, zeros(length(I)), n, n)
+    # Fill structural entries with 1.0 (never 0.0) so downstream sparse factorizations
+    # (e.g. LinearSolve's NonstructuralZeros.Auto) cannot drop structural positions.
+    fill!(nonzeros(proto), 1.0)
     slotof(i, c) = (rg = nzrange(proto, c); rg[findfirst(==(i), view(rowvals(proto), rg))])
     pos_a = zeros(Int, length(m.row))
     pos_b = zeros(Int, length(m.row))

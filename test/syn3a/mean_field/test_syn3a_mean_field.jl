@@ -16,7 +16,11 @@ using InferCell: syn3a_model, syn3a_param_names, syn3a_param_defaults, syn3a_mul
                  syn3a_rebuild!, Syn3AMinute, build_syn3a_mean_field, solve_syn3a_mean_field,
                  Syn3ASegRHS, Syn3ASegJac, syn3a_flux!
 using ForwardDiff
-using SparseArrays: findnz
+using LinearAlgebra: mul!
+using LinearSolve: KLUFactorization
+using OrdinaryDiffEq: FBDF, ODEFunction, ODEProblem, Rodas5P, init, solve, solve!
+using SciMLBase: FullSpecialize, successful_retcode
+using SparseArrays: findnz, nnz, nonzeros, sparse
 
 const SYN3A_MF_FIXTURES = joinpath(@__DIR__, "fixtures")
 const SYN3A_MF_REPO = normpath(joinpath(@__DIR__, "..", "..", ".."))
@@ -274,6 +278,87 @@ end
         err = maximum(abs.(sol.u .- ref) ./ max.(abs.(ref), 1.0))
         @info "KIM-233: one-minute solve against KIM-195's, max |Δ|/max(|ref|, 1)" err steps = sol.stats[:naccept] + sol.stats[:nreject]
         @test err <= SYN3A_SOLVE_RTOL
+    end
+
+    @testset "KIM-194/KIM-227: strict determinism of forward and backward segment adjoint solves" begin
+        # Prototype entries must be non-zero so LinearSolve's NonstructuralZeros.Auto
+        # never inspects all-zero / uninitialized buffers (OrdinaryDiffEq.jl #4992).
+        @test all(!iszero, nonzeros(mf.proto))
+
+        function _scramble_heap!()
+            bufs = [fill(NaN, m.n) for _ in 1:64]
+            bufs = nothing
+            GC.gc(true)
+            return nothing
+        end
+
+        # Forward solve bitwise reproducibility across NaN heap scrambling.
+        s1 = solve_syn3a_mean_field(mf; tend = 60.0)
+        _scramble_heap!()
+        s2 = solve_syn3a_mean_field(mf; tend = 60.0)
+        @test s1.u == s2.u
+        @test s1.stats == s2.stats
+
+        # Backward segment adjoint solve (FBDF + KLU on transposed sparse Jacobian)
+        # bitwise reproducibility across NaN heap scrambling, and sparse_reduction off.
+        x0 = copy(m.x0)
+        mn = syn3a_rebuild!(x0, m, ones(length(syn3a_param_names(m))); first = true, smooth = true)
+        f_fwd = Syn3ASegRHS(mf, mn)
+        jf_fwd = Syn3ASegJac(f_fwd)
+        fun_fwd = ODEFunction{true, FullSpecialize}(f_fwd; jac = jf_fwd,
+                                                    jac_prototype = copy(mf.proto),
+                                                    tgrad = InferCell._syn3a_tgrad!)
+        sol_fwd = solve(ODEProblem(fun_fwd, x0, (0.0, 60.0)), Rodas5P(linsolve = KLUFactorization());
+                        abstol = 1e-6, reltol = 1e-8, maxiters = 10^5, dense = true,
+                        save_everystep = true, save_start = true)
+        @test successful_retcode(sol_fwd)
+
+        Q = copy(mf.proto)
+        nonzeros(Q) .= 1:nnz(Q)
+        QT = sparse(transpose(Q))
+        perm = round.(Int, nonzeros(QT))
+        PT = copy(QT)
+        fill!(nonzeros(PT), 1.0)
+        λ1 = [(i % 7 - 3) * 1e-3 for i in 1:m.n]
+
+        function _run_backward_seg()
+            Jx = copy(mf.proto)
+            xb = similar(m.x0)
+            lastt = Ref(NaN)
+            function getJ(t)
+                t == lastt[] && return Jx
+                sol_fwd(xb, t)
+                jf_fwd(Jx, xb, nothing, t)
+                lastt[] = t
+                return Jx
+            end
+            rhs(dλ, λ, _, τ) = (mul!(dλ, transpose(getJ(60.0 - τ)), λ); nothing)
+            function jacb(Jb, λ, _, τ)
+                nzJ = nonzeros(getJ(60.0 - τ))
+                nz = nonzeros(Jb)
+                @inbounds for q in eachindex(perm)
+                    nz[q] = nzJ[perm[q]]
+                end
+                return nothing
+            end
+            fun_b = ODEFunction{true, FullSpecialize}(rhs; jac = jacb, jac_prototype = copy(PT))
+            prob_b = ODEProblem(fun_b, copy(λ1), (0.0, 60.0))
+            alg_b = FBDF(linsolve = KLUFactorization())
+            integ = init(prob_b, alg_b; abstol = 1e-10, reltol = 1e-8, maxiters = 10^5,
+                         dense = true, save_everystep = true)
+            sr = integ.cache.nlsolver.cache.linsolve.sparse_reduction
+            active = sr !== nothing && sr.active
+            sol_b = solve!(integ)
+            return sol_b, active
+        end
+
+        b1, act1 = _run_backward_seg()
+        _scramble_heap!()
+        b2, act2 = _run_backward_seg()
+        @test !act1 && !act2
+        @test successful_retcode(b1) && successful_retcode(b2)
+        @test b1.u[end] == b2.u[end]
+        @test b1.stats.naccept == b2.stats.naccept && b1.stats.nreject == b2.stats.nreject
     end
 end
 
