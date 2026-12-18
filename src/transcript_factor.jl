@@ -119,8 +119,10 @@ function transcript_loglik(fs::AbstractVector{TranscriptFactor}, k::AbstractMatr
     shared = all(f -> f.τ == first(fs).τ && f.switch == first(fs).switch, fs)
     T = float(promote_type(eltype(k), eltype(μ)))
     cache = shared ? Dict{NTuple{4, Int}, Vector{T}}() : nothing
+    buf1 = T[]
+    buf2 = T[]
     k0, k1 = _pieces(k)
-    return sum(f -> (_check_rates(f, k, μ); _cell_loglik(f, k0, k1, μ, cache, T)), fs)
+    return sum(f -> (_check_rates(f, k, μ); _cell_loglik(f, k0, k1, μ, cache, T, buf1, buf2)), fs)
 end
 
 function transcript_loglik(fs::AbstractVector{TranscriptFactor}, k0::AbstractMatrix,
@@ -128,16 +130,19 @@ function transcript_loglik(fs::AbstractVector{TranscriptFactor}, k0::AbstractMat
     shared = all(f -> f.τ == first(fs).τ && f.switch == first(fs).switch, fs)
     T = float(promote_type(eltype(k0), eltype(k1), eltype(μ)))
     cache = shared ? Dict{NTuple{4, Int}, Vector{T}}() : nothing
-    return sum(f -> (_check_rates(f, k0, k1, μ); _cell_loglik(f, k0, k1, μ, cache, T)), fs)
+    buf1 = T[]
+    buf2 = T[]
+    return sum(f -> (_check_rates(f, k0, k1, μ); _cell_loglik(f, k0, k1, μ, cache, T, buf1, buf2)), fs)
 end
 
-function _cell_loglik(f::TranscriptFactor, k0, k1, μ, cache, ::Type{T}) where {T}
+function _cell_loglik(f::TranscriptFactor, k0, k1, μ, cache, ::Type{T},
+                      buf1::Vector{T} = T[], buf2::Vector{T} = T[]) where {T}
     G, M = size(f.y)
     s = zero(T)
     for g in 1:G, m in 1:M
         a = m == 1 ? f.y0[g] : f.y[g, m - 1]
-        v = cache === nothing ? _window_distribution(f, g, a, k0[g, m], k1[g, m], μ[g]) :
-            get!(() -> _window_distribution(f, g, a, k0[g, m], k1[g, m], μ[g]), cache,
+        v = cache === nothing ? _window_distribution(f, g, a, k0[g, m], k1[g, m], μ[g], buf1, buf2) :
+            get!(() -> _window_distribution(f, g, a, k0[g, m], k1[g, m], μ[g], buf1, buf2), cache,
                  (g, m, a, f.caps[g]))
         s += log(v[f.y[g, m] + 1])
     end
@@ -179,10 +184,27 @@ end
 # at `k0` until `switch` before the end and `k1` after: e_aᵀ P_{k0}(τ − s) P_{k1}(s).
 function _window_distribution(f::TranscriptFactor, g, a, k0, k1, μ)
     T = float(promote_type(typeof(k0), typeof(k1), typeof(μ)))
-    v = zeros(T, f.caps[g] + 1)
-    v[a + 1] = one(T)
-    v = _propagate(v, k0, μ, f.caps[g], f.τ - f.switch)
-    return _propagate(v, k1, μ, f.caps[g], f.switch)
+    n = f.caps[g] + 1
+    return _window_distribution(f, g, a, k0, k1, μ, Vector{T}(undef, n), Vector{T}(undef, n))
+end
+
+# Reuse caller-owned scratch buffers `buf1` and `buf2` across windows/cells so only
+# the returned distribution vector `res` allocates (avoiding the ~105 GiB of temporary
+# uniformisation vectors that triggered heavy Julia 1.11 GC in KIM-194).
+function _window_distribution(f::TranscriptFactor, g, a, k0, k1, μ,
+                              buf1::Vector{T}, buf2::Vector{T}) where {T}
+    cap = f.caps[g]
+    n = cap + 1
+    length(buf1) < n && resize!(buf1, n)
+    length(buf2) < n && resize!(buf2, n)
+    res = Vector{T}(undef, n)
+    @inbounds for i in 1:n
+        buf1[i] = zero(T)
+    end
+    @inbounds buf1[a + 1] = one(T)
+    _propagate!(buf2, buf1, res, k0, μ, cap, f.τ - f.switch)
+    _propagate!(res, buf2, buf1, k1, μ, cap, f.switch)
+    return res
 end
 
 # vᵀ exp(Q t) by uniformisation, for the chain with births `k` below `cap` and
@@ -190,33 +212,79 @@ end
 # matrix I + Q/Λ is non-negative and the series has no cancellation. The term
 # count depends only on the primal Λt, so derivatives pass through untouched.
 function _propagate(v::AbstractVector, k, μ, cap::Int, t::Float64)
+    T = float(promote_type(eltype(v), typeof(k), typeof(μ)))
+    n = cap + 1
+    cur = Vector{T}(undef, n)
+    @inbounds for i in 1:n
+        cur[i] = v[i]
+    end
+    out = Vector{T}(undef, n)
+    nxt = Vector{T}(undef, n)
+    return _propagate!(out, cur, nxt, k, μ, cap, t)
+end
+
+# In-place uniformisation writing `cur[1:cap+1]ᵀ exp(Q t)` into `out[1:cap+1]`,
+# ping-ponging `cur` and `nxt` as scratch with zero heap allocations inside the loop.
+# `out`, `cur`, and `nxt` must be distinct arrays of length at least `cap + 1`.
+function _propagate!(out::Vector{T}, cur::Vector{T}, nxt::Vector{T},
+                     k, μ, cap::Int, t::Float64) where {T}
+    nlen = cap + 1
     Λ = k + μ * cap
-    _primal(Λ) > 0 || return v
+    if !(_primal(Λ) > 0)
+        @inbounds for i in 1:nlen
+            out[i] = cur[i]
+        end
+        return out
+    end
+    invΛ = inv(Λ)
+    k_Λ = k * invΛ
+    μ_Λ = μ * invΛ
+    one_minus_k = 1 - k_Λ
     λ = Λ * t
+    logλ = log(λ)
     nterms = _poisson_terms(_primal(λ))
-    out = exp(-λ) .* v
-    cur = v
     logw = -λ
+    w0 = exp(logw)
+    @inbounds for i in 1:nlen
+        out[i] = w0 * cur[i]
+    end
     for n in 1:nterms
-        cur = _uniform_step(cur, k, μ, cap, Λ)
-        logw += log(λ) - log(n)
-        out = out .+ exp(logw) .* cur
+        _uniform_step!(nxt, cur, k_Λ, μ_Λ, one_minus_k, cap)
+        cur, nxt = nxt, cur
+        logw += logλ - log(Float64(n))
+        wn = exp(logw)
+        @inbounds for i in 1:nlen
+            out[i] += wn * cur[i]
+        end
     end
     return out
 end
 
-# One uniformised step, vᵀ(I + Q/Λ), using Q's tridiagonal form: count c gains
-# from c − 1 by a birth and from c + 1 by a death, and loses at its exit rate.
-function _uniform_step(v::AbstractVector, k, μ, cap::Int, Λ)
-    w = similar(v, promote_type(eltype(v), typeof(k), typeof(μ), typeof(Λ)))
-    for c in 0:cap
-        exit = (c < cap ? k : zero(k)) + μ * c
-        x = v[c + 1] * (1 - exit / Λ)
-        c > 0 && (x += v[c] * k / Λ)
-        c < cap && (x += v[c + 2] * μ * (c + 1) / Λ)
-        w[c + 1] = x
+# One uniformised step, vᵀ(I + Q/Λ), written into `w[1:cap+1]` using Q's tridiagonal
+# form: count c gains from c − 1 by a birth and from c + 1 by a death, and loses at
+# its exit rate. Pre-divided rates k_Λ = k/Λ and μ_Λ = μ/Λ avoid inner-loop divisions.
+@inline function _uniform_step!(w::AbstractVector, v::AbstractVector,
+                                k_Λ, μ_Λ, one_minus_k, cap::Int)
+    if cap == 0
+        @inbounds w[1] = v[1]
+        return w
+    end
+    @inbounds begin
+        w[1] = v[1] * one_minus_k + v[2] * μ_Λ
+        for c in 1:(cap - 1)
+            w[c + 1] = v[c + 1] * (one_minus_k - μ_Λ * c) + v[c] * k_Λ + v[c + 2] * (μ_Λ * (c + 1))
+        end
+        w[cap + 1] = v[cap + 1] * (1 - μ_Λ * cap) + v[cap] * k_Λ
     end
     return w
+end
+
+function _uniform_step(v::AbstractVector, k, μ, cap::Int, Λ)
+    invΛ = inv(Λ)
+    k_Λ = k * invΛ
+    μ_Λ = μ * invΛ
+    w = similar(v, promote_type(eltype(v), typeof(k), typeof(μ), typeof(Λ)))
+    return _uniform_step!(w, v, k_Λ, μ_Λ, 1 - k_Λ, cap)
 end
 
 # Enough Poisson(λ) terms that the tail beyond is far below 1e-16: the mean
