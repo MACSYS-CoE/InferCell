@@ -3,7 +3,7 @@
 ## Latest: KIM-234, the full-cell block gradient in `src/` (2026-12-20)
 
 **State:** branch `tomkimpson/kim-234-gradients-for-the-full-cell-block-in-src`, worktree
-`.worktrees/kim-234`, PR open, **not to be merged until Tom calls (e2)**. The branch
+`.worktrees/kim-234`, PR #249 open, **not to be merged until Tom calls (e2)**. The branch
 name auto-closes KIM-234 on merge. The result note is `dev/scripts/kim234_gradient/result.md`;
 outputs and job ids are in `dev/scripts/kim234_gradient/results/`.
 
@@ -16,8 +16,8 @@ outputs and job ids are in `dev/scripts/kim234_gradient/results/`.
     `transcript_pool_gradient`.
   - Neither is exported. The objective is left to M15.
 - **Tests:** the new testsets pass (job 24576967); KIM-233's 98/98 pass after the
-  Jacobian refactor. The full suite on the branch is job 24581082 (see the PR for its
-  result).
+  Jacobian refactor. Full suite job 24581082: 40,141/40,141 in 2:38:16, 88% of the
+  3-hour limit, so the next addition may need the limit raised or a split.
 - **Checks (19.9 CPU-h, all at a pushed commit):**
   - (e1) dual, 3.1e-11: PASS.
   - (f) against KIM-227's script, 0.0: PASS.
