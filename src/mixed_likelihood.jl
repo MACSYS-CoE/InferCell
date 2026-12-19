@@ -44,6 +44,7 @@ struct MixedSetup{R <: MeanFieldRoute}
     logz::Vector{Float64}
     delta::Vector{Float64}
     S::Matrix{Float64}
+    rate_ratio::Matrix{Float64}
     floor::Float64
     names::Vector{Symbol}
     forwards::Vector{Symbol}
@@ -98,10 +99,10 @@ With `copy_number` transcription the factor scores each piece of a window at
 """
 function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
                      panel::AbstractVector{Symbol} = M0_PANEL, delta = nothing, S = nothing,
-                     floor::Real = 1.0, sigma_prior::LogNormal = SIGMA_MET_PRIOR,
-                     window::Real = 60, abstol::Real = 1e-10, reltol::Real = 1e-8,
-                     maxiters::Integer = 10^4, box_sd::Real = 6, streams = MIXED_STREAMS,
-                     closure::Symbol = :ca)
+                     rate_ratio = nothing, floor::Real = 1.0,
+                     sigma_prior::LogNormal = SIGMA_MET_PRIOR, window::Real = 60,
+                     abstol::Real = 1e-10, reltol::Real = 1e-8, maxiters::Integer = 10^4,
+                     box_sd::Real = 6, streams = MIXED_STREAMS, closure::Symbol = :ca)
     st = collect(Symbol, streams)
     !isempty(st) && allunique(st) && all(in(MIXED_STREAMS), st) || throw(ArgumentError(
         "streams must be distinct entries of $MIXED_STREAMS, got $(Tuple(st))"))
@@ -155,11 +156,19 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
     length(δ) == n && size(Σ) == (n, n) || throw(DimensionMismatch(
         "δ and S must have $n entries per side, pools fastest"))
 
+    switches = vcat(0.0, rt.rebuild_times)
+    R = rate_ratio === nothing ? ones(Float64, length(loci), length(switches)) :
+        Matrix{Float64}(rate_ratio)
+    size(R) == (length(loci), length(switches)) || throw(DimensionMismatch(
+        "rate_ratio must be $(length(loci)) genes × $(length(switches)) switches, got $(size(R))"))
+    all(r -> isfinite(r) && r > 0, R) ||
+        throw(ArgumentError("rate_ratio entries must be finite and positive"))
+
     priors = map(n -> _parameter_by_name(ms, n).prior, targets)
     all(p -> p isa LogNormal, priors) || throw(ArgumentError("every target needs a LogNormal prior"))
     forwards = [r.forward for r in haldane_relations(ms) if r.forward in targets]
     return MixedSetup(ms, rt, factors, loci, lens, tx_slots, rows, times,
-                      vcat(0.0, rt.rebuild_times), vec(log.(ds.bulk)), δ, Σ, Float64(floor),
+                      switches, vec(log.(ds.bulk)), δ, Σ, R, Float64(floor),
                       collect(Symbol, targets), forwards,
                       [Float64(params(p)[1]) for p in priors],
                       [Float64(params(p)[2]) for p in priors],
@@ -168,16 +177,24 @@ function mixed_setup(ds; models = m0_models(), targets = M0_TARGETS,
 end
 
 """
-    with_reference(s, delta, S) -> MixedSetup
+    with_reference(s, delta, S; rate_ratio = nothing) -> MixedSetup
 
-`s` with δ and S replaced: pass 2 of the reference θ.
+`s` with δ and S replaced (pass 2 of the reference θ), and optionally the
+transcript-factor Jensen rate-ratio correction `rate_ratio` (`R(θ_ref)`, genes ×
+switches; [`transcription_rate_ratio`](@ref)). Leaving `rate_ratio = nothing`
+keeps `s.rate_ratio` (all ones by default).
 """
-function with_reference(s::MixedSetup, delta, S)
+function with_reference(s::MixedSetup, delta, S; rate_ratio = nothing)
     δ, Σ = Float64.(vec(delta)), Matrix{Float64}(S)
     length(δ) == length(s.delta) && size(Σ) == size(s.S) ||
         throw(DimensionMismatch("δ or S does not match the setup's panel × saves"))
+    R = rate_ratio === nothing ? s.rate_ratio : Matrix{Float64}(rate_ratio)
+    size(R) == (length(s.loci), length(s.switches)) || throw(DimensionMismatch(
+        "rate_ratio must be $(length(s.loci)) genes × $(length(s.switches)) switches, got $(size(R))"))
+    all(r -> isfinite(r) && r > 0, R) ||
+        throw(ArgumentError("rate_ratio entries must be finite and positive"))
     return MixedSetup(s.models, s.route, s.factors, s.loci, s.lengths, s.tx_slots, s.rows,
-                      s.saves, s.switches, s.logz, δ, Σ, s.floor, s.names, s.forwards,
+                      s.saves, s.switches, s.logz, δ, Σ, R, s.floor, s.names, s.forwards,
                       s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol,
                       s.maxiters, s.box_sd, s.streams)
 end
@@ -319,7 +336,7 @@ function mixed_loglik(s::MixedSetup, x::AbstractVector)
     r = _mixed_solve(s, θ)
     r === nothing && return oftype(σ, -Inf)
     tx = :tx in s.streams ?
-         _tx_factor(s, route_transcription_rates(s, r.sol, r.p), θ, σ, route_dosage(s, r.sol)) :
+         _tx_factor(s, route_transcription_rates(s, r.sol, r.p) .* s.rate_ratio, θ, σ, route_dosage(s, r.sol)) :
          zero(σ)
     isfinite(tx) || return tx
     bulk = :bulk in s.streams ? bulk_loglik(s, mean_field_log_bulk(s, r.sol), σ) : zero(σ)
@@ -552,6 +569,51 @@ function delta_and_S(cells::AbstractArray{<:Real, 3}, m_ref::AbstractVector; C::
     return (delta = δ, S = Matrix(Symmetric(S)))
 end
 
+"""
+    transcription_rate_ratio(s, x_ref, cells) -> Matrix{Float64}
+
+KIM-225's Jensen rate-ratio correction `R(θ_ref)` for the transcript factor:
+`R[g, m] = mean_c(k_g(θ_ref, cell c)) / k_g(θ_ref, mean field)` over the
+reference ensemble `cells` (cells × panel × saves, in particles, as
+[`reference_ensemble`](@ref) returns), evaluated at `x_ref` (`θ_ref`).
+
+Column 1 (`t = 0`) is identically 1 because every cell shares the fixed initial
+condition. Column `m + 1` (switch `60m − 1`) compares each cell's panel at save
+`60m` against route (ii)'s mean-field panel at save `60m`, using route (ii)'s
+volume and non-panel pools at `x_ref`.
+"""
+function transcription_rate_ratio(s::MixedSetup, x_ref::AbstractVector{<:Real},
+                                  cells::AbstractArray{<:Real, 3})
+    size(cells, 2) == length(s.rows) && size(cells, 3) == length(s.saves) ||
+        throw(DimensionMismatch(
+            "cells is $(size(cells)), not cells × $(length(s.rows)) panel × $(length(s.saves)) saves"))
+    size(cells, 1) >= 1 || throw(ArgumentError("cells must have at least one cell"))
+    θr = exp.(Float64.(x_ref[1:length(s.names)]))
+    r = _mixed_solve(s, θr)
+    r === nothing && error("route (ii) cannot run at x_ref")
+    rt = s.route
+    u0 = Vector{Float64}(_state_at(r.sol, 0.0))
+    mf_saves = [Vector{Float64}(_state_at(r.sol, t)) for t in s.saves]
+    factors = [_route_geometry(rt, rt.n_idx == 0 ? 0.0 : u[rt.n_idx]).factor for u in mf_saves]
+    K_mf = transcription_rates_from_states(s, r.p, vcat([u0], mf_saves))
+    K_cell = zeros(Float64, size(K_mf))
+    states_c = vcat([u0], [copy(u) for u in mf_saves])
+    for c in axes(cells, 1)
+        for m in eachindex(s.saves)
+            u = states_c[m + 1]
+            f = factors[m]
+            for (q, row) in enumerate(s.rows)
+                u[row] = cells[c, q, m] / f
+            end
+        end
+        K_cell .+= transcription_rates_from_states(s, r.p, states_c)
+    end
+    K_cell ./= size(cells, 1)
+    R = K_cell ./ K_mf
+    R[:, 1] .= 1.0
+    return R
+end
+
 # ---------------------------------------------------------------- the modular arm
 
 # KIM-116 (Spec D7; Decision log 2026-11-19): the reduced model inferred one block
@@ -711,7 +773,8 @@ export MixedSetup, mixed_setup, with_reference, mixed_parameter_names, mixed_pri
        mixed_prior_sd, mixed_box,
        route_transcription_rates, mean_field_log_bulk, bulk_loglik, mixed_loglik,
        mixed_log_prior, mixed_logdensity, mixed_model, reference_theta, mixed_theta_values,
-       reference_ensemble, reference_seeds, delta_and_S, mixed_chain_seeds,
+       reference_ensemble, reference_seeds, delta_and_S, transcription_rate_ratio,
+       mixed_chain_seeds,
        mixed_jittered_start, transcription_rates_from_states, panel_plugin_states,
        plugin_loglik, route_dosage, ModularStage, modular_stage, stage_x, stage_x0, stage_logdensity,
        modular_model
