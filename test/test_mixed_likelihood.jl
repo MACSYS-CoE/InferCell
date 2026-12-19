@@ -222,6 +222,53 @@ using Turing: logjoint, sample, NUTS
         @test_throws ErrorException mixed_jittered_start(Xoshiro(3), capped, x; tries = 2)
     end
 
+    @testset "KIM-225: Jensen rate-ratio correction R(θ_ref)" begin
+        @test s.rate_ratio == ones(length(s.loci), length(s.switches))
+        n = length(M0_PANEL) * length(s.saves)
+        δ = fill(0.02, n)
+        Σ = 0.01 * ones(n, n)
+        @test with_reference(s, δ, Σ).rate_ratio == ones(length(s.loci), length(s.switches))
+        @test mixed_logdensity(with_reference(s, δ, Σ; rate_ratio = ones(size(s.rate_ratio))), x) ===
+              mixed_logdensity(with_reference(s, δ, Σ), x)
+        @test_throws DimensionMismatch with_reference(s, δ, Σ; rate_ratio = ones(1, 1))
+        @test_throws ArgumentError with_reference(s, δ, Σ; rate_ratio = zeros(size(s.rate_ratio)))
+        @test_throws ArgumentError with_reference(s, δ, Σ; rate_ratio = fill(-1.0, size(s.rate_ratio)))
+
+        # Build an ensemble equal to the mean-field panel: R must be 1 everywhere.
+        r = _mixed_solve(s, θ)
+        rt = s.route
+        mf_panel = reduce(hcat, map(s.saves) do t
+            u = InferCell._state_at(r.sol, t)
+            f = InferCell._route_geometry(rt, rt.n_idx == 0 ? 0.0 : u[rt.n_idx]).factor
+            [u[row] * f for row in s.rows]
+        end)
+        cells_mf = permutedims(repeat(mf_panel, 1, 1, 4), (3, 1, 2))
+        R_mf = transcription_rate_ratio(s, x, cells_mf)
+        @test R_mf[:, 1] == ones(length(s.loci))
+        @test maximum(abs.(R_mf .- 1.0)) <= 1e-14
+
+        # Symmetric spread around the mean-field panel lowers mean rates (concavity -> R < 1).
+        cells_spread = copy(cells_mf)
+        cells_spread[1, :, :] .*= 0.25
+        cells_spread[2, :, :] .*= 1.75
+        cells_spread[3, :, :] .*= 0.5
+        cells_spread[4, :, :] .*= 1.5
+        R_sp = transcription_rate_ratio(s, x, cells_spread)
+        @test R_sp[:, 1] == ones(length(s.loci))
+        @test all(r -> 0 < r < 1, R_sp[:, 2:end])
+
+        # Exact transcript likelihood identity with R applied, and AD (AV3) with free pools.
+        k = route_transcription_rates(s, r.sol, r.p)
+        μ = θ[findfirst(==(:krnadeg), s.names)] ./ s.lengths
+        s_R = with_reference(s, δ, Σ; rate_ratio = R_sp)
+        ltx_R = transcript_loglik(s.factors, k .* R_sp, μ)
+        lbulk = bulk_loglik(s_R, mean_field_log_bulk(s, r.sol), ds.sigma)
+        @test mixed_loglik(s_R, x) === ltx_R + lbulk
+        tight_R = with_reference(mixed_setup(ds; abstol = 1e-14, reltol = 1e-12), δ, Σ;
+                                 rate_ratio = R_sp)
+        av3(z -> mixed_logdensity(tight_R, z), x)
+    end
+
     if get(ENV, "INFERCELL_INTEGRATION_TESTS", "false") == "true"
         @testset "integration: the reference θ and a few NUTS steps" begin
             ref = reference_theta(s; maxiters = 20)
