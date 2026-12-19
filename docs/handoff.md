@@ -1,6 +1,21 @@
 # Handoff
 
-## Latest: KIM-245, gate 3 closes on PM's rule (a), rerun with a dosage-shear sampler (2026-12-18)
+## Latest: KIM-245, gate 3 passes — PM with dosage-shear sampler (2026-12-19)
+
+**Verdict: PASS.** Under the prereg amendment of 2026-12-18 (`c693175`, Decision log 2026-12-18), gate 3 is PM's rule (a) alone (50 M13 datasets, `L = 100`, simultaneous binomial bands at `α = 0.05/8`, `nsim = 50,000`, `Xoshiro(24599999)`), read together with the `diag_sbc.jl` diagnosis (`f60df93`). All 8 coordinates lie inside their bands on all 50 datasets and in both the initiating (31) and non-initiating (19) splits. **The full cell runs PM with the dosage-shear reparameterised sampler.**
+
+- **Result note:** `dev/scripts/m13_exact_check/result.md` (from `/fred/oz022/tkimpson/infercell-kim245-2026-12-18/sbc.md` and `ranks_pm.tsv`, commit `da8753b`, jobs `24061358`–`24061513`, 151/151 completed).
+- **Calibration:** all 8 coordinates within bands; max `|ECDF − z|` is `0.175` (`sigma_b`) overall, `0.234` (`S_JCVISYN3A_0779`) in initiating (31), and `0.275` (`kcatF_R_FBA`) in non-initiating (19).
+- **Convergence (reported, not gated):** 41 of 50 datasets meet `R̂ ≤ 1.02` and `ESS ≥ 100`; worst `R̂ = 1.0527` and smallest ESS `58.3` (`sbc_48`); 28 divergent transitions across 8 datasets; median switch crossings per chain `6.0` (initiating, up to 181 on `sbc_15`) and `0.0` (non-initiating, up to 165 on `sbc_22`).
+- **Exception (`sbc_43`):** initiates at truth, but the two-sided MAP placed `θ_ref` in the non-initiating mode (`−907.59` vs `−914.04`, +6.45 nats), and both chains stayed there (`0` crossings, ranks `0` for `S_0607` and `100` for `k_b`). Ambiguous between an honest tail event and stuck chains; bands pass regardless.
+- **Spend:** `1,665.2` CPU-h for the rerun (`sacct` over all 151 jobs), bringing total KIM-245 spend to ~9.8k of the 12k CPU-h cap (`7,747 + 119 + 229 + 1,665 = 9,760` CPU-h).
+- **Merge:** use a merge commit (not squash), because tag `prereg/kim-245` and the production jobs cite branch commits.
+
+**Open (Tom's calls):**
+- Cancel KIM-263 (CA arm dropped).
+- Update F3(c)'s caption (no longer claims agreement with the exact reference).
+
+## Earlier: KIM-245, gate 3 closes on PM's rule (a), rerun with a dosage-shear sampler (2026-12-18)
 
 **Tom's call (post-hoc):** gate 3 is now PM's rule (a) alone, read together with the diagnosis, in which the other seven coordinates recover once k_b is fixed at its truth. The CA arm (KIM-263 to be Canceled), rule (b) and the exact reference are dropped, and the exact chains are not restarted. The record:
 - prereg amendment c693175;
@@ -15,19 +30,7 @@
   - a two-sided θ_ref.
   - It mixed for the chains started about θ_ref.
 
-**Running:** `sbc_pm.jl` and `sbc_pm.sh` at da8753b, jobs 24061358–24061513, in `/fred/oz022/tkimpson/infercell-kim245-2026-12-18` (`jobs.tsv`, `logs/`).
-- The jobs were submitted from the detached tree `tree/` there.
-- 50 preps, each with δ and S at the new θ_ref; then 100 chains of 200 + 350; then `sbc` (24061513), which writes `sbc.md` and `ranks_pm.tsv` and is held until every chain finishes.
-- About 2.1k CPU-h and about 1.5 days of wall time. About 8.1k CPU-h was spent before it.
-
-**Next:**
-1. When `sbc` lands, read `sbc.md`.
-2. Write the result note, tick KIM-245 and post the story check. A pass means the full cell runs PM with this sampler; a fail stops for Tom.
-3. Then open the PR (merge commit, because the jobs cite branch commits).
-
-**Tom's, open:**
-- F3(c)'s caption still claims agreement with the exact reference.
-- KIM-263 is not yet Canceled.
+**Ran:** `sbc_pm.jl` and `sbc_pm.sh` at da8753b, jobs 24061358–24061513, in `/fred/oz022/tkimpson/infercell-kim245-2026-12-18` (`jobs.tsv`, `logs/`).
 
 ## Earlier: KIM-245, rule (a) FAILS in both arms, so neither arm passes gate 3 (2026-12-16)
 
@@ -93,11 +96,53 @@
 - **Still running:** R1, which rule (a) needs.
 - **Next:** Tom picks a lever (KIM-245 comment 640c5aa6). They are: rule (a) alone, a smaller reference, the lower bound only, or a higher cap.
 
-**Next, at sweep 60:**
-1. Run `check.jl diagnose <burn> <run>` on the login node. Its sweep-10 output in the run dir is a plumbing check only; do not quote it.
-2. If spent + projected remainder ≤ 12k: add the `exact_length:` amendment and a Decision log entry, extend the chains, then run `sbc`, `compare`, the result note, the archive and the PR.
-3. If it is over: stop for Tom. The levers are those of 2026-12-08.
-4. The result note must carry KIM-286's limit: the check rules out an error as large as the planted one, not small ones, at 7.7% acceptance.
+## Earlier: KIM-306, the exact sampler covers a gene whose birth rate is 0 over a window (2026-12-14)
+
+**State:** branch `tomkimpson/kim-306-exact-sampler-cover-paths-with-births`; fix 7e07e1a
+in `src/csmc.jl`. Note with derivation and results:
+`dev/scripts/m13_exact_mix/kim306_note.md`. Outputs: `/fred/oz022/tkimpson/infercell-kim306-2026-12-14/`. Merge with a merge commit:
+the jobs cite branch commits, and KIM-245 restarts from one.
+
+- **Cause:** in KIM-245's crashed chain ref_3/4, the live GTP pool was exactly 0.0 at the
+  rebuild at 419 s. Transcription's rate constants rebuild every 60 s, not every second,
+  so genes 1 and 2 had birth rate 0 until the rebuild at 479 s. The bridge proposed at
+  that rate cannot place the reference's births, which fall in the last second (job
+  23359124).
+- **Fix (Tom's call): per-gene forward mode.** A gene whose rate is 0 over the whole
+  window is simulated from the model's own law for 59 s, which cancels in the weight,
+  and bridged at the new rate for its last second. Its weight factor is that second's
+  transition probability. Windows with no such gene are unchanged bitwise.
+- **Also new:** `csmc_sweep` raises a clear error when the reference's weight is not
+  finite or any weight is NaN, instead of crashing in `_categorical`.
+- **Checks:**
+  - New `test/test_csmc_zero_rate.jl` fails 5 of 15 at main (NaN, and a silent bias of
+    0.0555 when the count falls; job 23360056) and passes 15 of 15 at the fix (job
+    23360057).
+  - Added after review, run in CI: a reference with a birth at rate 0 gets −Inf and
+    stops the sweep; on M13's stepwise proposal, one gene forward and one bridged,
+    with the weight checked against one composed gene by gene.
+  - Suite 40,052 / 40,052 (job 23359590). M0 draws sha256 equal at main and fix (jobs
+    23360059, 23360061).
+  - KIM-242's Geweke as run: PASS, max |z| 1.61 on k_chg, no gene-window forward (merge
+    23379283), the same max |z| and σ_b z as KIM-265's run at main.
+  - Forced forward on every gene (163,840 gene-windows): PASS, max |z| 2.51 on k_b (merge
+    23389584). Both k_b moments are near the limit (2.33, −2.51). Forcing never meets a
+    zero rate or mixes modes; the new M13 test covers the mix on one window.
+- **Replay:** the crashed chain's sweep 35 completes at the fix (job 23360507). The
+  reference's log weight at [420, 480) s is finite: −1.746 in a call before the sweep,
+  with the other cells' latents at sweep 34. 14 gene-windows went forward among 10,000
+  window proposals, 12 of them fresh particles'. At most 8 can lie in the crash window
+  (main's debug job 23331355 had 3 fresh particles at −Inf there), so fresh particles
+  met zero rates elsewhere in one sweep, assuming the jobs reproduce bitwise across
+  hosts.
+- **How often:** 0 of 500 cell-windows in each of KIM-245's 11 running chains' current
+  references (jobs 23359136, 23359139, 23359142). One snapshot each, of references only:
+  it cannot see fresh particles and cannot certify sweeps 1–60.
+- **Follow-ups (not done):** near-zero rates (k ≈ ε) are exact but can make windows
+  sticky, and a threshold rule would be equally exact; measure near-zero rebuilds
+  first. `docs/src/api/conditional-sampler.md` still describes every gene as bridged.
+- **Open, Tom's call:** whether KIM-245 reuses or reruns its sweeps 1–60 (comment on
+  KIM-245). Its restart needs a prereg amendment naming this sampler, in KIM-245.
 
 ## Earlier: KIM-286, the translation part of k_chg's joint move is validated (2026-12-12)
 

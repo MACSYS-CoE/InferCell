@@ -207,6 +207,81 @@ end
     @test isempty(spec0.tmap.walk) && !InferCell._stepwise(d0, spec0)
 end
 
+# KIM-306 on M13's own proposal, the second-by-second one: gene 1's transcription
+# constant is set to 0 at t = 0 (as when a pool the rebuild read was drained), so it
+# is proposed forward over its first 59 s while gene 2 is bridged.
+@testset "KIM-306: one gene forward and one bridged, second by second" begin
+    Random.seed!(306_300)
+    d = build_m13(; tspan = (0.0, 60.0), walk = M13X_WALK)
+    tm = transcript_map(d, m13_models(; walk = M13X_WALK))
+    # The slot of gene 1's transcription constant: zeroing it zeroes that gene's rate only.
+    slot = only(s for rb in d.rebuilds for s in rb.fill_idxs
+                if (e = restore(snapshot(d)); e.jump.p[s] = 0.0;
+                    k = [InferCell._birth_death(e, tm, g)[1] for g in eachindex(tm.states)];
+                    k[1] == 0 && k[2] > 0))
+    d.jump.p[slot] = 0.0
+    base = snapshot(d)
+    y0 = [base.jump.u[s] for s in tm.states]
+    spec = CSMCSpec(tm, Int[]; sigma = 0.1, cap_floor = bridge_cap(40))
+    @test InferCell._stepwise(base, spec)
+    pieces = InferCell._birth_pieces(base, tm, base.jump.u, InferCell._NO_EVENTS, 0.0, 60.0)
+    @test InferCell._forward_genes(pieces) == [1]
+    # The model's own path from this state is a valid reference, with a finite weight.
+    record_path!(d)
+    for _ in 1:60
+        handshake_step!(d)
+    end
+    y = [d.jump.u[s] for s in tm.states]
+    path = only(window_events(recorded_path(d), 1))
+    lw, _ = advance_window!(Xoshiro(1), restore(base), spec, y0, y, nothing; fixed = path)
+    @test isfinite(lw)
+    # Fresh particles reach y, and replaying one as the reference gives the same
+    # driver, bitwise, and the same weight.
+    nchecked = 0
+    withfwd = nothing
+    for seed in 1:4
+        e = restore(base)
+        lwe, ev = advance_window!(Xoshiro(seed), e, spec, y0, y, nothing)
+        @test !isnan(lwe)
+        isfinite(lwe) || continue
+        nchecked += 1
+        f = restore(base)
+        lwf, evf = advance_window!(Xoshiro(99), f, spec, y0, y, nothing; fixed = ev)
+        @test evf.times == ev.times && evf.reactions == ev.reactions
+        @test lwf == lwe
+        @test f.jump.u == e.jump.u && f.jump.p == e.jump.p
+        # Gene 1 is simulated over the first 59 s, so it can die there.
+        any(((t, j),) -> j == tm.deaths[1] && t < 59.0, zip(ev.times, ev.reactions)) &&
+            (withfwd = ev)
+    end
+    @test nchecked > 0
+    @test withfwd !== nothing
+    # That path's weight, composed gene by gene without the sampler's masks: gene 2's
+    # 60 s bridge and its last second at R_0, and both genes' last second at R_1.
+    # Gene 1's first 59 s are the target's own law and cancel.
+    ev = withfwd
+    cap = spec.cap_floor
+    walk = InferCell._only(ev, Set(tm.walk))
+    p0 = InferCell._birth_pieces(base, tm, base.jump.u, walk, 0.0, 60.0)
+    lp60 = log(InferCell._gene_transition(p0[2], 60.0, y0[2], y[2], cap))
+    h = restore(base)
+    cut = searchsortedfirst(ev.times, 59.0)
+    InferCell._replay_events!(h, WindowEvents(ev.times[1:(cut - 1)], ev.reactions[1:(cut - 1)]), 59)
+    c = [h.jump.u[s] for s in tm.states]
+    lastwalk = InferCell._between(walk, 59.0, 60.0)
+    p59 = InferCell._birth_pieces(h, tm, h.jump.u, lastwalk, 59.0, 1.0)
+    lp1_prev = log(InferCell._gene_transition(p59[2], 1.0, c[2], y[2], cap))
+    lp1_new = Ref(0.0)
+    InferCell._last_step!(h, e -> begin
+        p1 = InferCell._birth_pieces(e, tm, e.jump.u, lastwalk, 59.0, 1.0)
+        lp1_new[] = sum(log(InferCell._gene_transition(p1[g], 1.0, c[g], y[g], cap)) for g in 1:2)
+        WindowEvents(ev.times[cut:end], ev.reactions[cut:end])
+    end)
+    @test isfinite(lp60 + lp1_new[] - lp1_prev)
+    lw, _ = advance_window!(Xoshiro(7), restore(base), spec, y0, y, nothing; fixed = ev)
+    @test lw ≈ lp60 + lp1_new[] - lp1_prev rtol = 1e-12
+end
+
 # The second-by-second proposal's law, against the forward SSA (slow; KIM-242 review).
 # With no transcripts bridged, every reaction of a window is free, so a fresh
 # particle's window is a forward simulation proposed one handshake at a time:
