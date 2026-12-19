@@ -294,4 +294,100 @@ _poisson_terms(λ::Real) = ceil(Int, λ + 12 * sqrt(λ) + 30)
 _primal(x::Real) = x
 _primal(x::ForwardDiff.Dual) = _primal(ForwardDiff.value(x))
 
+# ---------------------------------------------------------------------------------------
+# The factor's gradient in its rates (KIM-234, from KIM-228's `pool_gradient.jl`)
+
+struct _TranscriptWindowTag end
+
+"""
+    transcript_rate_gradient(fs, k, μ; workers = 1) -> (value, dk, dμ)
+
+The factor's value over the cells `fs`, as `transcript_loglik(fs, k, μ)` gives it, with
+its gradient in the birth rates `dk` (genes × (windows + 1), like `k`) and in the death
+rates `dμ` (one per gene).
+
+Window m of gene g reads g's rates only through `k[g, m]`, `k[g, m + 1]` and `μ[g]`, so
+one pass per (gene, window, start count, cap) with a dual of width 3 gives every partial,
+whatever the number of parameters upstream of the rates (KIM-228). That pass is shared
+across cells as `transcript_loglik`'s cache shares it. Genes are spread over `workers`
+tasks and summed in gene order, so every `workers` gives the same bits. The value is
+summed gene by gene, not cell by cell, so it agrees with `transcript_loglik` to rounding.
+"""
+function transcript_rate_gradient(fs::AbstractVector{TranscriptFactor}, k::AbstractMatrix{<:Real},
+                                  μ::AbstractVector{<:Real}; workers::Integer = 1)
+    isempty(fs) && throw(ArgumentError("no cells"))
+    for f in fs
+        _check_rates(f, k, μ)
+    end
+    G = size(k, 1)
+    all(f -> size(f.y, 1) == G, fs) || throw(DimensionMismatch("the cells hold different numbers of genes"))
+    shared = all(f -> f.τ == first(fs).τ && f.switch == first(fs).switch, fs)
+    out = Vector{Tuple{Float64, Vector{Float64}, Float64}}(undef, G)
+    W = clamp(workers, 1, G)
+    if W == 1
+        for g in 1:G
+            out[g] = _gene_rate_gradient(fs, g, k, μ[g], shared)
+        end
+    else
+        @sync for c in 1:W
+            Threads.@spawn for g in c:W:G
+                out[g] = _gene_rate_gradient(fs, g, k, μ[g], shared)
+            end
+        end
+    end
+    value = foldl(+, (o[1] for o in out))
+    dk = reduce(vcat, [permutedims(o[2]) for o in out])
+    dμ = [o[3] for o in out]
+    return (value = value, dk = dk, dμ = dμ)
+end
+
+# Gene g's term over all cells: its value, ∂/∂k[g, :] and ∂/∂μ_g.
+function _gene_rate_gradient(fs, g, k, μg, shared::Bool)
+    M = size(k, 2) - 1
+    D = ForwardDiff.Dual{_TranscriptWindowTag, Float64, 3}
+    k0 = [D(Float64(k[g, m]), ForwardDiff.Partials((1.0, 0.0, 0.0))) for m in 1:M]
+    k1 = [D(Float64(k[g, m + 1]), ForwardDiff.Partials((0.0, 1.0, 0.0))) for m in 1:M]
+    μd = D(Float64(μg), ForwardDiff.Partials((0.0, 0.0, 1.0)))
+    cache = Dict{NTuple{3, Int}, Vector{D}}()
+    buf1 = D[]
+    buf2 = D[]
+    val = 0.0
+    gk = zeros(M + 1)
+    gμ = 0.0
+    for f in fs
+        cap = f.caps[g]
+        for m in 1:M
+            a = m == 1 ? f.y0[g] : f.y[g, m - 1]
+            v = shared ? get!(() -> _window_distribution(f, g, a, k0[m], k1[m], μd, buf1, buf2), cache, (m, a, cap)) :
+                _window_distribution(f, g, a, k0[m], k1[m], μd, buf1, buf2)
+            t = log(v[f.y[g, m] + 1])
+            val += ForwardDiff.value(t)
+            p = ForwardDiff.partials(t)
+            gk[m] += p[1]
+            gk[m + 1] += p[2]
+            gμ += p[3]
+        end
+    end
+    return (val, gk, gμ)
+end
+
+"""
+    transcript_pool_gradient(dk, rate, P) -> Matrix
+
+The factor's gradient in pool inputs, from its gradient in the rates `dk` (genes ×
+switches, from `transcript_rate_gradient`): `rate(g, j, p)` is gene g's birth rate at
+switch j when the pools there are the vector `p`, and `P[j]` the pools at switch j.
+Column j of the result is Σ_g dk[g, j] · ∇_p rate(g, j, P[j]). The rate law is the
+caller's: the full cell's is not the reduced model's.
+"""
+function transcript_pool_gradient(dk::AbstractMatrix, rate, P::AbstractVector{<:AbstractVector})
+    G, J = size(dk)
+    length(P) == J || throw(DimensionMismatch("$(length(P)) pool switches for $J rate switches"))
+    out = zeros(length(first(P)), J)
+    for j in 1:J, g in 1:G
+        out[:, j] .+= dk[g, j] .* ForwardDiff.gradient(p -> rate(g, j, p), P[j])
+    end
+    return out
+end
+
 export TranscriptFactor, transcript_loglik

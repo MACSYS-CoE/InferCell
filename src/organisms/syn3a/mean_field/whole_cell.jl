@@ -151,6 +151,23 @@ function (jf::Syn3ASegJac)(J, x, _, t)
     m = mf.model
     mn = jf.f.mn
     nz = nonzeros(J)
+    _syn3a_segjac_kinetics!(nz, mf, mn, x)
+    # The ODE part: d(count_i)/dt = c·Σ_j S_ij V_j(x/c), so ∂/∂x_r = Σ_j S_ij ∂V_j/∂y_r.
+    y = [x[i] / mn.c for i in m.ode_cme]
+    S = m.S
+    fl(yy) = (V = similar(yy, promote_type(eltype(yy), eltype(mn.p), eltype(mn.kode)), size(S, 2));
+              mf.flux(V, yy, mn.p, mn.kode); V)
+    dV = ForwardDiff.jacobian(fl, y)
+    @inbounds for (slot, j, r, s) in mf.ode_pos
+        nz[slot] += s * dV[j, r]
+    end
+    return nothing
+end
+
+# The Jacobian's CME and payment entries, written into `nz` (zeroed first); exact. Shared
+# by `Syn3ASegJac` and the coloured `Syn3ASegJacColour` (adjoint.jl, KIM-234).
+function _syn3a_segjac_kinetics!(nz, mf::Syn3AMeanField, mn::Syn3AMinute, x)
+    m = mf.model
     fill!(nz, zero(eltype(nz)))
     @inbounds for j in 1:m.nr
         kj = mn.k[j]
@@ -172,16 +189,7 @@ function (jf::Syn3ASegJac)(J, x, _, t)
             sp > 0 && (nz[sp] += d * dp)
         end
     end
-    # The ODE part: d(count_i)/dt = c·Σ_j S_ij V_j(x/c), so ∂/∂x_r = Σ_j S_ij ∂V_j/∂y_r.
-    y = [x[i] / mn.c for i in m.ode_cme]
-    S = m.S
-    fl(yy) = (V = similar(yy, promote_type(eltype(yy), eltype(mn.p), eltype(mn.kode)), size(S, 2));
-              mf.flux(V, yy, mn.p, mn.kode); V)
-    dV = ForwardDiff.jacobian(fl, y)
-    @inbounds for (slot, j, r, s) in mf.ode_pos
-        nz[slot] += s * dV[j, r]
-    end
-    return nothing
+    return nz
 end
 
 _syn3a_tgrad!(dT, u, p, t) = (fill!(dT, zero(eltype(dT))); nothing)

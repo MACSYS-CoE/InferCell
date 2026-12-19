@@ -222,3 +222,50 @@ end
         @test _measure_propagate_alloc(out_d, cur_d, nxt_d, k0d, μ[2], cap) == 0
     end
 end
+
+# KIM-234: the factor's gradient in its rates, and the pool layer, on a self-contained toy
+# (3 genes, 4 cells, 5 windows; counts drawn here by `_ssa_switch`). This is KIM-228's
+# `check_pool_gradient.jl` as a test, without KIM-185's driver.
+@testset "KIM-234: transcript_rate_gradient and transcript_pool_gradient" begin
+    rng = Xoshiro(23_400_001)
+    G, C, M = 3, 4, 5
+    # Pools over the switches (4 per switch), and a stand-in rate law: k = S·Π (P_i/(P_i + K_i)).
+    base = [1.5e-3, 0.5e-3, 0.4e-3, 0.6e-3]
+    P = [base .* (1 .+ 0.2 .* randn(rng, 4)) for _ in 1:(M + 1)]
+    Kp = [0.5e-3, 0.3e-3, 0.3e-3, 0.4e-3]
+    S = [0.08, 0.15, 0.05]
+    rate(g, j, p) = S[g] * prod(p ./ (p .+ Kp)) * (1 + 0.1 * g)
+    k = [rate(g, j, P[j]) for g in 1:G, j in 1:(M + 1)]
+    μ = [0.01, 0.02, 0.005]
+    fs = map(1:C) do _
+        y0 = [3, 5, 1]
+        y = zeros(Int, G, M)
+        for g in 1:G
+            n = y0[g]
+            for m in 1:M
+                n = _ssa_switch(rng, n, k[g, m], k[g, m + 1], μ[g], 60.0, 1.0)
+                y[g, m] = n
+            end
+        end
+        TranscriptFactor(y0, y; kmax = 1.0, μmin = 1e-3)
+    end
+    r = InferCell.transcript_rate_gradient(fs, k, μ)
+    v = transcript_loglik(fs, k, μ)
+    @test abs(r.value - v) <= 1e-12 * abs(v)
+    gk = ForwardDiff.gradient(K -> transcript_loglik(fs, K, μ), k)
+    gμ = ForwardDiff.gradient(u -> transcript_loglik(fs, k, u), μ)
+    @test maximum(abs.(r.dk .- gk)) <= 1e-8 * maximum(abs, gk)
+    @test maximum(abs.(r.dμ .- gμ)) <= 1e-8 * maximum(abs, gμ)
+    # Bitwise the same on more than one task.
+    r2 = InferCell.transcript_rate_gradient(fs, k, μ; workers = 2)
+    r3 = InferCell.transcript_rate_gradient(fs, k, μ; workers = 3)
+    @test r2.value == r.value && r2.dk == r.dk && r2.dμ == r.dμ
+    @test r3.value == r.value && r3.dk == r.dk && r3.dμ == r.dμ
+    # The pool layer against duals through the rate law and the whole factor.
+    gP = InferCell.transcript_pool_gradient(r.dk, rate, P)
+    flat = reduce(vcat, P)
+    ref = ForwardDiff.gradient(z -> (Pz = [z[(4 * (j - 1) + 1):(4 * j)] for j in 1:(M + 1)];
+                                     transcript_loglik(fs, [rate(g, j, Pz[j]) for g in 1:G, j in 1:(M + 1)], μ)), flat)
+    @test maximum(abs.(vec(gP) .- ref)) <= 1e-8 * maximum(abs, ref)
+    @test_throws DimensionMismatch InferCell.transcript_pool_gradient(r.dk, rate, P[1:M])
+end

@@ -20,7 +20,7 @@ using Serialization: deserialize
 using MCMCChains: replacenames, Chains, setinfo
 using ForwardDiff
 using LinearAlgebra: rank, svd, svdvals, eigvals, I, cholesky, Symmetric, logdet, dot,
-                     Diagonal
+                     Diagonal, mul!
 using Statistics: quantile, mean, std, median, cov, var
 # KIM-233: the full syn3A model's whole-cell mean field.
 using SparseArrays: sparse, SparseMatrixCSC, nzrange, rowvals, nonzeros
@@ -92,6 +92,7 @@ include("organisms/syn3a/mean_field/whole_cell.jl")
 include("organisms/syn3a/model/blocks.jl")
 include("organisms/syn3a/engine/program.jl")
 include("organisms/syn3a/engine/ode.jl")
+include("organisms/syn3a/mean_field/adjoint.jl")   # KIM-234: the block gradient (uses the engine's colouring)
 include("organisms/syn3a/engine/exchange.jl")
 include("organisms/syn3a/engine/cell.jl")
 include("organisms/syn3a/engine/declarations.jl")
