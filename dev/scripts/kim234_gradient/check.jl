@@ -368,7 +368,7 @@ function stage_factor(out, env)
             gtsv[findfirst(==(r[3]), pools), parse(Int, r[1])] = parse(Float64, r[4])
         end
     end
-    pnames = String.(TX.TRANSCRIPTION_POOLS)
+    pnames = collect(String.(TX.TRANSCRIPTION_POOLS))
     pnames == pools || error("TRANSCRIPTION_POOLS order: $pnames")
     rT = SMOKE ? NaN : maxrel(s1.gP, gtsv)
     pass = bitwise && rk <= FACTOR_RTOL && rP <= FACTOR_RTOL && (SMOKE || (dens <= DENSITY_REL && rT <= FACTOR_RTOL))
