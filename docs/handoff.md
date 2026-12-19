@@ -15,6 +15,82 @@
 - Cancel KIM-263 (CA arm dropped).
 - Update F3(c)'s caption (no longer claims agreement with the exact reference).
 
+## Earlier: KIM-194 / KIM-227 fixes — segment adjoint determinism and transcript-factor GC slowdown (2026-12-18)
+
+**State:** branch `tomkimpson/kim-194-227-adjoint-and-transcript-factor`, worktree
+`.worktrees/kim-194-227-fixes`. Both KIM-194 / KIM-227 issues are root-caused, fixed,
+and benchmarked on clean Milan nodes (`dave8`, `dave80`, `dave124`).
+
+- **Bug 1 — Segment adjoint run-to-run nondeterminism (KIM-227 / KIM-194, 4.9e-5 / 8.7e-4):**
+  - **Root cause:** KIM-227 and KIM-194 ran on the pinned stack (`OrdinaryDiffEq 6.107.0` /
+    `OrdinaryDiffEqDifferentiation 1.22.0` / `LinearSolve 3.87.0`). There, `build_J_W`
+    allocated `J = similar(f.jac_prototype); W = similar(J)` with uninitialized `nzval`
+    (upstream `SciML/OrdinaryDiffEq.jl#4992`), and `LinearSolve 3.87.0`'s
+    `init_sparse_reduction(W, OperatorAssumptions(true))` (`NonstructuralZeros.Auto`)
+    inspected `count(iszero, nonzeros(W)) / length(nonzeros(W)) >= 0.1` on that
+    uninitialized buffer. Depending on whether recycled heap pages had ≥10% zero bits,
+    sparse zero-dropping toggled on/off with a garbage-dependent mask, altering KLU's
+    ordering/factorization and amplifying 1-ULP differences into ~100–250 backward FBDF
+    step differences and `1e-6`–`4.9e-5` (`8.7e-4` per coordinate) gradient spread.
+  - **Status on `main`'s stack (`OrdinaryDiffEq 7.8.1`, `OrdinaryDiffEqDifferentiation 3.12.4`,
+    `LinearSolve 5.18.2`):** `build_J_W` now fills sparse `J` and `W` with `1.0`
+    (`set_all_nzval!`), and `LinearSolve` defers `Auto` on all-zero prototypes.
+  - **Verification (strict bitwise equality, `maxrel = 0.0`):**
+    - `adj_stress` (job `24071115`, `dave8`): `GE` (`1e-10/1e-8`) and `BOTH` (`1e-6/1e-8`)
+      bitwise identical across NaN/garbage heap scrambling + solving `box1` in between
+      (`44,715 == 44,715` and `36,699 == 36,699` backward steps).
+    - `adj_det_full` (job `24075413`, `dave80`): exact KIM-227 `tol_adjoint_GE_1` and
+      `tol_adjoint_MET_1` 5-point + pair sequences bitwise identical (`44,760 == 44,760`,
+      `34,874 == 34,874`); KIM-194 17-thread composite adjoint `1w == 16w == repeat`
+      bitwise identical at `B = 6` and `B = 20`; two fresh processes on `dave80` match
+      `dave8`'s gradient SHA-256 (`1f765814352e6dfd`) bit for bit.
+  - **Defense-in-depth & regression guard:** filled sparse prototype nonzeros with `1.0`
+    instead of `0.0` in `dev/scripts/fullcell_chain_cost/meanfield/adjoint.jl` (`PT`) and
+    `src/organisms/syn3a/mean_field/whole_cell.jl` (`proto`), and added a bitwise
+    determinism + `sparse_reduction.active == false` regression testset for forward
+    `Rodas5P`+KLU and backward `FBDF`+KLU in `test/syn3a/mean_field/test_syn3a_mean_field.jl`.
+
+- **Bug 2 — 2.9× transcript-factor slowdown (21.4 s vs 7.3 s in KIM-228):**
+  - **Profiling (clean `dave124`, jobs `24071187` and `24077207`):**
+    - `--threads=17 --gcthreads=8,1` (standalone): W=1 `67.84 s` (**30.82 s / 45.4% GC**,
+      1,695 pauses, 105.03 GiB), W=16 `17.72 s` (**12.20 s / 68.8% GC**, 714 pauses,
+      105.05 GiB). Non-GC compute on 16 workers (`5.52 s`) matches KIM-228's Julia 1.10.5
+      compute (`5.63 s`); GC time grew 4.5× on 16 workers and 8.2× on 1 worker under Julia
+      1.11's `GenericMemory` array model on the 105 GiB of temporary vectors.
+    - `--gcthreads` ruled out as a fix: `--threads=17 --gcthreads=16,1` slowed W=16 to
+      `20.09 s` (`14.54 s` / 72.4% GC); `--threads=32 --gcthreads=16,1` gave `19.15 s`
+      (`13.52 s` / 70.6% GC).
+    - Shared heap with `Syn3AMeanField` loaded & solved added ~1.3 s (`19.02 s` at `8,1`,
+      `20.90 s` at `16,1`), accounting for KIM-194's ~21 s.
+  - **Fix:** refactored `src/transcript_factor.jl` (`_propagate!`, `_uniform_step!`,
+    scratch-buffer overload `_window_distribution(..., buf1, buf2)`, buffer reuse in
+    `_cell_loglik`) to eliminate all heap allocations inside the uniformisation loop and
+    hoist `inv(Λ)`, `k/Λ`, `μ/Λ`, `1 - k/Λ`, and `log(λ)`. Updated
+    `dev/scripts/fullcell_chain_cost/transcript/pool_gradient.jl` (`gene_pool_gradient`)
+    to reuse per-gene scratch buffers.
+  - **Post-fix benchmark (clean `dave124`, `--threads=17 --gcthreads=8,1`, job `24080687`):**
+    - Standalone `pool_gradient`: W=1 **`12.48 s`** (0.67 s GC, 1.48 GiB; **5.4×** faster
+      than pre-fix 67.84 s, 4.3× faster than KIM-228's 52.6–54.6 s); W=16 **`1.18 s`**
+      (0.32 s GC, 1.48 GiB; **15.0×** faster than pre-fix 17.72 s, **18.1×** faster than
+      KIM-194's 21.4 s, **6.2×** faster than KIM-228's 7.3 s).
+    - Accuracy: KIM-185 density `-1557198.882524` (`2.10e-13` rel); vs KIM-228 archived
+      `pool_gradient.tsv` `max|Δ|/max|ref| = 2.31e-15`; Check (c) 1w == 16w bitwise `true`;
+      Check (b) contraction vs width-10 `1.81e-14` (`PASS`).
+    - **Full-cell composite adjoint (16 workers):**
+      - `B = 6`: **`19.90 s`** median (`fwd 6.33 s / factor 1.33 s / bwd 12.22 s`), down
+        from KIM-194's `42.51 s` (**2.14×** faster; ~2.07 days/chain at 9,000 gradients vs
+        4.4 days). Single worker (`W = 1`): `30.98 s` (down from `108.02 s`). Bitwise
+        deterministic (`1w == 16w[1] == 16w[2] == 16w[3]`, `steps = (8140, 28410)`).
+      - `B = 20`: **`25.43 s`** median (`fwd 6.18 s / factor 1.33 s / bwd 17.92 s`), down
+        from KIM-194's `45.95 s` (**1.81×** faster; ~2.65 days/chain vs 4.8 days). Single
+        worker (`W = 1`): `37.60 s` (down from `113.78 s`). Bitwise deterministic
+        (`1w == 16w[1] == 16w[2] == 16w[3]`, `steps = (7476, 36762)`).
+
+- **Tests:** `test/test_transcript_factor.jl` 38/38 pass (including new edge cases and
+  exact 0-byte allocation check on `_propagate!`); `test/syn3a/mean_field/test_syn3a_mean_field.jl`
+  98/98 pass in 99.7 s (including new forward + backward segment adjoint determinism testset);
+  full CI unit test suite and Documenter build pass on PR #246.
+
 ## Earlier: KIM-245, gate 3 closes on PM's rule (a), rerun with a dosage-shear sampler (2026-12-18)
 
 **Tom's call (post-hoc):** gate 3 is now PM's rule (a) alone, read together with the diagnosis, in which the other seven coordinates recover once k_b is fixed at its truth. The CA arm (KIM-263 to be Canceled), rule (b) and the exact reference are dropped, and the exact chains are not restarted. The record:

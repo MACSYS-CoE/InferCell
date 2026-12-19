@@ -164,4 +164,61 @@ end
         @test_throws ArgumentError TranscriptFactor(y0, -y; kmax = 1.0, μmin = 0.01)
         @test_throws ArgumentError TranscriptFactor(y0, y; kmax = 1.0, μmin = 0.01, switch = 60.0)
     end
+
+    @testset "in-place uniformisation: edge cases, buffer reuse, and zero inner-loop allocations" begin
+        # Edge cases: zero birth rate, cap == 0, cap == 1, and small/large Λt.
+        for (cap, a, k0, k1, μg) in [(0, 0, 0.0, 0.0, 0.0), (0, 0, 0.05, 0.02, 0.01),
+                                     (1, 0, 0.0, 0.02, 0.01), (1, 1, 0.05, 0.0, 0.03),
+                                     (15, 3, 0.0, 0.0, 0.02)]
+            v = zeros(Float64, cap + 1)
+            v[a + 1] = 1.0
+            p0 = InferCell._propagate(v, k0, μg, cap, 59.0)
+            p1 = InferCell._propagate(p0, k1, μg, cap, 1.0)
+            if cap == 0 || (k0 == 0 && μg == 0)
+                @test p0 ≈ v atol = 1e-12
+            else
+                P59 = transition_matrix(TranscriptChain(k0, μg, cap), 59.0)
+                @test p0 ≈ P59[a + 1, :] atol = 1e-12
+            end
+            if cap == 0 || (k1 == 0 && μg == 0)
+                @test p1 ≈ p0 atol = 1e-12
+            else
+                P1 = transition_matrix(TranscriptChain(k1, μg, cap), 1.0)
+                @test p1 ≈ vec(p0' * P1) atol = 1e-12
+            end
+        end
+
+        # Buffer-reusing overload matches the allocating overload bitwise across varying caps
+        # (both Float64 and Dual{2}).
+        D = ForwardDiff.Dual{Nothing, Float64, 2}
+        buf1_f, buf2_f = Float64[], Float64[]
+        buf1_d, buf2_d = D[], D[]
+        k0d = D(0.06, ForwardDiff.Partials((1.0, 0.0)))
+        k1d = D(0.03, ForwardDiff.Partials((0.0, 1.0)))
+        for g in 1:G
+            a = y0[g]
+            p_plain = InferCell._window_distribution(f, g, a, 0.06, 0.03, μ[g])
+            p_buf = InferCell._window_distribution(f, g, a, 0.06, 0.03, μ[g], buf1_f, buf2_f)
+            @test p_buf == p_plain
+            d_plain = InferCell._window_distribution(f, g, a, k0d, k1d, μ[g])
+            d_buf = InferCell._window_distribution(f, g, a, k0d, k1d, μ[g], buf1_d, buf2_d)
+            @test all(i -> ForwardDiff.value(d_buf[i]) == ForwardDiff.value(d_plain[i]) &&
+                           ForwardDiff.partials(d_buf[i]) == ForwardDiff.partials(d_plain[i]),
+                      eachindex(d_plain))
+        end
+
+        # _propagate! must not allocate on the heap once compiled (KIM-194 2.9× GC fix).
+        function _measure_propagate_alloc(out_d, cur_d, nxt_d, k0d, μg, cap)
+            InferCell._propagate!(out_d, cur_d, nxt_d, k0d, μg, cap, 59.0)
+            fill!(cur_d, zero(eltype(cur_d)))
+            cur_d[1] = one(eltype(cur_d))
+            return @allocated InferCell._propagate!(out_d, cur_d, nxt_d, k0d, μg, cap, 59.0)
+        end
+        cap = f.caps[2]
+        out_d = Vector{D}(undef, cap + 1)
+        cur_d = zeros(D, cap + 1)
+        nxt_d = Vector{D}(undef, cap + 1)
+        cur_d[1] = one(D)
+        @test _measure_propagate_alloc(out_d, cur_d, nxt_d, k0d, μ[2], cap) == 0
+    end
 end

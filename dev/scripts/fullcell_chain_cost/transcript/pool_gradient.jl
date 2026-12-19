@@ -104,13 +104,15 @@ function gene_pool_gradient(b::GeneBlock, S::Float64, μ::Float64, P::Vector{Vec
     k0 = [D(k[m], ForwardDiff.Partials((1.0, 0.0))) for m in 1:M]
     k1 = [D(k[m + 1], ForwardDiff.Partials((0.0, 1.0))) for m in 1:M]
     cache = Dict{NTuple{3, Int}, Vector{D}}()
+    buf1 = D[]
+    buf2 = D[]
     val = 0.0
     gk = zeros(M + 1)
     for f in b.fs
         cap = only(f.caps)
         for m in 1:M
             a = m == 1 ? f.y0[1] : f.y[1, m - 1]
-            v = get!(() -> _window_distribution(f, 1, a, k0[m], k1[m], μ), cache, (m, a, cap))
+            v = get!(() -> _window_distribution(f, 1, a, k0[m], k1[m], μ, buf1, buf2), cache, (m, a, cap))
             t = log(v[f.y[1, m] + 1])
             val += ForwardDiff.value(t)
             gk[m] += ForwardDiff.partials(t, 1)
