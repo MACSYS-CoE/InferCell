@@ -1,6 +1,41 @@
 # Handoff
 
-## Latest: KIM-245, gate 3 passes — PM with dosage-shear sampler (2026-12-19)
+## Latest: KIM-234, the full-cell block gradient in `src/` (2026-12-20)
+
+**State:** branch `tomkimpson/kim-234-gradients-for-the-full-cell-block-in-src`, worktree
+`.worktrees/kim-234`, PR open, **not to be merged until Tom calls (e2)**. The branch
+name auto-closes KIM-234 on merge. The result note is `dev/scripts/kim234_gradient/result.md`;
+outputs and job ids are in `dev/scripts/kim234_gradient/results/`.
+
+- **In `src/`:**
+  - `src/organisms/syn3a/mean_field/adjoint.jl` is KIM-227's segment adjoint with the
+    coloured Jacobian, on `Syn3AMeanField` and the 838 named constants
+    (`syn3a_forward_store`, `syn3a_mean_field_vjp`, `syn3a_adjoint_setup`, `syn3a_block`).
+    It adds the rebuild's pull-back in θ through both DAGs.
+  - `src/transcript_factor.jl` gains `transcript_rate_gradient` and
+    `transcript_pool_gradient`.
+  - Neither is exported. The objective is left to M15.
+- **Tests:** the new testsets pass (job 24576967); KIM-233's 98/98 pass after the
+  Jacobian refactor. The full suite on the branch is job 24581082 (see the PR for its
+  result).
+- **Checks (19.9 CPU-h, all at a pushed commit):**
+  - (e1) dual, 3.1e-11: PASS.
+  - (f) against KIM-227's script, 0.0: PASS.
+  - (g) factor against KIM-185/228: PASS, after a post-hoc amendment that adds
+    KIM-185's `log_prior` to the density identity.
+  - Timing: median 25.02 s against 25.4 s ± 20%: PASS.
+  - **(e2) FD: 39/40, FAIL.** The failing row is FBA.kcatF at the published θ (6.0e-6
+    against 1e-6). Post hoc, the error falls as h², the h² extrapolation agrees to
+    1.9e-10, and a width-1 dual at that point agrees to 1.2e-11.
+- **Open (Tom's calls):**
+  - Does the post-hoc evidence close (e2)? If so, record it in the Decision log, tick
+    the FD checkbox and merge (merge commit). That unblocks KIM-191 (plan M15).
+  - Two orphaned `kim234_time` jobs, 24578840 and 24581062, are pending on dependencies
+    that can never be met. The auto-mode rules blocked cancelling them, so
+    `scancel 24578840 24581062` is needed.
+  - Carried over: the F3(c) caption.
+
+## Earlier: KIM-245, gate 3 passes — PM with dosage-shear sampler (2026-12-19)
 
 **Verdict: PASS.** Under the prereg amendment of 2026-12-18 (`c693175`, Decision log 2026-12-18), gate 3 is PM's rule (a) alone (50 M13 datasets, `L = 100`, simultaneous binomial bands at `α = 0.05/8`, `nsim = 50,000`, `Xoshiro(24599999)`), read together with the `diag_sbc.jl` diagnosis (`f60df93`). All 8 coordinates lie inside their bands on all 50 datasets and in both the initiating (31) and non-initiating (19) splits. **The full cell runs PM with the dosage-shear reparameterised sampler.**
 
