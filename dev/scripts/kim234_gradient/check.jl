@@ -37,7 +37,9 @@
 #        1e-8·max|g_dev|.
 #   (g)  `factor`: KIM-185's 455-gene stand-in factor (its run's data.jls), 200 cells, 52
 #        windows, at its own pools: src's value equals KIM-185's density −1557198.882524
-#        (job 21665221) to 1e-11 relative; src's ∂ℓ/∂k (transcript_rate_gradient) and
+#        (job 21665221) to 1e-11 relative [amended post hoc, 2026-12-20, after job
+#        24581061: KIM-185's density is the factor plus its `log_prior(d, x)`, which the
+#        first version left out, so src's value + log_prior is compared]; src's ∂ℓ/∂k (transcript_rate_gradient) and
 #        ∂ℓ/∂P (transcript_pool_gradient with KIM-185's rate law) against KIM-228's
 #        pool_gradient.jl run in this process, and ∂ℓ/∂P against KIM-228's archived
 #        pool_gradient.tsv (run1, serial stage, job 22002728), each to 1e-10·max|ref|; 16 workers equal
@@ -51,6 +53,13 @@
 #        factor's pool jumps. A warm-up, then NREPEAT = 3 repeats; the median wall time
 #        must lie within ±20% of 25.4 s (PR #246, job 24080687). The split forward /
 #        factor / backward is reported beside #246's 6.2 / 1.3 / 17.9 s, not gated.
+#
+#   fddiag (post hoc, 2026-12-20, after job 24581059, reported, not gated): (e2) failed on
+#        one of its 40 rows, FBA.kcatF at the published θ (6.0e-6 at h = 1e-4, 6.2e-4 at
+#        h = 1e-3: the error falls 100× for a 10× step, as h² truncation does). The same
+#        point, data and tolerances, that coordinate at h = 1e-5, 3e-5, 1e-4, 3e-4, 1e-3,
+#        and the h² extrapolation g ≈ (h₁²D(h₂) − h₂²D(h₁))/(h₁² − h₂²) from each adjacent
+#        pair, beside the VJP. It does not change (e2)'s rule or verdict.
 #
 # SMOKE=1: the windows cut to 120 s (time: 300 s), the factor to 3 cells and 12 genes,
 # FD on 3 coordinates, 2 repeats. A plumbing pass, never a result.
@@ -244,6 +253,47 @@ function stage_fd(out, env)
     allpass || error("(e2) failed")
 end
 
+function stage_fddiag(out, env)
+    m = syn3a_model(); mf = build_syn3a_mean_field(m)
+    names, blk = block20(m)
+    n = length(syn3a_param_names(m))
+    data = make_data(mf, blk, T_CHECK, TIGHT)
+    b = findfirst(==("FBA.kcatF"), names)
+    hs = (1e-5, 3e-5, 1e-4, 3e-4, 1e-3)
+    θ = ones(n)
+    ga = vjp_at(mf, θ, blk, data, T_CHECK, TIGHT)
+    jobs = [(h, sg) for h in hs for sg in (1, -1)]
+    vals = Vector{Float64}(undef, length(jobs))
+    Threads.@threads :dynamic for q in eachindex(jobs)
+        h, sg = jobs[q]
+        th = copy(θ); th[blk[b]] += sg * h
+        vals[q] = ℓ_at(mf, th, data, T_CHECK, TIGHT)
+    end
+    lk = Dict(jobs[q] => vals[q] for q in eachindex(jobs))
+    D = [(lk[(h, 1)] - lk[(h, -1)]) / (2h) for h in hs]
+    s = maximum(abs, ga.grad)
+    ext = [(hs[i]^2 * D[i + 1] - hs[i + 1]^2 * D[i]) / (hs[i]^2 - hs[i + 1]^2) for i in 1:(length(hs) - 1)]
+    serialize(joinpath(out, "fddiag.jls"), (env = env, b = b, hs = hs, D = D, ext = ext, adj = ga.grad[b], scale = s))
+    open(joinpath(out, "fddiag.md"), "w") do io
+        header(io, "fddiag", env)
+        println(io, "Post hoc (see the header), reported, not gated: FBA.kcatF (b = $b) at the published θ, (e2)'s data and tolerances. " *
+                    @sprintf("VJP %.10e; max|g| %.4e.", ga.grad[b], s))
+        println(io)
+        println(io, "| h | central difference | \\|Δ\\|/max\\|g\\| |")
+        println(io, "|---|---|---|")
+        for (h, d) in zip(hs, D)
+            println(io, @sprintf("| %.0e | %.10e | %.2e |", h, d, abs(d - ga.grad[b]) / s))
+        end
+        println(io)
+        println(io, "| pair | h² extrapolation | \\|Δ\\|/max\\|g\\| |")
+        println(io, "|---|---|---|")
+        for i in eachindex(ext)
+            println(io, @sprintf("| %.0e, %.0e | %.10e | %.2e |", hs[i], hs[i + 1], ext[i], abs(ext[i] - ga.grad[b]) / s))
+        end
+    end
+    print(read(joinpath(out, "fddiag.md"), String))
+end
+
 # ---------------------------------------------------------------------------------------
 # (f) against KIM-227's script
 
@@ -357,7 +407,9 @@ function stage_factor(out, env)
     tw2 = @elapsed Base.invokelatest(src_factor, TX, F, P; workers = W_MAX)
     bitwise = s1.value == sw.value && s1.dk == sw.dk && s1.dμ == sw.dμ && s1.gP == sw.gP
     tt = @elapsed ref = Base.invokelatest(TX.pool_gradient, F.bs, F.d, F.xf, P; workers = W_MAX, order = F.order)
-    dens = abs(s1.value - DENSITY) / abs(DENSITY)
+    prior = TX.log_prior(F.d, F.xf)
+    dens = abs(s1.value + prior - DENSITY) / abs(DENSITY)
+    dval = abs(s1.value - ref.value) / abs(ref.value)
     rk = maxrel(s1.dk, ref.Gk)
     rP = maxrel(s1.gP, ref.gP)
     tsv = [split(l, '\t') for l in readlines(KIM228_TSV)[2:end]]
@@ -372,6 +424,7 @@ function stage_factor(out, env)
     pnames == pools || error("TRANSCRIPTION_POOLS order: $pnames")
     rT = SMOKE ? NaN : maxrel(s1.gP, gtsv)
     pass = bitwise && rk <= FACTOR_RTOL && rP <= FACTOR_RTOL && (SMOKE || (dens <= DENSITY_REL && rT <= FACTOR_RTOL))
+    say(@sprintf("value %.6f + log_prior %.6f; value against KIM-228's %.2e", s1.value, prior, dval))
     say(@sprintf("density rel %.2e; ∂ℓ/∂k vs KIM-228 %.2e; ∂ℓ/∂P vs KIM-228 %.2e, vs its tsv %.2e; %d workers bitwise %s",
                  dens, rk, rP, rT, W_MAX, bitwise))
     say(@sprintf("src: 1 worker %.2f s, %d workers %.2f s (warm %.2f s); KIM-228's pool_gradient %d workers %.2f s",
@@ -384,7 +437,9 @@ function stage_factor(out, env)
                     "Criteria (fixed before any number): value against KIM-185's density to $DENSITY_REL; ∂ℓ/∂k and ∂ℓ/∂P against " *
                     "KIM-228's pool_gradient.jl and its archived tsv to $FACTOR_RTOL·max|ref|; $W_MAX workers bitwise equal to 1.")
         println(io)
-        println(io, @sprintf("- value %.6f; against %.6f: %.2e relative", s1.value, DENSITY, dens))
+        println(io, @sprintf("- value %.6f, plus KIM-185's log_prior %.6f, against its density %.6f: %.2e relative", s1.value, prior, DENSITY, dens),
+                " (amended post hoc after job 24581061, which left the prior out)")
+        println(io, @sprintf("- value against KIM-228's pool_gradient value: %.2e relative", dval))
         println(io, @sprintf("- ∂ℓ/∂k against KIM-228's: %.2e; ∂ℓ/∂P against KIM-228's: %.2e; against `%s`: %.2e", rk, rP,
                              relpath(KIM228_TSV, REPO), rT))
         println(io, "- $W_MAX workers equal 1 worker bit for bit: $bitwise")
@@ -488,12 +543,12 @@ end
 # ---------------------------------------------------------------------------------------
 
 function main()
-    length(ARGS) == 2 || error("usage: check.jl <dual|fd|devcmp|factor|time> <out>")
+    length(ARGS) == 2 || error("usage: check.jl <dual|fd|fddiag|devcmp|factor|time> <out>")
     stage, out = ARGS
     mkpath(out)
     env = environment()
     say("KIM-234 $stage on $(env.host), job $(env.job), $(env.threads) threads, commit $(env.commit)$(env.dirty ? " (dirty)" : "")")
-    f = Dict("dual" => stage_dual, "fd" => stage_fd, "devcmp" => stage_devcmp, "factor" => stage_factor, "time" => stage_time)
+    f = Dict("dual" => stage_dual, "fd" => stage_fd, "fddiag" => stage_fddiag, "devcmp" => stage_devcmp, "factor" => stage_factor, "time" => stage_time)
     haskey(f, stage) || error("unknown stage $stage")
     Base.invokelatest(f[stage], out, env)
     say("done")

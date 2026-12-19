@@ -6,6 +6,7 @@
 #   precompile  one cpu: loads InferCell on main's stack
 #   dual        3 threads (two dual passes side by side)
 #   fd          17 threads (the central differences, one solve each)
+#   fddiag      11 threads (post hoc: (e2)'s failed row at five steps)
 #   devcmp      1 thread (KIM-227's script and src's VJP, one after the other)
 #   factor      17 threads (16 workers)
 #   time        one whole milan node (all 64 cores reserved), --threads=17 --gcthreads=8,1
@@ -15,7 +16,7 @@
 set -euo pipefail
 outdir=$(realpath -m "$1")
 what=${2:-checks}
-case $what in checks|dual|fd|devcmp|factor|time) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
+case $what in checks|dual|fd|fddiag|devcmp|factor|time) ;; *) echo "unknown: $what" >&2; exit 1 ;; esac
 cd "$(dirname "$(realpath "$0")")/../../.."
 source dev/scripts/launcher_guard.sh
 smoke=${SMOKE:-0}
@@ -44,6 +45,7 @@ checks)
     whole "$a:$b:$c:$d" >/dev/null ;;
 dual) stage dual 3 3 32G >/dev/null ;;
 fd) stage fd 17 17 96G >/dev/null ;;
+fddiag) stage fddiag 11 11 64G >/dev/null ;;
 devcmp) stage devcmp 1 1 24G >/dev/null ;;
 factor) stage factor 17 17 48G >/dev/null ;;
 time) whole >/dev/null ;;
