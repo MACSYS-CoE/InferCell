@@ -59,7 +59,8 @@
 #        h = 1e-3: the error falls 100× for a 10× step, as h² truncation does). The same
 #        point, data and tolerances, that coordinate at h = 1e-5, 3e-5, 1e-4, 3e-4, 1e-3,
 #        and the h² extrapolation g ≈ (h₁²D(h₂) − h₂²D(h₁))/(h₁² − h₂²) from each adjacent
-#        pair, beside the VJP. It does not change (e2)'s rule or verdict.
+#        pair, beside the VJP. It does not change (e2)'s rule or verdict. After job 24583633
+#        it also takes that coordinate's derivative under a width-1 dual at the same point.
 #
 # SMOKE=1: the windows cut to 120 s (time: 300 s), the factor to 3 cells and 12 genes,
 # FD on 3 coordinates, 2 repeats. A plumbing pass, never a result.
@@ -271,13 +272,20 @@ function stage_fddiag(out, env)
     end
     lk = Dict(jobs[q] => vals[q] for q in eachindex(jobs))
     D = [(lk[(h, 1)] - lk[(h, -1)]) / (2h) for h in hs]
+    # A non-FD number at the same point: the derivative in that one coordinate under a
+    # width-1 dual through `solve_syn3a_mean_field`, as (e1) does at θ*.
+    td = @elapsed gdual = ForwardDiff.derivative(u -> (th = convert(Vector{typeof(u)}, θ); th[blk[b]] = u;
+                                                        ℓ_at(mf, th, data, T_CHECK, TIGHT)), θ[blk[b]])
+    say(@sprintf("dual at the published θ: %.10e (%.1f s)", gdual, td))
     s = maximum(abs, ga.grad)
     ext = [(hs[i]^2 * D[i + 1] - hs[i + 1]^2 * D[i]) / (hs[i]^2 - hs[i + 1]^2) for i in 1:(length(hs) - 1)]
-    serialize(joinpath(out, "fddiag.jls"), (env = env, b = b, hs = hs, D = D, ext = ext, adj = ga.grad[b], scale = s))
+    serialize(joinpath(out, "fddiag.jls"), (env = env, b = b, hs = hs, D = D, ext = ext, adj = ga.grad[b], scale = s, dual = gdual))
     open(joinpath(out, "fddiag.md"), "w") do io
         header(io, "fddiag", env)
         println(io, "Post hoc (see the header), reported, not gated: FBA.kcatF (b = $b) at the published θ, (e2)'s data and tolerances. " *
-                    @sprintf("VJP %.10e; max|g| %.4e.", ga.grad[b], s))
+                    @sprintf("VJP %.10e; max|g| %.4e. ", ga.grad[b], s) *
+                    @sprintf("Width-1 dual through `solve_syn3a_mean_field` (added after job 24583633): %.10e, %.2e from the VJP.",
+                             gdual, abs(gdual - ga.grad[b]) / s))
         println(io)
         println(io, "| h | central difference | \\|Δ\\|/max\\|g\\| |")
         println(io, "|---|---|---|")
