@@ -1,10 +1,10 @@
 # KIM-234 `fddiag`
 
-- commit `3a8377b9d880c4e831df903e2c8bc837b71170cf`; job 24583633 on dave14
+- commit `9a02208b63d354121810e671c53020e80b766789`; job 24586085 on dave68
 - Julia 1.11.9, OrdinaryDiffEq 7.8.1, LinearSolve 5.18.2, ForwardDiff 1.4.6
 - threads 11, GC threads 6
 
-Post hoc (see the header), reported, not gated: FBA.kcatF (b = 6) at the published θ, (e2)'s data and tolerances. VJP -4.5375491377e+07; max|g| 4.5375e+07.
+Post hoc (see the header), reported, not gated: FBA.kcatF (b = 6) at the published θ, (e2)'s data and tolerances. VJP -4.5375491377e+07; max|g| 4.5375e+07. Width-1 dual through `solve_syn3a_mean_field` (added after job 24583633): -4.5375491377e+07, 1.16e-11 from the VJP.
 
 | h | central difference | \|Δ\|/max\|g\| |
 |---|---|---|

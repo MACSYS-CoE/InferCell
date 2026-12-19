@@ -6,10 +6,14 @@ check against KIM-227's script, the B = 20 block).
 
 **Verdict.**
 - The timing gate passes.
-- Four of the five checks pass.
+- Four of the five checks pass. One of them, (g), passes as amended after its first run
+  (below).
+- KIM-234 is not closed by this note: (e2) is a fail by its own rule, and the call is Tom's.
 - (e2) fails one of its 40 rows by the rule fixed before the run: FBA.kcatF at the
-  published θ. A post-hoc step scan traces that row to the central difference's h²
-  truncation, not to the gradient (below). Whether that reading closes (e2) is Tom's call.
+  published θ. Two post-hoc checks trace that row to the central difference's h²
+  truncation, not to the gradient. A step scan's extrapolation agrees with the VJP to
+  1.9e-10, and a width-1 dual at that point agrees to 1.2e-11 (below). Whether that
+  closes (e2) is Tom's call.
 
 ## What is in `src/`
 
@@ -39,7 +43,7 @@ check against KIM-227's script, the B = 20 block).
 
 | Test | Result |
 |---|---|
-| Rebuild pull-back against a dense ForwardDiff Jacobian | 6.9e-16 (x), 2.4e-14 (θ); first minute too |
+| Rebuild pull-back against a dense ForwardDiff Jacobian | 6.9e-16 (x), 2.4e-14 (θ); the first minute (θ only) is tested to the same 1e-10 but not logged |
 | VJP against dual θ, 90 s, 1e-12/1e-10, 3 constants, with `extra` on minute 2's k | 2.4e-11 |
 | Coloured Jacobian against the dense one | bitwise equal |
 | VJP at 1e-6/1e-8 on a repeat | bitwise equal |
@@ -49,7 +53,8 @@ check against KIM-227's script, the B = 20 block).
 
 ## Full-size checks (Slurm; `results/`, jobs in `results/jobs.tsv`)
 
-All five checks were fixed in `check.jl`'s header before any number was read.
+All five checks were fixed in `check.jl`'s header before any number was read. (g) was
+amended after its first run, as described below.
 
 | Check | What | Result |
 |---|---|---|
@@ -64,7 +69,7 @@ All five checks were fixed in `check.jl`'s header before any number was read.
   FBA.kcatF holds the block's largest derivative (−4.54e7), and its errors at the
   published θ are 6.0e-6 (h = 1e-4) and 6.2e-4 (h = 1e-3). At θ* it passes (4.1e-7). The
   next-worst passing row is riboKcat at 2.3e-7.
-- **Post hoc (`fddiag`, job 24583633; reported, not gated).** The same point at five
+- **Post hoc (`fddiag`, jobs 24583633 and 24586085; reported, not gated).** The same point at five
   steps:
 
   | h | central difference against the VJP |
@@ -76,11 +81,16 @@ All five checks were fixed in `check.jl`'s header before any number was read.
   | 1e-5 | 5.84e-8 |
 
   - The error falls as h², the signature of truncation.
-  - The h² extrapolations from adjacent pairs agree with the VJP to 1.6e-9, 1.9e-10 and
-    2.2e-8.
-  - (e1)'s dual check covers this coordinate at θ* and agrees to 3.1e-11.
-  - The rule's steps were too coarse for this coordinate's curvature. The rule itself is
-    not changed here.
+  - The h² extrapolations from the four adjacent pairs, finest first, agree with the VJP to
+    1.6e-9, 1.9e-10, 2.2e-8 and 2.4e-6. The coarsest pair still carries the h⁴ term.
+  - (e1)'s dual check agrees to 3.1e-11, but at θ*, not at the failed point. (f) is not
+    independent.
+  - So `fddiag` was rerun with one more number (job 24586085, 9a02208): that coordinate's
+    derivative under a width-1 dual through `solve_syn3a_mean_field`, at the failed point.
+    It is −4.5375491377e7, 1.2e-11 from the VJP. The rerun's step scan is identical to
+    the first run's.
+  - The reading: the rule's steps were too coarse for this coordinate's curvature, and the
+    gradient is right there. The rule itself is not changed here.
 
 **(g), amended post hoc.** The first factor job (24581061) compared src's factor value with
 KIM-185's density. That density is the factor plus `log_prior(d, x)`. The gradients agreed
@@ -110,7 +120,10 @@ compat.
   profiled further.
 - **Excluded from the total.** `syn3a_adjoint_setup`, once per block, is outside the timed
   composite, as KIM-194's setup was.
+- **What the timing does not check.** The timed composite's value is checked only for
+  bitwise equality across repeats. The pieces are checked above, at 300 s. Assembling them
+  into a likelihood is M15's work.
 
 ## Cost
 
-18.9 CPU-h for the checks and timing (`sacct`, the seven jobs in `results/jobs.tsv`), plus the smoke runs and unit tests.
+19.9 CPU-h for the checks and timing (`sacct`, the eight jobs in `results/jobs.tsv`), plus the smoke runs and unit tests.
