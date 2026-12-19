@@ -1,6 +1,102 @@
 # Handoff
 
-## Latest: KIM-306, the exact sampler covers a gene whose birth rate is 0 over a window (2026-12-14)
+## Latest: KIM-245, gate 3 passes — PM with dosage-shear sampler (2026-12-19)
+
+**Verdict: PASS.** Under the prereg amendment of 2026-12-18 (`c693175`, Decision log 2026-12-18), gate 3 is PM's rule (a) alone (50 M13 datasets, `L = 100`, simultaneous binomial bands at `α = 0.05/8`, `nsim = 50,000`, `Xoshiro(24599999)`), read together with the `diag_sbc.jl` diagnosis (`f60df93`). All 8 coordinates lie inside their bands on all 50 datasets and in both the initiating (31) and non-initiating (19) splits. **The full cell runs PM with the dosage-shear reparameterised sampler.**
+
+- **Result note:** `dev/scripts/m13_exact_check/result.md` (from `/fred/oz022/tkimpson/infercell-kim245-2026-12-18/sbc.md` and `ranks_pm.tsv`, commit `da8753b`, jobs `24061358`–`24061513`, 151/151 completed).
+- **Calibration:** all 8 coordinates within bands; max `|ECDF − z|` is `0.175` (`sigma_b`) overall, `0.234` (`S_JCVISYN3A_0779`) in initiating (31), and `0.275` (`kcatF_R_FBA`) in non-initiating (19).
+- **Convergence (reported, not gated):** 41 of 50 datasets meet `R̂ ≤ 1.02` and `ESS ≥ 100`; worst `R̂ = 1.0527` and smallest ESS `58.3` (`sbc_48`); 28 divergent transitions across 8 datasets; median switch crossings per chain `6.0` (initiating, up to 181 on `sbc_15`) and `0.0` (non-initiating, up to 165 on `sbc_22`).
+- **Exception (`sbc_43`):** initiates at truth, but the two-sided MAP placed `θ_ref` in the non-initiating mode (`−907.59` vs `−914.04`, +6.45 nats), and both chains stayed there (`0` crossings, ranks `0` for `S_0607` and `100` for `k_b`). Ambiguous between an honest tail event and stuck chains; bands pass regardless.
+- **Spend:** `1,665.2` CPU-h for the rerun (`sacct` over all 151 jobs), bringing total KIM-245 spend to ~9.8k of the 12k CPU-h cap (`7,747 + 119 + 229 + 1,665 = 9,760` CPU-h).
+- **Merge:** use a merge commit (not squash), because tag `prereg/kim-245` and the production jobs cite branch commits.
+
+**Open (Tom's calls):**
+- Cancel KIM-263 (CA arm dropped).
+- Update F3(c)'s caption (no longer claims agreement with the exact reference).
+
+## Earlier: KIM-245, gate 3 closes on PM's rule (a), rerun with a dosage-shear sampler (2026-12-18)
+
+**Tom's call (post-hoc):** gate 3 is now PM's rule (a) alone, read together with the diagnosis, in which the other seven coordinates recover once k_b is fixed at its truth. The CA arm (KIM-263 to be Canceled), rule (b) and the exact reference are dropped, and the exact chains are not restarted. The record:
+- prereg amendment c693175;
+- the Decision log (from 2026-12-05) entry 2026-12-18;
+- the project description, Gates 3 (patched);
+- KIM-245 comment a21b45e9.
+
+**How it got here:**
+- **`diag_sbc.jl`** (f60df93, jobs 23710463–74): the posterior is bimodal across a switch in log k_b near −2.5 to −2.1, and θ_ref sat in the wrong mode on non-initiating datasets.
+- **`reparam.jl`** (c45820b, jobs 23755830–63, report in `infercell-kim245-2026-12-13/reparam/report.md`) tested the fix on 6 datasets:
+  - NUTS in ũ_S = u_S + h_g(u_kb), a PCHIP shear;
+  - a two-sided θ_ref.
+  - It mixed for the chains started about θ_ref.
+
+**Ran:** `sbc_pm.jl` and `sbc_pm.sh` at da8753b, jobs 24061358–24061513, in `/fred/oz022/tkimpson/infercell-kim245-2026-12-18` (`jobs.tsv`, `logs/`).
+
+## Earlier: KIM-245, rule (a) FAILS in both arms, so neither arm passes gate 3 (2026-12-16)
+
+**The verdict.** The SBC was job 23691861 at 09cabd1, written to `run/sbc.md`.
+- CA: 5 of 8 coordinates within the band. PM: 5 of 8.
+- Both arms fall outside on the same three: S_0607, S_0779 and k_b.
+- An arm must pass both (a) and (b) (prereg §1), so neither arm can pass. §1 sends that case to "a discussion with Tom".
+- The levers of 2026-12-15 (comment 640c5aa6) are overtaken: none of them can produce a pass. The restart at 7719b5d and its prereg amendment are not started.
+- The full read, with a post-hoc diagnosis, is KIM-245 comment a02b0941.
+
+**The diagnosis so far** (information only):
+- **Not a convergence artefact.** Fits that meet the floor show at least as many extreme ranks as fits that miss it.
+- **Same failure in both arms.** In 19 non-initiating datasets, the promoters sit below the truth and k_b above it. sbc_13, 17, 21 and 35 give ranks 100/100/0 in both arms, with R̂ ≤ 1.02 and ESS ≥ 198.
+- **A second failure in CA only.** In the initiating datasets CA is off with the opposite sign. PM is within on all 8 coordinates there.
+- **One hypothesis, untested:** the mean-dosage transcript factor, which both arms share (KIM-243).
+
+**Spend:** 7,747 CPU-h by sacct over `run/jobs.tsv`, or about 8.8k including KIM-268's pilot and the exact pilot of 2026-12-06. No compute is running.
+
+**Next:** stop for Tom. He decides whether to diagnose (the cheapest check is R1's likelihood against the simulator on sbc_13/17/21/35) and how the plan changes. Make no Decision log entry until he has decided.
+
+## Earlier: KIM-245, gate 3 resumes, stage 1 running (2026-12-13)
+
+**State:** branch `tomkimpson/kim-245-gate-3-r1-against-the-exact-reference-on`.
+- It includes main as 27a5c2d.
+- Commits:
+  - bd4e052 gives `check.jl` k_chg's scale for each dataset and adds the `diagnose` stage;
+  - fdb9b8a is the prereg amendment of 2026-12-13;
+  - 09cabd1 is `stage1.sh`.
+- Merge with a merge commit, because the tag `prereg/kim-245` and the jobs cite branch commits.
+- The issue stays In Progress (compute).
+- Tom's calls are recorded in the Decision log entry of 2026-12-13:
+  - KIM-268's pilot is §5's re-pilot;
+  - its sweep-10 chains continue;
+  - the exact chains go to 60 sweeps, with R1's SBC and reference fits run in parallel;
+  - `exact_length:` is fixed only after τ is measured.
+
+- **Run dir:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-13/run`.
+  - Jobs are listed in `jobs.tsv`.
+  - The inputs were copied from the 2026-12-06 run and from KIM-268's pilot. The `inputs_from_*.sha256` files verify them; the originals stay in place.
+  - Jobs are submitted from the detached tree `../tree` at 09cabd1.
+- **Smoke:** job 23049014 resumed ref_3 chain 1 from sweep 10 with k_chg's scale at 0.03. Sweep 11 took 4,469 s. Its files are in `../smoke`.
+- **Exact chains, 10 → 60 sweeps:** jobs 23061697–23061713, about 2.8k CPU-h, roughly 2.6 days of wall time.
+- **R1:** 366 jobs from 23049025 (data sbc_3..50, then prep and 2 chains per arm, plus reference fits), about 3.85k CPU-h.
+- **Budget:** about 1.23k CPU-h spent before stage 1. With stage 1, about 7.9k is committed against the 12k cap.
+
+**2026-12-14: ref_3 chain 4 crashed in sweep 35 (job 23061713). KIM-306 now blocks KIM-245.**
+- The crash comes from a hole in the exact sampler's support.
+  - The second-by-second proposal freezes each gene's birth rate at the window's start. There the rate was 0, but the reference has births in that window.
+  - So the pinned particle's weight is NaN. Replay jobs 23331355 and 23342589 reproduced the crash exactly.
+- What was kept:
+  - the checkpoint, archived at `../chain_4_sweep34_archive.jls`;
+  - the replays, in `../debug_3_4/`.
+- The other 11 chains and R1 keep running, per Tom's call (Decision log 2026-12-14).
+- `compare` waits for KIM-306. Its fix says whether sweeps 1–60 are reused or rerun, and the exact chains then restart at its commit, under a further prereg amendment.
+
+**2026-12-15: a stop for Tom (§5's running rule). Supersedes "Next, at sweep 60" below.**
+- **Tom's calls:** option (b) from KIM-306's hand-over (restart at 7719b5d, counting sweeps 1–60 as warm-up), and cancelling the 11 exact jobs. They were cancelled at 07:21.
+- **Archive:** `/fred/oz022/tkimpson/infercell-kim245-archive-2026-12-15/exact_prefix_09cabd1/`, with SHA256SUMS.
+- **Pre-fix `diagnose`** (`run/diagnose_b10.md`, `run/diagnose_b20.md`):
+  - R̂ 1.5–2.8 on most coordinates, so the chains have not converged.
+  - Exact CPU-h still to run to ESS 100: 15.9k at burn 20, 30.9k at burn 10.
+- **Budget:** about 8.4k committed (sacct, including the R1 still running). So the total is ≫ 12k, and the restart is held.
+- **Still running:** R1, which rule (a) needs.
+- **Next:** Tom picks a lever (KIM-245 comment 640c5aa6). They are: rule (a) alone, a smaller reference, the lower bound only, or a higher cap.
+
+## Earlier: KIM-306, the exact sampler covers a gene whose birth rate is 0 over a window (2026-12-14)
 
 **State:** branch `tomkimpson/kim-306-exact-sampler-cover-paths-with-births`; fix 7e07e1a
 in `src/csmc.jl`. Note with derivation and results:
@@ -322,6 +418,31 @@ Roberts and Sköld):
   tree at 1b9e203, which is not on main.
 - **Outputs:** `/fred/oz022/tkimpson/infercell-kim265-2026-12-06/`. Detached
   worktrees `wt-<sha>` are there for every commit that ran.
+## Earlier: KIM-245, gate 3's pilot is OVER the cap, so it stops for Tom (2026-12-06)
+
+**State.** Item 1 is done. The prereg and the code are frozen at the tag
+`prereg/kim-245` (1b9e203). The pilot (prereg §5) ran at 1b9e203 as jobs
+22330431–22330473 and was read on 2026-12-06: **OVER**. The exact sampler's lower bound
+alone is 41,822 CPU-h, against the 12,000 cap. k_b and k_chg move 0.0005–0.012 in log per
+sweep and never left their prior-drawn starts, and a sweep costs 3.70 CPU-h. The note is
+`dev/scripts/m13_exact_check/pilot_result.md`, with the numbers also commented on
+KIM-245. Nothing new is launched. The issue stays In Progress, with no PR.
+
+- **Branch:** `tomkimpson/kim-245-gate-3-r1-against-the-exact-reference-on`, in worktree
+  `.claude/worktrees/kim-245`.
+- **Run:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-06/`. `tree/` is the detached
+  worktree at 1b9e203, and `run/` is the outdir, with `jobs.tsv`, `logs/`,
+  `projection.md`, the exact checkpoints and the R1 preps.
+- **R1 cost pilot, done 2026-12-07.** All 8 chains completed, in 7–21 h each. R1 in all projects to 4,000 CPU-h. They are SBC fits 1 and 2 at the frozen configuration; their ranks have not been computed.
+- **Smoke:** `/fred/oz022/tkimpson/infercell-kim245-2026-12-05/`, plumbing only.
+
+**Tom's call (2026-12-06, Decision log entry of that date):**
+- **A joint rate–path move for k_b and k_chg comes first.** It is the new issue KIM-265 (M13, Todo), which now blocks KIM-245.
+- **The 8 R1 chains run on.**
+
+**Next.**
+1. KIM-265: build the move, test it for invariance, and pilot it on seeds 24510001–3.
+2. Back on KIM-245, add a dated prereg amendment naming the new sampler, then re-pilot by the same §5 rule.
 
 ## Earlier: KIM-233, the whole-cell mean field in src/ (2026-12-05)
 
