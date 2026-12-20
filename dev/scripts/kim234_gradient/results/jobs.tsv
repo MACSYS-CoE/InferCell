@@ -1,0 +1,9 @@
+stage	job	commit	out
+dual	24581057	1e7388e	run
+fd	24581059	1e7388e	run
+devcmp	24581060	1e7388e	run
+factor (first, superseded)	24581061	1e7388e	run
+factor	24583629	3a8377b	run_3a8377b
+fddiag (first, scan only)	24583633	3a8377b	run_3a8377b
+fddiag (scan and dual)	24586085	9a02208	run_9a02208
+time	24583636	3a8377b	run_3a8377b
