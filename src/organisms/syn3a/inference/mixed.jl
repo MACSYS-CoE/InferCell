@@ -800,9 +800,10 @@ history)`.
 """
 function syn3a_map_optimize(s::Syn3AMixedSetup;
                             x0::AbstractVector{<:Real} = syn3a_mixed_prior_median(s),
-                            maxiters::Integer = 80, m_hist::Integer = 10,
+                            maxiters::Integer = 60, m_hist::Integer = 10,
                             g_tol::Real = 1e-2, f_reltol::Real = 1e-11, x_tol::Real = 1e-6,
                             max_step_init::Real = 0.2, max_step_cap::Real = 0.4,
+                            threaded_ls::Bool = Threads.nthreads() > 1,
                             verbose::Bool = false)
     lo, hi = syn3a_mixed_box(s)
     x = clamp.(Float64.(x0), lo, hi)
@@ -817,20 +818,53 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
         for i in eachindex(xx)
     ]
 
+    # Parallel forward-only line search along ascent direction `d` (6 s wall-clock instead of
+    # serial 18 s gradient evaluations). Picks the candidate with highest log-density (or
+    # first Armijo-satisfying largest step), then computes ONE gradient at the winner.
+    function search_dir(x_cur, lp_cur, g_cur, d, step0, mults)
+        cands = [clamp.(x_cur .+ (step0 * m) .* d, lo, hi) for m in mults]
+        lps = fill(-Inf, length(cands))
+        if threaded_ls && length(cands) > 1
+            Threads.@threads :dynamic for idx in eachindex(cands)
+                lps[idx] = syn3a_mixed_logdensity(s, cands[idx])
+            end
+        else
+            for idx in eachindex(cands)
+                lps[idx] = syn3a_mixed_logdensity(s, cands[idx])
+                if isfinite(lps[idx]) && lps[idx] >= lp_cur + 1e-4 * dot(g_cur, cands[idx] .- x_cur)
+                    break
+                end
+            end
+        end
+        nevals += length(cands)
+        # Prefer the highest log-density strictly above lp_cur (robust to steep ridges).
+        best_val, best_idx = findmax(lps)
+        if isfinite(best_val) && best_val > lp_cur
+            return (true, cands[best_idx], step0 * mults[best_idx])
+        end
+        return (false, x_cur, 0.0)
+    end
+
+    const_mults_main = (1.0, 0.5, 0.25, 0.1, 0.03, 0.01, 0.002, 0.0005)
+    const_mults_fine = (1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7)
+
     s_hist = Vector{Float64}[]
     y_hist = Vector{Float64}[]
     ρ_hist = Float64[]
     history = NamedTuple[]
     converged = false
     iters = 0
-    consecutive_resets = 0
 
     for k in 1:maxiters
         iters = k
         pg = proj_grad(x, g)
         gnorm = maximum(abs, pg)
         push!(history, (iter = k - 1, lp = lp, gnorm = gnorm, x = copy(x)))
-        verbose && println("  L-BFGS iter $(k - 1): lp = $(round(lp; digits = 4)), ||pg||_∞ = $(round(gnorm; sigdigits = 3))")
+        if verbose
+            xs = join([string(round(xi; digits = 3)) for xi in x], ", ")
+            println("  L-BFGS iter $(k - 1): lp = $(round(lp; digits = 4)), ||pg||_∞ = $(round(gnorm; sigdigits = 3)), x = [$xs]")
+            flush(stdout)
+        end
         if gnorm <= g_tol
             converged = true
             break
@@ -838,12 +872,8 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
 
         nh = length(s_hist)
         d = if nh == 0
-            # First step (or after reset): sign-damped coordinate ascent so stiff
-            # coordinates (e.g. FBA) and softer coordinates (e.g. CHOLt/FAt) move together
-            # without plunging a single stiff coordinate into a metabolic cliff.
             Float64[pg[i] == 0.0 ? 0.0 : sign(pg[i]) * log1p(abs(pg[i])) for i in 1:D]
         else
-            # L-BFGS two-loop recursion on negative log-density (minimise -lp, grad = -g).
             q = -copy(g)
             αs = zeros(Float64, nh)
             for i in nh:-1:1
@@ -871,75 +901,41 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
 
         step_cap = nh < 2 ? Float64(max_step_init) : Float64(max_step_cap)
         max_d = maximum(abs, d)
-        step = max_d > step_cap ? step_cap / max_d : 1.0
+        step0 = max_d > step_cap ? step_cap / max_d : 1.0
 
-        accepted = false
-        x_new = copy(x)
-        lp_new = -Inf
-        g_new = zeros(Float64, D)
-        for ls in 1:16
-            x_try = clamp.(x .+ step .* d, lo, hi)
-            dx = x_try .- x
-            gd = dot(g, dx)
-            if gd <= 0
-                step *= 0.5
-                continue
-            end
-            lp_try, g_try = syn3a_mixed_logdensity_and_gradient(s, x_try)
-            nevals += 1
-            if isfinite(lp_try) && lp_try >= lp + 1e-4 * gd
-                x_new, lp_new, g_new = x_try, lp_try, g_try
-                accepted = true
-                break
-            end
-            step *= 0.4
-        end
+        ok, x_new, _ = search_dir(x, lp, g, d, step0, const_mults_main)
 
-        if !accepted && nh > 0
-            # Reset L-BFGS history (e.g. after passing near a steep ridge) and try a damped step.
+        if !ok && nh > 0
+            # Reset L-BFGS history and search along sign-damped ascent direction.
             empty!(s_hist); empty!(y_hist); empty!(ρ_hist)
-            consecutive_resets += 1
             d_fb = Float64[pg[i] == 0.0 ? 0.0 : sign(pg[i]) * log1p(abs(pg[i])) for i in 1:D]
             md_fb = maximum(abs, d_fb)
             if md_fb > 0
-                for sc in (0.1, 0.03, 0.01, 1e-3, 1e-4)
-                    x_try = clamp.(x .+ (sc / md_fb) .* d_fb, lo, hi)
-                    lp_try, g_try = syn3a_mixed_logdensity_and_gradient(s, x_try)
-                    nevals += 1
-                    if isfinite(lp_try) && lp_try > lp
-                        x_new, lp_new, g_new = x_try, lp_try, g_try
-                        accepted = true
-                        break
-                    end
-                end
+                ok, x_new, _ = search_dir(x, lp, g, d_fb, 0.15 / md_fb, const_mults_main)
             end
         end
 
-        if !accepted
-            # Try pure normalised steepest ascent at small scales before stopping.
+        if !ok
+            # Try fine steps along normalised steepest ascent before stopping.
             d_sa = pg ./ max(norm(pg), 1e-12)
-            for sc in (1e-3, 1e-4, 1e-5, 1e-6)
-                x_try = clamp.(x .+ sc .* d_sa, lo, hi)
-                lp_try, g_try = syn3a_mixed_logdensity_and_gradient(s, x_try)
-                nevals += 1
-                if isfinite(lp_try) && lp_try > lp
-                    x_new, lp_new, g_new = x_try, lp_try, g_try
-                    accepted = true
-                    break
-                end
-            end
+            ok, x_new, _ = search_dir(x, lp, g, d_sa, 1.0, const_mults_fine)
         end
 
-        if !accepted
+        if !ok
             converged = gnorm <= 1.0
             break
         end
 
-        consecutive_resets = 0
+        lp_new, g_new = syn3a_mixed_logdensity_and_gradient(s, x_new)
+        nevals += 1
+        if !isfinite(lp_new) || lp_new <= lp
+            converged = gnorm <= 1.0
+            break
+        end
+
         sk = x_new .- x
         yk = -(g_new .- g)
         sy = dot(sk, yk)
-        # Skip curvature update if gradient jumped wildly (near a cliff) so history stays clean.
         gnorm_new = maximum(abs, proj_grad(x_new, g_new))
         if sy > 1e-12 * norm(sk) * norm(yk) && gnorm_new < 50.0 * max(gnorm, 1e3)
             if length(s_hist) == m_hist
@@ -955,10 +951,14 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
         rel_f = abs(lp_new - lp) / max(abs(lp), 1.0)
         max_dx = maximum(abs, sk)
         x, lp, g = x_new, lp_new, g_new
-        # Only stop on relative-f or step-size tolerance once the gradient is genuinely small.
         if gnorm_new <= g_tol || (gnorm_new <= 5.0 && (rel_f <= f_reltol || max_dx <= x_tol))
             converged = true
             push!(history, (iter = k, lp = lp, gnorm = gnorm_new, x = copy(x)))
+            if verbose
+                xs = join([string(round(xi; digits = 3)) for xi in x], ", ")
+                println("  L-BFGS iter $k (converged): lp = $(round(lp; digits = 4)), ||pg||_∞ = $(round(gnorm_new; sigdigits = 3)), x = [$xs]")
+                flush(stdout)
+            end
             break
         end
     end
