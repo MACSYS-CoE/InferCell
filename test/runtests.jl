@@ -192,6 +192,7 @@ TEST_GROUP in ("all", "1", "2") ||
         include("test_predict_variance.jl")
         include("test_predict_provenance.jl")
         include("syn3a/api/test_syn3a_predict.jl")  # KIM-262: the full cell
+        include("syn3a/inference/test_syn3a_mixed.jl")  # M15 (KIM-307): full-cell mixed likelihood & gradient
         # KIM-262's whole cycles: gated, and run by test/syn3a/api/doubling.slurm.
         get(ENV, "INFERCELL_SYN3A_TESTS", "false") == "true" && include("syn3a/api/test_syn3a_doubling.jl")
         include("test_posterior_predictive.jl")
