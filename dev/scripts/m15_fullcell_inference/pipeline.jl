@@ -230,28 +230,51 @@ function stage_pass1(out)
     flush(stdout)
 
     init_seeds = draw_disjoint_seeds(N_REF_INIT)
-    say("Pass 1b: simulating $N_REF_INIT native-engine cells at MAP1a on $(Threads.nthreads()) threads...")
+    say("Pass 1b (fp 1): simulating $N_REF_INIT native-engine cells at MAP1a on $(Threads.nthreads()) threads...")
     t_ens0 = @elapsed runs0 = syn3a_reference_ensemble(s1, mp1a.x, init_seeds; threaded = true)
-    dsr0 = syn3a_delta_S_R(s1, mp1a.x, runs0; C = N_CELLS)
-    say(@sprintf("Pass 1b (δ_1, S_1, R_1) done in %.1f s: n_ok=%d, δ∈[%.3f, %.3f], med|δ|=%.3f",
-                 t_ens0, dsr0.n_ok, minimum(dsr0.delta), maximum(dsr0.delta), median(abs.(dsr0.delta))))
-    s_mid = syn3a_with_reference(s1, dsr0.delta, dsr0.S; rate_ratio = dsr0.rate_ratio)
+    dsr_fp = syn3a_delta_S_R(s1, mp1a.x, runs0; C = N_CELLS)
+    say(@sprintf("Pass 1b (fp 1) done in %.1f s: n_ok=%d, δ∈[%.3f, %.3f], med|δ|=%.3f",
+                 t_ens0, dsr_fp.n_ok, minimum(dsr_fp.delta), maximum(dsr_fp.delta), median(abs.(dsr_fp.delta))))
 
-    say("Pass 1c: running withR MAP from MAP1a to self-consistently center θ_ref...")
-    x_mid0 = copy(mp1a.x)
-    x_mid0[end] = log(0.25)
-    t_map1 = @elapsed mp1 = syn3a_map_optimize(s_mid; x0 = x_mid0, maxiters = SMOKE ? 12 : 60,
-                                               g_tol = 5e-2, f_reltol = 1e-11, verbose = true)
-    say(@sprintf("Pass 1c MAP done in %.1f s (%d iters, %d evals, converged=%s, lp=%.3f)",
-                 t_map1, mp1.iters, mp1.nevals, mp1.converged, mp1.lp))
-    for i in eachindex(SHORT_NAMES)
-        @printf("  %-11s: MAP1c=%+.4f  truth=%+.4f  diff=%+.4f\n",
-                SHORT_NAMES[i], mp1.x[i], d.x_true[i], mp1.x[i] - d.x_true[i])
+    # Truth-blind fixed-point self-consistency loop: iterate (δ, S, R) at x_cur → withR MAP → x_next
+    # until ||x_next[1:end-1] - x_cur[1:end-1]||_∞ < 0.015 (eliminating reference-point drift bias).
+    x_cur = copy(mp1a.x)
+    x_start_fp = copy(mp1a.x)
+    x_start_fp[end] = log(0.25)
+    mp1 = mp1a
+    fp_tol = 0.015
+    max_fp = SMOKE ? 1 : 4
+    fp_trace = NamedTuple[]
+    t_map1 = @elapsed for fp_it in 1:max_fp
+        s_fp = syn3a_with_reference(s1, dsr_fp.delta, dsr_fp.S; rate_ratio = dsr_fp.rate_ratio)
+        say("Pass 1c (fp $fp_it/$max_fp): running withR MAP to self-consistently center θ_ref...")
+        mp1 = syn3a_map_optimize(s_fp; x0 = x_start_fp, maxiters = SMOKE ? 12 : 60,
+                                 g_tol = 5e-2, f_reltol = 1e-11, verbose = true)
+        dx = maximum(abs.(mp1.x[1:(end - 1)] .- x_cur[1:(end - 1)]))
+        say(@sprintf("Pass 1c (fp %d): %d iters, lp=%.3f, ||Δx_block||_∞=%.4f (tol %.3f)",
+                     fp_it, mp1.iters, mp1.lp, dx, fp_tol))
+        for i in eachindex(SHORT_NAMES)
+            @printf("  %-11s: fp%d=%+.4f  truth=%+.4f  diff=%+.4f\n",
+                    SHORT_NAMES[i], fp_it, mp1.x[i], d.x_true[i], mp1.x[i] - d.x_true[i])
+        end
+        flush(stdout)
+        push!(fp_trace, (; fp_it, x = copy(mp1.x), dx, lp = mp1.lp, iters = mp1.iters))
+        x_cur = copy(mp1.x)
+        x_start_fp = copy(mp1.x)
+        if dx <= fp_tol || fp_it == max_fp
+            break
+        end
+        fp_seeds = draw_disjoint_seeds(N_REF_INIT)
+        say("Pass 1b (fp $(fp_it + 1)): simulating $N_REF_INIT native-engine cells at fp$fp_it...")
+        t_efp = @elapsed runs_fp = syn3a_reference_ensemble(s1, x_cur, fp_seeds; threaded = true)
+        dsr_fp = syn3a_delta_S_R(s1, x_cur, runs_fp; C = N_CELLS)
+        say(@sprintf("Pass 1b (fp %d) done in %.1f s: n_ok=%d, δ∈[%.3f, %.3f], med|δ|=%.3f",
+                     fp_it + 1, t_efp, dsr_fp.n_ok, minimum(dsr_fp.delta), maximum(dsr_fp.delta),
+                     median(abs.(dsr_fp.delta))))
     end
-    flush(stdout)
 
     ref_seeds = draw_disjoint_seeds(N_REF)
-    say("Simulating $N_REF native-engine reference cells at θ_ref (MAP1c) on $(Threads.nthreads()) threads...")
+    say("Simulating $N_REF native-engine reference cells at converged θ_ref on $(Threads.nthreads()) threads...")
     t_ens = @elapsed runs = syn3a_reference_ensemble(s1, mp1.x, ref_seeds; threaded = true)
     say(@sprintf("Reference ensemble done in %.1f s", t_ens))
 
@@ -268,18 +291,19 @@ function stage_pass1(out)
     say(@sprintf("R_deg(θ_ref): min=%.6f, max=%.6f", minimum(Rdeg_scored), maximum(Rdeg_scored)))
 
     meta = env_meta()
-    serialize(path, (; meta, x_ref = mp1.x, mp1 = mp1, ref_seeds = ref_seeds,
-                     delta = dsr.delta, S = dsr.S, rate_ratio = dsr.rate_ratio,
-                     R_deg = dsr.R_deg, m_ref = dsr.m_ref, xbar = dsr.xbar,
-                     n_ok = dsr.n_ok, n_failed = dsr.n_failed,
-                     t_lp = t_lp, t_grad = t_grad, t_map1 = t_map1, t_ens = t_ens, t_dsr = t_dsr))
+    serialize(path, (; meta, x_ref = mp1.x, mp1 = mp1, mp1a = mp1a, fp_trace = fp_trace,
+                     ref_seeds = ref_seeds, delta = dsr.delta, S = dsr.S,
+                     rate_ratio = dsr.rate_ratio, R_deg = dsr.R_deg, m_ref = dsr.m_ref,
+                     xbar = dsr.xbar, n_ok = dsr.n_ok, n_failed = dsr.n_failed,
+                     t_lp = t_lp, t_grad = t_grad, t_map1a = t_map1a, t_map1 = t_map1,
+                     t_ens = t_ens, t_dsr = t_dsr))
 
     open(joinpath(out, "pass1.md"), "w") do io
         println(io, "# M15 Pass 1 MAP & Native-Engine Reference Ensemble\n")
         println(io, "- Commit: `$(meta.commit)` | Job: `$(meta.job)` on `$(meta.host)` ($(meta.threads) threads)")
         println(io, @sprintf("- Single evaluation timing: logdensity `%.2f s`, logdensity + adjoint grad `%.2f s`", t_lp, t_grad))
-        println(io, @sprintf("- Pass 1 MAP: %d iters, %d evals, %.1f s, lp = %.3f (converged=%s)",
-                             mp1.iters, mp1.nevals, t_map1, mp1.lp, mp1.converged))
+        println(io, @sprintf("- Pass 1a (δ=0, R=1) MAP: %d iters, %.1f s; fixed-point centering: %d step(s), %.1f s (final ||Δx_block||_∞ = %.4f)",
+                             mp1a.iters, t_map1a, length(fp_trace), t_map1, last(fp_trace).dx))
         println(io, @sprintf("- Reference ensemble: %d/%d completed cells in %.1f s; (δ, S, R) in %.1f s",
                              dsr.n_ok, N_REF, t_ens, t_dsr))
         println(io, @sprintf("- `δ` range: `[%.4f, %.4f]`, median `|δ| = %.4f`; `tr(S) = %.4f`",
