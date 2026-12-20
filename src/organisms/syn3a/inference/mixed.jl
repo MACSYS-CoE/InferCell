@@ -1060,7 +1060,14 @@ function syn3a_sample_nuts(s::Syn3AMixedSetup; rng::AbstractRNG = Xoshiro(1),
     h = AHMC.Hamiltonian(ahmc_metric, lp_fn, lp_grad_fn)
 
     ϵ0 = if step_size === nothing
-        min(AHMC.find_good_stepsize(rng, h, θ0), Float64(max_initial_step))
+        if metric isa AbstractMatrix
+            # Dense Laplace metric already whitens the local geometry; skip
+            # AdvancedHMC.find_good_stepsize, whose bisection can stall for 100 evals
+            # against a discontinuous support-box wall when ΔH(ϵ) stays > log(3/4).
+            Float64(max_initial_step)
+        else
+            min(AHMC.find_good_stepsize(rng, h, θ0; max_n_iters = 12), Float64(max_initial_step))
+        end
     else
         Float64(step_size)
     end

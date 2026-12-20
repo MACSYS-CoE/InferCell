@@ -56,7 +56,7 @@ const N_REF_INIT = envint("N_REF_INIT", SMOKE ? 16 : 200)
 const N_REF = envint("N_REF", SMOKE ? 24 : 400)
 const N_IS = envint("N_IS", SMOKE ? 40 : 2000)
 const N_CHAINS = envint("N_CHAINS", SMOKE ? 2 : 4)
-const N_ADAPT = envint("N_ADAPT", SMOKE ? 10 : 100)
+const N_ADAPT = envint("N_ADAPT", SMOKE ? 10 : 50)
 const N_DRAW = envint("N_DRAW", SMOKE ? 15 : 300)
 const CKPT_EVERY = envint("CKPT_EVERY", SMOKE ? 5 : 10)
 const N_PPC_DRAWS = envint("N_PPC_DRAWS", SMOKE ? 8 : 200)
@@ -488,20 +488,22 @@ function stage_chain(out, k::Int)
     cb = function (i, θ, st, h, κ, adaptor)
         push!(θ_hist, copy(θ))
         push!(st_hist, st)
-        if i % CKPT_EVERY == 0 || i == total
+        if i <= 3 || i == 5 || i % CKPT_EVERY == 0 || i == total
             elapsed_h = (time() - t_start) / 3600
             say(@sprintf("chain %d: iter %d/%d (%.2f h) | depth=%d steps=%d eps=%.3g acc=%.2f div=%s lp=%.2f",
                          k, i, total, elapsed_h, st.tree_depth, st.n_steps, st.step_size,
                          st.acceptance_rate, st.numerical_error, st.log_density))
+        end
+        if i % CKPT_EVERY == 0 || i == total
             serialize(ckpt_path, (; k, iter = i, total, samples = θ_hist, stats = st_hist,
                                   step_size = κ.τ.integrator.ϵ, elapsed_s = time() - t_start))
         end
     end
 
     res = syn3a_sample_nuts(s; rng = rng, x0 = x0, n_samples = total, n_adapts = N_ADAPT,
-                            metric = lap.Σ, adapt_metric = false,
+                            metric = lap.Σ, adapt_metric = false, step_size = 0.5,
                             max_initial_step = 0.5, target_accept = 0.8,
-                            max_depth = SMOKE ? 4 : 10, drop_warmup = true, callback = cb)
+                            max_depth = SMOKE ? 4 : 8, drop_warmup = true, callback = cb)
 
     n_div_adapt = count(st -> st.is_adapt && st.numerical_error, res.stats)
     n_div_draw = count(st -> !st.is_adapt && st.numerical_error, res.stats)
