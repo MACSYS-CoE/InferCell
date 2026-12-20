@@ -266,7 +266,8 @@ struct Syn3AMixedSetup{F, A}
 end
 
 """
-    syn3a_mixed_setup(ds; model = syn3a_model(), mf = build_syn3a_mean_field(model),
+    syn3a_mixed_setup(ds; model = syn3a_model(),
+                      mf = build_syn3a_mean_field(model; dntp_throttle_K = SYN3A_DNTP_THROTTLE_K),
                       block_names = SYN3A_M15_BLOCK,
                       prior_mu = zeros(length(block_names)),
                       prior_sd = fill(log(SYN3A_DEFAULT_PRIOR_GSD), length(block_names)),
@@ -285,7 +286,7 @@ unobserved `t = 0` initial counts. Passing `y0` (`ncells × ngenes`) includes th
 `0 → 60 s` transition as well.
 """
 function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
-                           mf::Syn3AMeanField = build_syn3a_mean_field(model),
+                           mf::Syn3AMeanField = build_syn3a_mean_field(model; dntp_throttle_K = SYN3A_DNTP_THROTTLE_K),
                            block_names::AbstractVector{<:AbstractString} = SYN3A_M15_BLOCK,
                            prior_mu::AbstractVector{<:Real} = zeros(length(block_names)),
                            prior_sd::AbstractVector{<:Real} = fill(log(SYN3A_DEFAULT_PRIOR_GSD), length(block_names)),

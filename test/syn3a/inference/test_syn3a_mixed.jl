@@ -44,7 +44,10 @@ using Random
 
     # Short 2-minute synthetic full-cell dataset (3 cells, 17-pool panel, 455 genes)
     m = syn3a_model()
-    mf = build_syn3a_mean_field(m)
+    mf_plain = build_syn3a_mean_field(m)
+    @test !any(d -> d.subject === :live_dntp_saturation, InferCell.route_declarations(mf_plain))
+    mf = build_syn3a_mean_field(m; dntp_throttle_K = InferCell.SYN3A_DNTP_THROTTLE_K)
+    @test any(d -> d.subject === :live_dntp_saturation, InferCell.route_declarations(mf))
     design = Syn3ADesign(ncells = 3, horizon = 120.0, panel = SYN3A_M15_PANEL, sigma_b = 0.2)
     ds = simulate(m, Dict("FBA.kcatF" => 1.1, "CHOLt.Const1" => 0.9);
                   design = design, seed = 15_001, threads = true)

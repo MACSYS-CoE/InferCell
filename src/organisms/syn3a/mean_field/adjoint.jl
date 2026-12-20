@@ -61,7 +61,7 @@ function (jf::Syn3ASegJacColour)(J, x, _, t)
     m = mf.model
     mn = jf.f.mn
     nz = nonzeros(J)
-    _syn3a_segjac_kinetics!(nz, mf, mn, x)
+    _syn3a_segjac_kinetics!(nz, mf, mn, x, jf.f.inv_s0)
     y = [x[i] / mn.c for i in m.ode_cme]
     dv = nonzeros(_syn3a_dvdy!(jf.w, y, mn.p, mn.kode))
     @inbounds for (q, (slot, _, _, s)) in enumerate(mf.ode_pos)
@@ -126,14 +126,15 @@ function syn3a_forward_store(mf::Syn3AMeanField, θ::AbstractVector{<:Real} = on
     for (s, t1) in enumerate(_syn3a_segment_ends(Float64(tend)))
         xm = copy(x)
         mn = syn3a_rebuild!(x, m, θf; first = s == 1, smooth = true)
-        f = Syn3ASegRHS(mf, mn)
+        inv_s0 = _syn3a_inv_s0(mf, x)
+        f = Syn3ASegRHS(mf, mn, inv_s0)
         fun = ODEFunction{true, FullSpecialize}(f; jac = _syn3a_segjac(f, jac, src),
                                                 jac_prototype = copy(mf.proto), tgrad = _syn3a_tgrad!)
         sol = solve(ODEProblem(fun, x, (t0, t1)), solver; abstol, reltol, maxiters, dense = true,
                     save_everystep = true, save_start = true)
         successful_retcode(sol) || error("forward segment $s ($(t0)–$(t1) s): $(sol.retcode)")
         _syn3a_addstats!(stats, sol.stats)
-        push!(segs, (t0 = t0, t1 = t1, xm = xm, mn = mn, sol = sol, first = s == 1))
+        push!(segs, (t0 = t0, t1 = t1, xm = xm, mn = mn, inv_s0 = inv_s0, sol = sol, first = s == 1))
         x = copy(sol.u[end])
         _syn3a_issave(t1) && push!(saves, copy(x))
         t0 = t1
@@ -237,6 +238,7 @@ function syn3a_adjoint_setup(mf::Syn3AMeanField, block::AbstractVector{<:Integer
     append!(R, first.(m.lipids))
     append!(R, m.memprot)
     push!(R, m.i_cellsa)
+    mf.dntp_throttle_K > 0.0 && append!(R, mf.dntp_idx)
     R = sort(unique(R))
     W = [m.i_cellsa_lip, m.i_cellsa_prot, m.i_cellsa, m.i_cellv]
     # Jᵀ's pattern, and the map from its stored entries to J's (filled with 1.0, #246).
@@ -265,7 +267,8 @@ whose state is fixed) and ∂ℓ/∂θ on the CME constants `cb` through k and p
 ForwardDiff gradient over (x[R], θ[cb]) of s = Σ_{i∈W} λ⁺_i x⁺_i + μ_k·k + μ_p·p + μ_c·c.
 The entries outside W pass λ⁺ through.
 """
-function _syn3a_rebuild_pullback(m::Syn3AModel, xm, θ, cb, λp, μk, μp, μc, R, W; first::Bool)
+function _syn3a_rebuild_pullback(m::Syn3AModel, xm, θ, cb, λp, μk, μp, μc, R, W;
+                                 first::Bool, mf = nothing, μ_inv_s0::Float64 = 0.0)
     nR = first ? 0 : length(R)
     nR + length(cb) == 0 && return (copy(λp), Float64[])
     function s(z)
@@ -287,7 +290,11 @@ function _syn3a_rebuild_pullback(m::Syn3AModel, xm, θ, cb, λp, μk, μp, μc, 
         for a in eachindex(μp)
             acc += μp[a] * mn.p[a]
         end
-        return acc + μc * mn.c
+        acc += μc * mn.c
+        if mf !== nothing && mf.dntp_throttle_K > 0.0 && !first && μ_inv_s0 != 0.0
+            acc += μ_inv_s0 * _syn3a_inv_s0(mf, x)
+        end
+        return acc
     end
     z0 = vcat(first ? Float64[] : xm[R], θ[cb])
     g = ForwardDiff.gradient(s, z0)
@@ -320,16 +327,24 @@ function _syn3a_mu_duals(mf::Syn3AMeanField, mn, ap, ::Val{NC}) where {NC}
 end
 
 """μ at one quadrature node: ∂(λᵀf)/∂k for every CME reaction, ∂/∂p, ∂/∂kode on the
-block, ∂/∂c, weighted by wq and added in."""
-function _syn3a_mu_node!(acc, mf::Syn3AMeanField, mn, x, λ, wq, ap, du)
+block, ∂/∂c, and (when dntp_throttle_K > 0) ∂/∂inv_s0, weighted by wq and added in."""
+function _syn3a_mu_node!(acc, mf::Syn3AMeanField, mn, x, λ, wq, ap, du, inv_s0::Float64 = 1.0)
     m = mf.model
+    has_dntp = mf.dntp_throttle_K > 0.0
+    sv = has_dntp ? _syn3a_dntp_sat_val(x, mf.dntp_idx, mf.dntp_throttle_K) : 1.0
+    scale = has_dntp ? sv * inv_s0 : 1.0
     @inbounds for j in 1:m.nr
         q = 0.0
         for e in m.ptr[j]:(m.ptr[j + 1] - 1)
             q += m.coef[e] * λ[m.row[e]]
         end
         a = m.rb[j] > 0 ? x[m.ra[j]] * x[m.rb[j]] : x[m.ra[j]]
-        acc.k[j] += wq * q * a
+        if has_dntp && mf.rep_mask[j]
+            acc.k[j] += wq * q * a * scale
+            acc.inv_s0[] += wq * q * (mn.k[j] * a) * sv
+        else
+            acc.k[j] += wq * q * a
+        end
     end
     S = m.S
     w = du.w
@@ -365,7 +380,7 @@ function _syn3a_backward_segment(fwd::Syn3AForward, seg, λ1, ob, ap, nc::Val)
     m = mf.model
     mn = seg.mn
     t0, t1 = seg.t0, seg.t1
-    jf = _syn3a_segjac(Syn3ASegRHS(mf, mn), fwd.jac, ap.src)
+    jf = _syn3a_segjac(Syn3ASegRHS(mf, mn, seg.inv_s0), fwd.jac, ap.src)
     Jx = copy(mf.proto)
     xb = similar(m.x0)
     lastt = Ref(NaN)
@@ -390,7 +405,8 @@ function _syn3a_backward_segment(fwd::Syn3AForward, seg, λ1, ob, ap, nc::Val)
     solb = solve(ODEProblem(fun, copy(λ1), (0.0, t1 - t0)), FBDF(linsolve = KLUFactorization());
                  abstol = ob.abstol, reltol = ob.reltol, maxiters = 10^5, dense = true, save_everystep = true)
     successful_retcode(solb) || error("backward segment $(t0)–$(t1) s: $(solb.retcode)")
-    acc = (k = zeros(m.nr), p = zeros(length(mn.p)), kode = zeros(length(mn.kode)), c = Ref(0.0))
+    acc = (k = zeros(m.nr), p = zeros(length(mn.p)), kode = zeros(length(mn.kode)),
+           c = Ref(0.0), inv_s0 = Ref(0.0))
     λb = similar(λ1)
     du = _syn3a_mu_duals(mf, mn, ap, nc)
     for q in 1:(length(solb.t) - 1)
@@ -401,7 +417,7 @@ function _syn3a_backward_segment(fwd::Syn3AForward, seg, λ1, ob, ap, nc::Val)
             τ = (τa + τb) / 2 + hh * ξ
             solb(λb, τ)
             seg.sol(xb, t1 - τ)
-            _syn3a_mu_node!(acc, mf, mn, xb, λb, hh * wg, ap, du)
+            _syn3a_mu_node!(acc, mf, mn, xb, λb, hh * wg, ap, du, seg.inv_s0)
         end
     end
     return copy(solb.u[end]), acc, solb.stats
@@ -470,7 +486,7 @@ function syn3a_mean_field_vjp(fwd::Syn3AForward, block::AbstractVector{<:Integer
         μkode .+= acc.kode
         per_reaction && (dlogk .+= acc.k .* seg.mn.k)
         λ, gc = _syn3a_rebuild_pullback(m, seg.xm, θ, ap.cb, λ0, acc.k, acc.p, acc.c[], ap.R, ap.W;
-                                        first = seg.first)
+                                        first = seg.first, mf = mf, μ_inv_s0 = acc.inv_s0[])
         for (q, i) in enumerate(ap.cb)
             g[pos[i]] += gc[q]
         end

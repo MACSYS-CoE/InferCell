@@ -181,7 +181,7 @@ function stage_pass1(out)
     end
     d = deserialize(joinpath(out, "dataset.jls"))
     m = syn3a_model()
-    mf = build_syn3a_mean_field(m)
+    mf = build_syn3a_mean_field(m; dntp_throttle_K = InferCell.SYN3A_DNTP_THROTTLE_K)
     s1 = syn3a_mixed_setup(d.ds; model = m, mf = mf, block_names = d.block_names,
                            prior_sd = fill(d.prior_sd, length(d.block_names)))
 
@@ -326,7 +326,7 @@ function stage_laplace(out)
     d = deserialize(joinpath(out, "dataset.jls"))
     p1 = deserialize(joinpath(out, "pass1.jls"))
     m = syn3a_model()
-    mf = build_syn3a_mean_field(m)
+    mf = build_syn3a_mean_field(m; dntp_throttle_K = InferCell.SYN3A_DNTP_THROTTLE_K)
     s_base = syn3a_mixed_setup(d.ds; model = m, mf = mf, block_names = d.block_names,
                                prior_sd = fill(d.prior_sd, length(d.block_names)))
     s_noR = syn3a_with_reference(s_base, p1.delta, p1.S)
@@ -411,7 +411,7 @@ function stage_chain(out, k::Int)
     p1 = deserialize(joinpath(out, "pass1.jls"))
     lap = deserialize(joinpath(out, "laplace.jls"))
     m = syn3a_model()
-    mf = build_syn3a_mean_field(m)
+    mf = build_syn3a_mean_field(m; dntp_throttle_K = InferCell.SYN3A_DNTP_THROTTLE_K)
     s_base = syn3a_mixed_setup(d.ds; model = m, mf = mf, block_names = d.block_names,
                                prior_sd = fill(d.prior_sd, length(d.block_names)))
     s = lap.primary == "withR" ?
