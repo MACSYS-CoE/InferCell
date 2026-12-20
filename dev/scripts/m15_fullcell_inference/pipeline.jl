@@ -193,9 +193,11 @@ function stage_pass1(out)
     say(@sprintf("Prior median: lp=%.3f, |lp-lp_g|=%.2e; logdensity=%.2f s, logdensity+grad=%.2f s",
                  lp0, abs(lp0 - lp0_g), t_lp, t_grad))
 
-    say("Running Pass 1 MAP (δ = 0, S = 0, R = 1)...")
-    t_map1 = @elapsed mp1 = syn3a_map_optimize(s1; x0 = x0, maxiters = SMOKE ? 12 : 60,
-                                               g_tol = 1e-2, f_reltol = 1e-9, verbose = true)
+    say("Running Pass 1 MAP (δ = 0, S = 0, R = 1), starting with tempered σ_b = 0.5...")
+    x_init = copy(x0)
+    x_init[end] = log(0.5)
+    t_map1 = @elapsed mp1 = syn3a_map_optimize(s1; x0 = x_init, maxiters = SMOKE ? 12 : 80,
+                                               g_tol = 1e-1, f_reltol = 1e-11, verbose = true)
     say(@sprintf("Pass 1 MAP done in %.1f s (%d iters, %d evals, converged=%s, lp=%.3f)",
                  t_map1, mp1.iters, mp1.nevals, mp1.converged, mp1.lp))
     for i in eachindex(SHORT_NAMES)
@@ -268,8 +270,8 @@ end
 
 function fit_laplace_arm(s_arm, x_start, label)
     say("[$label] Running Pass 2 MAP...")
-    t_map = @elapsed mp = syn3a_map_optimize(s_arm; x0 = x_start, maxiters = SMOKE ? 12 : 50,
-                                             g_tol = 1e-3, f_reltol = 1e-10, verbose = true)
+    t_map = @elapsed mp = syn3a_map_optimize(s_arm; x0 = x_start, maxiters = SMOKE ? 12 : 80,
+                                             g_tol = 1e-2, f_reltol = 1e-11, verbose = true)
     say(@sprintf("[%s] Pass 2 MAP done in %.1f s (%d iters, %d evals, lp=%.3f)",
                  label, t_map, mp.iters, mp.nevals, mp.lp))
     say("[$label] Computing exact 7×7 Hessian via central differences of adjoint gradient (threaded)...")

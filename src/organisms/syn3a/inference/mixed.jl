@@ -800,8 +800,9 @@ history)`.
 """
 function syn3a_map_optimize(s::Syn3AMixedSetup;
                             x0::AbstractVector{<:Real} = syn3a_mixed_prior_median(s),
-                            maxiters::Integer = 60, m_hist::Integer = 10,
-                            g_tol::Real = 1e-3, f_reltol::Real = 1e-9, x_tol::Real = 1e-5,
+                            maxiters::Integer = 80, m_hist::Integer = 10,
+                            g_tol::Real = 1e-2, f_reltol::Real = 1e-11, x_tol::Real = 1e-6,
+                            max_step_init::Real = 0.2, max_step_cap::Real = 0.4,
                             verbose::Bool = false)
     lo, hi = syn3a_mixed_box(s)
     x = clamp.(Float64.(x0), lo, hi)
@@ -810,7 +811,7 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
     isfinite(lp) || error("syn3a_map_optimize: initial point x0 has non-finite log density")
     nevals = 1
 
-    # Projected gradient norm on box [lo, hi].
+    # Projected gradient on box [lo, hi].
     proj_grad(xx, gg) = [
         (xx[i] <= lo[i] && gg[i] < 0) || (xx[i] >= hi[i] && gg[i] > 0) ? 0.0 : gg[i]
         for i in eachindex(xx)
@@ -822,6 +823,7 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
     history = NamedTuple[]
     converged = false
     iters = 0
+    consecutive_resets = 0
 
     for k in 1:maxiters
         iters = k
@@ -834,41 +836,48 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
             break
         end
 
-        # L-BFGS two-loop recursion on negative log-density (minimise -lp, grad = -g).
-        q = -copy(g)
         nh = length(s_hist)
-        αs = zeros(Float64, nh)
-        for i in nh:-1:1
-            αs[i] = ρ_hist[i] * dot(s_hist[i], q)
-            q .-= αs[i] .* y_hist[i]
+        d = if nh == 0
+            # First step (or after reset): sign-damped coordinate ascent so stiff
+            # coordinates (e.g. FBA) and softer coordinates (e.g. CHOLt/FAt) move together
+            # without plunging a single stiff coordinate into a metabolic cliff.
+            Float64[pg[i] == 0.0 ? 0.0 : sign(pg[i]) * log1p(abs(pg[i])) for i in 1:D]
+        else
+            # L-BFGS two-loop recursion on negative log-density (minimise -lp, grad = -g).
+            q = -copy(g)
+            αs = zeros(Float64, nh)
+            for i in nh:-1:1
+                αs[i] = ρ_hist[i] * dot(s_hist[i], q)
+                q .-= αs[i] .* y_hist[i]
+            end
+            γ = dot(s_hist[end], y_hist[end]) / max(dot(y_hist[end], y_hist[end]), 1e-12)
+            r = γ .* q
+            for i in 1:nh
+                β = ρ_hist[i] * dot(y_hist[i], r)
+                r .+= s_hist[i] .* (αs[i] - β)
+            end
+            -r
         end
-        γ = nh > 0 ? dot(s_hist[end], y_hist[end]) / max(dot(y_hist[end], y_hist[end]), 1e-12) :
-                     min(1.0, 0.05 / max(norm(g), 1e-12))
-        r = γ .* q
-        for i in 1:nh
-            β = ρ_hist[i] * dot(y_hist[i], r)
-            r .+= s_hist[i] .* (αs[i] - β)
-        end
-        d = -r  # ascent direction for lp
-        # Zero out box-blocked components; fall back to steepest ascent if not an ascent direction.
+
         for i in 1:D
             if (x[i] <= lo[i] && d[i] < 0) || (x[i] >= hi[i] && d[i] > 0)
                 d[i] = 0.0
             end
         end
         if dot(g, d) <= 0
-            d = pg
+            d = Float64[pg[i] == 0.0 ? 0.0 : sign(pg[i]) * log1p(abs(pg[i])) for i in 1:D]
             empty!(s_hist); empty!(y_hist); empty!(ρ_hist)
         end
-        # Cap initial step length in log-parameter space so we never jump across the box.
-        max_step = maximum(abs, d)
-        step = max_step > 0.5 ? 0.5 / max_step : 1.0
+
+        step_cap = nh < 2 ? Float64(max_step_init) : Float64(max_step_cap)
+        max_d = maximum(abs, d)
+        step = max_d > step_cap ? step_cap / max_d : 1.0
 
         accepted = false
         x_new = copy(x)
         lp_new = -Inf
         g_new = zeros(Float64, D)
-        for ls in 1:18
+        for ls in 1:16
             x_try = clamp.(x .+ step .* d, lo, hi)
             dx = x_try .- x
             gd = dot(g, dx)
@@ -885,10 +894,31 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
             end
             step *= 0.4
         end
+
+        if !accepted && nh > 0
+            # Reset L-BFGS history (e.g. after passing near a steep ridge) and try a damped step.
+            empty!(s_hist); empty!(y_hist); empty!(ρ_hist)
+            consecutive_resets += 1
+            d_fb = Float64[pg[i] == 0.0 ? 0.0 : sign(pg[i]) * log1p(abs(pg[i])) for i in 1:D]
+            md_fb = maximum(abs, d_fb)
+            if md_fb > 0
+                for sc in (0.1, 0.03, 0.01, 1e-3, 1e-4)
+                    x_try = clamp.(x .+ (sc / md_fb) .* d_fb, lo, hi)
+                    lp_try, g_try = syn3a_mixed_logdensity_and_gradient(s, x_try)
+                    nevals += 1
+                    if isfinite(lp_try) && lp_try > lp
+                        x_new, lp_new, g_new = x_try, lp_try, g_try
+                        accepted = true
+                        break
+                    end
+                end
+            end
+        end
+
         if !accepted
-            # Try one tiny steepest-ascent step before declaring convergence/stall.
+            # Try pure normalised steepest ascent at small scales before stopping.
             d_sa = pg ./ max(norm(pg), 1e-12)
-            for sc in (1e-3, 1e-4, 1e-5)
+            for sc in (1e-3, 1e-4, 1e-5, 1e-6)
                 x_try = clamp.(x .+ sc .* d_sa, lo, hi)
                 lp_try, g_try = syn3a_mixed_logdensity_and_gradient(s, x_try)
                 nevals += 1
@@ -899,29 +929,36 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
                 end
             end
         end
+
         if !accepted
-            converged = gnorm <= 1e-1
+            converged = gnorm <= 1.0
             break
         end
 
+        consecutive_resets = 0
         sk = x_new .- x
-        yk = -(g_new .- g)   # gradient difference of -lp
+        yk = -(g_new .- g)
         sy = dot(sk, yk)
-        if sy > 1e-12 * norm(sk) * norm(yk)
+        # Skip curvature update if gradient jumped wildly (near a cliff) so history stays clean.
+        gnorm_new = maximum(abs, proj_grad(x_new, g_new))
+        if sy > 1e-12 * norm(sk) * norm(yk) && gnorm_new < 50.0 * max(gnorm, 1e3)
             if length(s_hist) == m_hist
                 popfirst!(s_hist); popfirst!(y_hist); popfirst!(ρ_hist)
             end
             push!(s_hist, sk)
             push!(y_hist, yk)
             push!(ρ_hist, 1.0 / sy)
+        elseif gnorm_new >= 50.0 * max(gnorm, 1e3)
+            empty!(s_hist); empty!(y_hist); empty!(ρ_hist)
         end
 
         rel_f = abs(lp_new - lp) / max(abs(lp), 1.0)
         max_dx = maximum(abs, sk)
         x, lp, g = x_new, lp_new, g_new
-        if rel_f <= f_reltol || max_dx <= x_tol
+        # Only stop on relative-f or step-size tolerance once the gradient is genuinely small.
+        if gnorm_new <= g_tol || (gnorm_new <= 5.0 && (rel_f <= f_reltol || max_dx <= x_tol))
             converged = true
-            push!(history, (iter = k, lp = lp, gnorm = maximum(abs, proj_grad(x, g)), x = copy(x)))
+            push!(history, (iter = k, lp = lp, gnorm = gnorm_new, x = copy(x)))
             break
         end
     end
