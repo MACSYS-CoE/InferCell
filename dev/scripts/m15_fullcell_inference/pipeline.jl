@@ -194,10 +194,14 @@ function stage_pass1(out)
     say(@sprintf("Prior median (δ=0): lp=%.3f, |lp-lp_g|=%.2e; logdensity=%.2f s, logdensity+grad=%.2f s",
                  lp0, abs(lp0 - lp0_g), t_lp, t_grad))
 
-    # Pass 0: truth-blind reference offset (δ_0, S_0, R_0) at the prior median θ = 1.
-    # On the full cell, M_gdp_c/M_amp_c/M_gmp_c have |δ| ~ 1-2 nats; removing that offset
-    # before Pass 1 MAP prevents the uncorrected bulk gradient from kicking FBA into the
-    # low-FBA dTTP sawtooth zone on iteration 1.
+    # Self-consistent truth-blind reference centering:
+    #   1. Pass 1 MAP with δ=0, S=0, R=1 (starting from prior median with σ_b=0.5 so
+    #      un-offset bulk pools don't distort step 1, while log_sigma_b is inferred freely).
+    #      Crucially, we do NOT freeze δ(θ=1) beforehand, because δ(θ) is regime-dependent
+    #      across riboKcat and freezing δ at θ=1 traps L-BFGS in the wrong basin.
+    #   2. Interim 200-cell native ensemble at x_1 → (δ_1, S_1, R_1).
+    #   3. Interim withR MAP from x_1 → x_2 (now with both δ_1 and Jensen R_1).
+    #   4. Final 400-cell native ensemble at x_ref = x_2 → self-consistent (δ, S, R).
     rng_ref = Xoshiro(SEED_REF_BASE)
     used = Set(d.ds.seeds)
     function draw_disjoint_seeds(n)
@@ -211,27 +215,43 @@ function stage_pass1(out)
         end
         return out_s
     end
-    init_seeds = draw_disjoint_seeds(N_REF_INIT)
-    say("Pass 0: simulating $N_REF_INIT native-engine cells at prior median θ=1 on $(Threads.nthreads()) threads...")
-    t_ens0 = @elapsed runs0 = syn3a_reference_ensemble(s1, x0, init_seeds; threaded = true)
-    dsr0 = syn3a_delta_S_R(s1, x0, runs0; C = N_CELLS)
-    say(@sprintf("Pass 0 (δ_0, S_0, R_0) done in %.1f s: n_ok=%d, δ∈[%.3f, %.3f], med|δ|=%.3f",
-                 t_ens0, dsr0.n_ok, minimum(dsr0.delta), maximum(dsr0.delta), median(abs.(dsr0.delta))))
-    s0 = syn3a_with_reference(s1, dsr0.delta, dsr0.S; rate_ratio = dsr0.rate_ratio)
 
-    say("Running Pass 1 MAP using Pass 0 (δ_0, S_0, R_0), starting from prior median...")
-    t_map1 = @elapsed mp1 = syn3a_map_optimize(s0; x0 = x0, maxiters = SMOKE ? 12 : 60,
-                                               g_tol = 1e-1, f_reltol = 1e-11, verbose = true)
-    say(@sprintf("Pass 1 MAP done in %.1f s (%d iters, %d evals, converged=%s, lp=%.3f)",
+    x_init = copy(x0)
+    x_init[end] = log(0.5)
+    say("Pass 1a: running δ=0, R=1 MAP starting from prior median (init σ_b=0.5)...")
+    t_map1a = @elapsed mp1a = syn3a_map_optimize(s1; x0 = x_init, maxiters = SMOKE ? 12 : 60,
+                                                 g_tol = 1e-1, f_reltol = 1e-11, verbose = true)
+    say(@sprintf("Pass 1a MAP done in %.1f s (%d iters, %d evals, converged=%s, lp=%.3f)",
+                 t_map1a, mp1a.iters, mp1a.nevals, mp1a.converged, mp1a.lp))
+    for i in eachindex(SHORT_NAMES)
+        @printf("  %-11s: MAP1a=%+.4f  truth=%+.4f  diff=%+.4f\n",
+                SHORT_NAMES[i], mp1a.x[i], d.x_true[i], mp1a.x[i] - d.x_true[i])
+    end
+    flush(stdout)
+
+    init_seeds = draw_disjoint_seeds(N_REF_INIT)
+    say("Pass 1b: simulating $N_REF_INIT native-engine cells at MAP1a on $(Threads.nthreads()) threads...")
+    t_ens0 = @elapsed runs0 = syn3a_reference_ensemble(s1, mp1a.x, init_seeds; threaded = true)
+    dsr0 = syn3a_delta_S_R(s1, mp1a.x, runs0; C = N_CELLS)
+    say(@sprintf("Pass 1b (δ_1, S_1, R_1) done in %.1f s: n_ok=%d, δ∈[%.3f, %.3f], med|δ|=%.3f",
+                 t_ens0, dsr0.n_ok, minimum(dsr0.delta), maximum(dsr0.delta), median(abs.(dsr0.delta))))
+    s_mid = syn3a_with_reference(s1, dsr0.delta, dsr0.S; rate_ratio = dsr0.rate_ratio)
+
+    say("Pass 1c: running withR MAP from MAP1a to self-consistently center θ_ref...")
+    x_mid0 = copy(mp1a.x)
+    x_mid0[end] = log(0.25)
+    t_map1 = @elapsed mp1 = syn3a_map_optimize(s_mid; x0 = x_mid0, maxiters = SMOKE ? 12 : 60,
+                                               g_tol = 5e-2, f_reltol = 1e-11, verbose = true)
+    say(@sprintf("Pass 1c MAP done in %.1f s (%d iters, %d evals, converged=%s, lp=%.3f)",
                  t_map1, mp1.iters, mp1.nevals, mp1.converged, mp1.lp))
     for i in eachindex(SHORT_NAMES)
-        @printf("  %-11s: MAP1=%+.4f  truth=%+.4f  diff=%+.4f\n",
+        @printf("  %-11s: MAP1c=%+.4f  truth=%+.4f  diff=%+.4f\n",
                 SHORT_NAMES[i], mp1.x[i], d.x_true[i], mp1.x[i] - d.x_true[i])
     end
     flush(stdout)
 
     ref_seeds = draw_disjoint_seeds(N_REF)
-    say("Simulating $N_REF native-engine reference cells at θ_ref on $(Threads.nthreads()) threads...")
+    say("Simulating $N_REF native-engine reference cells at θ_ref (MAP1c) on $(Threads.nthreads()) threads...")
     t_ens = @elapsed runs = syn3a_reference_ensemble(s1, mp1.x, ref_seeds; threaded = true)
     say(@sprintf("Reference ensemble done in %.1f s", t_ens))
 
