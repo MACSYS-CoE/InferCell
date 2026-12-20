@@ -3,8 +3,8 @@
 ## Latest: KIM-234, the full-cell block gradient in `src/` (2026-12-20)
 
 **State:** branch `tomkimpson/kim-234-gradients-for-the-full-cell-block-in-src`, worktree
-`.worktrees/kim-234`, PR #249 open, **not to be merged until Tom calls (e2)**. The branch
-name auto-closes KIM-234 on merge. The result note is `dev/scripts/kim234_gradient/result.md`;
+`.worktrees/kim-234`, PR #249, merged with a merge commit after Tom closed (e2) on
+2026-12-20 (/check-PR waived). KIM-234 done; KIM-191 (plan M15) unblocked. The result note is `dev/scripts/kim234_gradient/result.md`;
 outputs and job ids are in `dev/scripts/kim234_gradient/results/`.
 
 - **In `src/`:**
@@ -24,12 +24,13 @@ outputs and job ids are in `dev/scripts/kim234_gradient/results/`.
   - (g) factor against KIM-185/228: PASS, after a post-hoc amendment that adds
     KIM-185's `log_prior` to the density identity.
   - Timing: median 25.02 s against 25.4 s ± 20%: PASS.
-  - **(e2) FD: 39/40, FAIL.** The failing row is FBA.kcatF at the published θ (6.0e-6
-    against 1e-6). Post hoc, the error falls as h², the h² extrapolation agrees to
-    1.9e-10, and a width-1 dual at that point agrees to 1.2e-11.
-- **Open (Tom's calls):**
-  - Does the post-hoc evidence close (e2)? If so, record it in the Decision log, tick
-    the FD checkbox and merge (merge commit). That unblocks KIM-191 (plan M15).
+  - **(e2) FD: 39/40 by its rule.** The failing row is FBA.kcatF at the published θ
+    (6.0e-6 against 1e-6). Post hoc, the error falls as h², the h² extrapolation agrees
+    to 1.9e-10, and a width-1 dual at that point agrees to 1.2e-11. Tom closed it as FD
+    truncation (Decision log 2026-12-20 (later)).
+- **Next:** KIM-191 (plan M15). The suite's runtime (2:38 of 3:00 h) is to be handled
+  when the next tests are added.
+- **Open:**
   - Two orphaned `kim234_time` jobs, 24578840 and 24581062, are pending on dependencies
     that can never be met. The auto-mode rules blocked cancelling them, so
     `scancel 24578840 24581062` is needed.
