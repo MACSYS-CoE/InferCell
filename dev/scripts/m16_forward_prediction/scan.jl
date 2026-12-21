@@ -6,6 +6,7 @@
 #
 # Stages:
 #   m2a         <outdir>   Screen candidate Option A targets × doses at u_true_pub & nominal.
+#   m2a_fine    <outdir>   Fine-dose screen at u_true_pub (out-of-block + 3 in-block comparators).
 #   m2b_block   <outdir>   80 :block (6D) prior draws × 20 cells × (baseline + top targets).
 #   m2b_full838 <outdir>   80 :full838 (838D) prior draws × 20 cells × (baseline + top targets).
 #   m2b_post    <outdir>   80 thinned M15 posterior draws × 50 cells × (baseline + top targets).
@@ -76,6 +77,7 @@ const N_BLOCKS = envint("N_BLOCKS", 1)
 # Disjoint M2 exploratory seed ranges (all inside 0:(1000 * 2^32 - 1), disjoint from M15 & M4)
 const SEED_M2A_TRUTH_START = 16_100_000_001
 const SEED_M2A_NOM_START   = 16_100_000_101
+const SEED_M2A_FINE_START  = 16_100_000_201
 const SEED_M2B_BLOCK_BASE  = 16_200_000_000
 const SEED_M2B_FULL_BASE   = 16_300_000_000
 const SEED_M2B_POST_BASE   = 16_400_000_000
@@ -280,6 +282,114 @@ function stage_m2a(out)
         @printf("%-34s %5.2f %7.2f %7.2f %+6.1f%% %+6.1f%% %6.1f%% %6.1f%%\n",
                 r.target, r.dose, r.mean_min, r.med_min, r.pct_shift_mean,
                 r.pct_shift_paired, 100 * r.collapse_rate, 100 * r.cens180)
+    end
+end
+
+# ---------------------------------------------------------------------------------------
+# Stage: m2a_fine (fine-dose screen at u_true_pub + 3 in-block comparators)
+
+const FINE_SCHEDULE = [
+    ("ENO.kcatF",                          [0.68, 0.72, 0.76, 0.80]),
+    ("PYK.kcatF",                          [0.46, 0.50, 0.54, 0.58]),
+    ("PFK.kcatF",                          [0.70, 0.74, 0.78, 0.82]),
+    ("PGK.kcatF",                          [0.70, 0.75, 0.80]),
+    ("rep_restart.py:kcatrep",             [0.90, 0.93, 0.96]),
+    ("GLCpts4.Const1",                     [0.25, 0.35, 0.45, 0.50]),
+    ("URIabc.kcatF",                       [0.45, 0.50, 0.55]),
+    ("GAPD.kcatF",                         [0.50, 0.75, 0.90]),
+    ("PGI.kcatF",                          [0.50, 0.75, 0.90]),
+    ("TPI.kcatF",                          [0.50, 0.75, 0.90]),
+    ("ATPase.kcatF",                       [0.50, 0.75, 0.90]),
+    ("ADK1.kcatF",                         [0.50, 0.75, 0.90]),
+    # In-block comparators
+    ("translation_rate_restart.py:riboKcat", [0.25, 0.40, 0.55]),
+    ("CHOLt.Const1",                         [0.50, 0.70, 0.85]),
+    ("FBA.kcatF",                            [0.60, 0.75, 0.85]),
+]
+
+function stage_m2a_fine(out)
+    mkpath(out)
+    m = syn3a_model()
+    pnames = Set(syn3a_param_names(m))
+    sched = SMOKE ? FINE_SCHEDULE[1:2] : FINE_SCHEDULE
+    for (t, _) in sched
+        t in pnames || error("Target $t not found in syn3a_param_names()")
+    end
+
+    seeds = collect(SEED_M2A_FINE_START:(SEED_M2A_FINE_START + N_CELLS_M2A - 1))
+    arms = NamedTuple[]
+    push!(arms, (target = "baseline", dose = 0.0, in_m15_block = false,
+                 theta = copy(THETA_TRUE_PAIRS)))
+    for (t, doses) in sched
+        in_blk = t in SYN3A_M15_BLOCK
+        dlist = SMOKE ? doses[1:2] : doses
+        for dose in dlist
+            theta_i = intervene(Knockdown(Symbol(t), dose), m, THETA_TRUE_PAIRS)
+            push!(arms, (target = t, dose = dose, in_m15_block = in_blk, theta = theta_i))
+        end
+    end
+
+    say("M2a_fine screen: $(length(arms)) arms (baseline + $(length(arms) - 1) target×dose), " *
+        "$N_CELLS_M2A cells/arm @ $HORIZON_MIN min at u_true_pub (SMOKE=$SMOKE, threads=$(Threads.nthreads()))")
+    seeds_mat = repeat(reshape(seeds, N_CELLS_M2A, 1, 1), 1, 1, length(arms))
+    t0 = time()
+    res_all = run_batch_cells(m, Vector{Pair{Symbol, Float64}}[a.theta for a in arms], seeds_mat)
+    elapsed = time() - t0
+    say(@sprintf("M2a_fine finished %d cells in %.1f s (%.2f s/cell)",
+                 length(arms) * N_CELLS_M2A, elapsed, elapsed / (length(arms) * N_CELLS_M2A)))
+
+    base_cells = res_all[1]
+    base_st = arm_stats(base_cells)
+    rows = NamedTuple[]
+    for (idx, a) in enumerate(arms)
+        cells = res_all[idx]
+        st = a.dose == 0.0 ? base_st : arm_stats(cells; base_cells = base_cells)
+        pct_mean = 100.0 * (st.mean_min - base_st.mean_min) / base_st.mean_min
+        pct_med  = 100.0 * (st.med_min - base_st.med_min) / base_st.med_min
+        pct_pair = a.dose == 0.0 ? 0.0 : 100.0 * st.paired_mean_dt / base_st.mean_min
+        push!(rows, (; bg = :u_true_pub, a.target, a.dose, a.in_m15_block, st...,
+                     unpaired_shift_min = st.mean_min - base_st.mean_min,
+                     pct_shift_mean = pct_mean, pct_shift_med = pct_med,
+                     pct_shift_paired = pct_pair, cells))
+    end
+
+    tsv_path = joinpath(out, "m2a_fine_summary.tsv")
+    open(tsv_path, "w") do io
+        println(io, join(["bg", "target", "dose", "in_m15_block", "n", "n_doubled", "n_collapsed",
+                          "n_not_doubled", "n_ode_fail", "mean_min", "sd_min", "med_min",
+                          "unpaired_shift_min", "paired_mean_dt_min", "paired_med_dt_min",
+                          "pct_shift_mean", "pct_shift_med", "pct_shift_paired",
+                          "collapse_rate", "cens105", "cens120", "cens180",
+                          "ode_fail_rate", "n_failed_intervened"], '\t'))
+        for r in rows
+            println(io, join([
+                string(r.bg), r.target, @sprintf("%.2f", r.dose), string(r.in_m15_block),
+                string(r.n), string(r.n_doubled), string(r.n_collapsed),
+                string(r.n_not_doubled), string(r.n_ode_fail),
+                @sprintf("%.3f", r.mean_min), @sprintf("%.3f", r.sd_min), @sprintf("%.3f", r.med_min),
+                @sprintf("%+.3f", r.unpaired_shift_min),
+                @sprintf("%+.3f", r.paired_mean_dt), @sprintf("%+.3f", r.paired_med_dt),
+                @sprintf("%+.2f", r.pct_shift_mean), @sprintf("%+.2f", r.pct_shift_med),
+                @sprintf("%+.2f", r.pct_shift_paired),
+                @sprintf("%.3f", r.collapse_rate), @sprintf("%.3f", r.cens105),
+                @sprintf("%.3f", r.cens120), @sprintf("%.3f", r.cens180),
+                @sprintf("%.3f", r.ode_fail_rate), string(r.n_failed_intervened),
+            ], '\t'))
+        end
+    end
+
+    serialize(joinpath(out, "m2a_fine.jls"), (; meta = env_meta(), horizon_min = HORIZON_MIN,
+                                               n_cells = N_CELLS_M2A, schedule = sched,
+                                               u_true_pub = U_TRUE_PUB, seeds, elapsed_s = elapsed, rows))
+    say("Saved $tsv_path and $(joinpath(out, "m2a_fine.jls"))")
+
+    println("\n--- M2a_fine Screen Summary (u_true_pub) ---")
+    @printf("%-38s %4s %5s %7s %7s %7s %7s %7s %7s\n",
+            "Target", "Blk?", "Dose", "Mean", "Med", "%Shift", "%Pair", "Coll", "Cens180")
+    for r in rows
+        @printf("%-38s %4s %5.2f %7.2f %7.2f %+6.1f%% %+6.1f%% %6.1f%% %6.1f%%\n",
+                r.target, r.in_m15_block ? "yes" : "no", r.dose, r.mean_min, r.med_min,
+                r.pct_shift_mean, r.pct_shift_paired, 100 * r.collapse_rate, 100 * r.cens180)
     end
 end
 
@@ -636,6 +746,10 @@ function stage_m2_summarize(out)
         append!(all_seeds, m2a.seeds_true)
         append!(all_seeds, m2a.seeds_nom)
     end
+    if isfile(joinpath(out, "m2a_fine.jls"))
+        m2af = deserialize(joinpath(out, "m2a_fine.jls"))
+        append!(all_seeds, m2af.seeds)
+    end
     allunique(all_seeds) || error("Seed collision detected across M2 stages!")
     say("Seed disjointness verified across $(length(all_seeds)) unique cell seeds.")
 
@@ -799,6 +913,8 @@ function main()
 
     if stage == "m2a"
         stage_m2a(out)
+    elseif stage == "m2a_fine"
+        stage_m2a_fine(out)
     elseif stage == "m2b_block"
         run_m2b_stage(:m2b_block, out, cli_spec)
     elseif stage == "m2b_full838"
