@@ -19,8 +19,8 @@ using Random
 using Serialization: deserialize
 using MCMCChains: replacenames, Chains, setinfo
 using ForwardDiff
-using LinearAlgebra: rank, svd, svdvals, eigvals, I, cholesky, Symmetric, logdet, dot,
-                     Diagonal, mul!
+using LinearAlgebra: rank, svd, svdvals, eigvals, eigen, norm, issuccess, I, cholesky, Symmetric,
+                     logdet, dot, Diagonal, mul!
 using Statistics: quantile, mean, std, median, cov, var
 # KIM-233: the full syn3A model's whole-cell mean field.
 using SparseArrays: sparse, SparseMatrixCSC, nzrange, rowvals, nonzeros
@@ -124,6 +124,8 @@ include("predict_variance.jl")
 include("predict_trajectory.jl")
 # KIM-262: the full cell's `simulate` and its forward for `predict`, after both.
 include("organisms/syn3a/api.jl")
+# M15 (KIM-307): full-cell targeted mixed likelihood, segment-adjoint gradient, and NUTS.
+include("organisms/syn3a/inference/mixed.jl")
 include("boundary.jl")
 
 export InferParameter, free_params, rate_params, ic_params, obs_params,
