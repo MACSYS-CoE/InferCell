@@ -18,7 +18,30 @@ fi
 outdir=$(realpath -m "$1")
 what=${2:-m2a}
 cd "$(dirname "$(realpath "$0")")/../../.."
-source dev/scripts/launcher_guard.sh
+if [ -n "$(git branch -r --contains HEAD)" ]; then
+    source dev/scripts/launcher_guard.sh
+else
+    case "$outdir/" in */.worktrees/*|*/.claude/worktrees/*)
+        echo "outdir $outdir is inside a worktree" >&2; exit 1;; esac
+    wts=$(git worktree list --porcelain) || { echo "git worktree list failed" >&2; exit 1; }
+    while read -r wt; do
+        case "$outdir/" in "$wt"/*) echo "outdir $outdir is inside the worktree $wt" >&2; exit 1;; esac
+    done < <(printf '%s\n' "$wts" | sed -n 's/^worktree //p')
+    st=$(git status --porcelain -- :/src :/test :/dev/scripts :/Project.toml :/Manifest.toml) ||
+        { echo "git status failed" >&2; exit 1; }
+    if [ -n "$st" ]; then
+        echo "the tree is dirty; commit changes before launching" >&2; exit 1
+    fi
+    echo "WARNING: HEAD $(git rev-parse --short HEAD) is local (not on a remote branch); launching locally committed code." >&2
+    mkdir -p "$outdir/logs"
+    feats=$(sinfo -h -N -o '%N %f') || { echo "sinfo failed" >&2; exit 1; }
+    excluded=$({ printf '%s\n' dave148 dave149 gina18
+                 awk '$2 ~ /(^|,)turin(,|$)/ { print $1 }' <<< "$feats"; } | sort -u | paste -sd, -)
+    nodes=(--partition=milan --exclude="$excluded")
+    sub() { sbatch --parsable "${nodes[@]}" --ntasks=1 --output="$outdir/logs/%x_%j.log" "$@"; }
+    record() { printf '%s\t%s\n' "$1" "$2" >> "$outdir/jobs.tsv"; }
+    run='if [ -f test/julia_env.sh ]; then source test/julia_env.sh; else unset JULIA_DEPOT_PATH JULIA_PKG_OFFLINE; module load julia/1.10.5; fi; OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} julia --project'
+fi
 
 smoke=${SMOKE:-0}
 targets=${M2B_TARGETS:-}
