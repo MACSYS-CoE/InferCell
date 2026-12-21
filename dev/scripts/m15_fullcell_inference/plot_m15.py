@@ -59,10 +59,13 @@ def plot_f4a(outdir, figdir):
         lo = min(pmu - 2.3 * psd, xt - 3 * sd, samp.min() - 2 * sd)
         hi = max(pmu + 2.3 * psd, xt + 3 * sd, samp.max() + 2 * sd)
         # If posterior is very tight, plot prior across full range and zoom inset or clean range
-        span_post = max(hi - lo, 6 * sd)
-        xgrid = np.linspace(lo, hi, 400)
+        # Combine prior-wide grid with fine posterior grid so narrow PSIS-IS curves do not alias
+        xgrid = np.unique(np.concatenate([
+            np.linspace(lo, hi, 400),
+            np.linspace(max(lo, mu - 6.0 * sd), min(hi, mu + 6.0 * sd), 200),
+        ]))
 
-        # Prior density (scaled softly on secondary axis if posterior is >10x sharper)
+        # Prior density
         prior_y = normal_pdf(xgrid, pmu, psd)
         ax.hist(samp, bins=28, density=True, color="#2b6cb0", alpha=0.55,
                 edgecolor="white", linewidth=0.5, label="NUTS posterior")
@@ -72,8 +75,7 @@ def plot_f4a(outdir, figdir):
         ax.plot(xgrid, normal_pdf(xgrid, is_mu, is_sd), color="#1a365d",
                 linestyle="--", linewidth=1.2, label="PSIS-IS")
 
-        ymax = ax.get_ylim()[1]
-        # Plot prior on same scale (or annotate if much flatter)
+        # Plot prior on same scale
         ax.plot(xgrid, prior_y, color="#718096", linewidth=1.4, linestyle=":", label="Prior")
         ax.axvline(xt, color="#c53030", linewidth=2.0, label="Truth")
         ax.axvspan(q05, q95, color="#2b6cb0", alpha=0.14)
@@ -90,8 +92,12 @@ def plot_f4a(outdir, figdir):
         if contr > 95.0:
             z_lo = min(xt, samp.min()) - 2.0 * sd
             z_hi = max(xt, samp.max()) + 2.0 * sd
-            axins = ax.inset_axes([0.55, 0.48, 0.42, 0.46])
+            z_grid = np.linspace(z_lo, z_hi, 200)
+            peak_frac = (mu - lo) / max(hi - lo, 1e-12)
+            inset_rect = [0.05, 0.14, 0.45, 0.44] if peak_frac > 0.55 else [0.54, 0.44, 0.43, 0.48]
+            axins = ax.inset_axes(inset_rect)
             axins.hist(samp, bins=20, density=True, color="#2b6cb0", alpha=0.65, edgecolor="white", linewidth=0.3)
+            axins.plot(z_grid, normal_pdf(z_grid, is_mu, is_sd), color="#1a365d", linestyle="--", linewidth=1.1)
             axins.axvline(xt, color="#c53030", linewidth=1.5)
             axins.axvspan(q05, q95, color="#2b6cb0", alpha=0.18)
             axins.set_xlim(z_lo, z_hi)
@@ -167,8 +173,10 @@ def plot_f4b(outdir, figdir):
         ax.tick_params(labelsize=7.5)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        if idx >= (nrows - 1) * ncols:
+        if idx + ncols >= n_pools:
             ax.set_xlabel("Time (min)", fontsize=8)
+        if idx % ncols == 0:
+            ax.set_ylabel("Counts", fontsize=8)
 
     for idx in range(n_pools, len(axes_flat)):
         ax = axes_flat[idx]

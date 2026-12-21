@@ -791,7 +791,9 @@ end
 
 """
     syn3a_map_optimize(s; x0 = syn3a_mixed_prior_median(s), maxiters = 60, m_hist = 10,
-                       g_tol = 1e-3, f_reltol = 1e-9, x_tol = 1e-5, verbose = false)
+                       g_tol = 1e-2, f_reltol = 1e-11, x_tol = 1e-6,
+                       max_step_init = 0.2, max_step_cap = 0.4,
+                       threaded_ls = Threads.nthreads() > 1, verbose = false)
         -> NamedTuple
 
 Box-constrained L-BFGS maximisation of `syn3a_mixed_logdensity(s, x)` using exact adjoint
@@ -829,15 +831,16 @@ function syn3a_map_optimize(s::Syn3AMixedSetup;
             Threads.@threads :dynamic for idx in eachindex(cands)
                 lps[idx] = syn3a_mixed_logdensity(s, cands[idx])
             end
+            nevals += length(cands)
         else
             for idx in eachindex(cands)
                 lps[idx] = syn3a_mixed_logdensity(s, cands[idx])
+                nevals += 1
                 if isfinite(lps[idx]) && lps[idx] >= lp_cur + 1e-4 * dot(g_cur, cands[idx] .- x_cur)
                     break
                 end
             end
         end
-        nevals += length(cands)
         # Prefer the highest log-density strictly above lp_cur (robust to steep ridges).
         best_val, best_idx = findmax(lps)
         if isfinite(best_val) && best_val > lp_cur
@@ -1012,7 +1015,7 @@ function syn3a_laplace_hessian(s::Syn3AMixedSetup, x_map::AbstractVector{<:Real}
 end
 
 """
-    syn3a_sample_nuts(s; rng, x0, n_samples, n_adapts = div(n_samples, 3),
+    syn3a_sample_nuts(s; rng, x0, n_samples, n_adapts = div(n_samples, 2),
                       metric = nothing, adapt_metric = (metric === nothing),
                       step_size = nothing, max_initial_step = 0.5,
                       target_accept = 0.8, max_depth = 10,

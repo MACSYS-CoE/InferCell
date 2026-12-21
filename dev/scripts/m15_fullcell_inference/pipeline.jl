@@ -464,7 +464,7 @@ function stage_chain(out, k::Int)
 
     seed = SEED_CHAIN_BASE + k
     rng = Xoshiro(seed)
-    # Overdispersed start drawn from N(x_map, 0.5^2 * Σ), clamped inside support box.
+    # Jittered start drawn from N(x_map, 0.5^2 * Σ), clamped inside support box.
     lo, hi = syn3a_mixed_box(s)
     q_start = MvNormal(lap.x_map, Symmetric(0.25 .* lap.Σ))
     x0 = copy(lap.x_map)
@@ -612,6 +612,7 @@ function stage_ppc(out)
             end
             n_ode_fail_ppc[di] = nfail
             nok = N_CELLS - nfail
+            nok > 0 || error("all $N_CELLS PPC cells failed ODE for posterior draw $di")
             xbar = p_sum ./ nok
             bulk_lat_ppc[di, :, :] .= xbar
             σ_d = exp(draws[di, D])

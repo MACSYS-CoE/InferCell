@@ -47,8 +47,8 @@ sub_chain() {
     [ -n "$dep" ] && depflag="--dependency=afterok:$dep"
     local wall=$([ "$smoke" = 1 ] && echo "02:00:00" || echo "48:00:00")
     local id
-    id=$(sub "$ex" $depflag --cpus-per-task=2 --mem=16G --time=$wall --job-name=m15_ch$k \
-             --wrap "$jl --threads=2 --gcthreads=1,1 $script chain $outdir $k")
+    id=$(sub "$ex" $depflag --cpus-per-task=1 --mem=16G --time=$wall --job-name=m15_ch$k \
+             --wrap "$jl --threads=1 $script chain $outdir $k")
     record "chain_$k" "$id"
     echo "$id"
 }
