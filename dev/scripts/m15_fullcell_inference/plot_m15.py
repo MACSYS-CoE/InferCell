@@ -82,7 +82,7 @@ def plot_f4a(outdir, figdir):
         ax.set_yticks([])
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        badge = f"contr {contr:.1f}%\nR̂={rhat:.3f}, ESS={ess:.0f}\n90% CI: {'hit' if in90 else 'miss'}"
+        badge = f"contr {contr:.1f}%\n$\\hat{{R}}$={rhat:.3f}, ESS={ess:.0f}\n90% CI: {'hit' if in90 else 'miss'}"
         ax.text(0.03, 0.96, badge, transform=ax.transAxes, va="top", ha="left",
                 fontsize=7.5, bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#cbd5e0", alpha=0.9))
 
@@ -103,13 +103,17 @@ def plot_f4a(outdir, figdir):
     ax_leg.axis("off")
     handles, labels = axes_flat[0].get_legend_handles_labels()
     ax_leg.legend(handles, labels, loc="upper left", frameon=True, fontsize=9.5)
-    n_hit = sum(1 for r in summary[:6] if r["in90"] == "true")
-    ax_leg.text(0.02, 0.38,
+    n_hit90 = sum(1 for r in summary[:6] if r["in90"] == "true")
+    n_hit95 = sum(1 for r in summary[:6] if r["in95"] == "true")
+    max_rhat = max(float(r["rhat"]) for r in summary)
+    min_ess = min(float(r["ess_bulk"]) for r in summary)
+    ax_leg.text(0.02, 0.42,
                 f"Full JCVI-syn3A (2,661 species)\n"
-                f"6-param block + σ_b (R1 NUTS)\n"
+                f"6-param block + $\\sigma_b$ (R1 NUTS)\n"
                 f"50 cells × 52 min, 17 bulk + 455 mRNAs\n"
-                f"Truth in 90% CI: {n_hit}/6 block params",
-                transform=ax_leg.transAxes, va="top", fontsize=9,
+                f"Truth in 90% / 95% CI: {n_hit90}/6, {n_hit95}/6 block\n"
+                f"max $\\hat{{R}}$ = {max_rhat:.4f}, min ESS = {min_ess:.0f}, 0 div",
+                transform=ax_leg.transAxes, va="top", fontsize=8.8,
                 bbox=dict(boxstyle="round,pad=0.4", fc="#f7fafc", ec="#cbd5e0"))
 
     fig.suptitle("F4A: Full-Cell Targeted Posterior vs. Prior (JCVI-syn3A)", fontsize=12, fontweight="bold")

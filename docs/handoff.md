@@ -1,6 +1,22 @@
 # Handoff
 
-## Latest: KIM-234, the full-cell block gradient in `src/` (2026-12-20)
+## Latest: M15, targeted Bayesian inference on the full JCVI-syn3A cell (2026-12-21)
+
+**State:** branch `tomkimpson/m15-full-cell-inference`, worktree `.worktrees/m15`, PR open (ready for review). **Gate 5 PASS.** KIM-191, KIM-307, KIM-308, KIM-309 done; KIM-192 (M16 forward prediction & intervention) unblocked. Result note: `dev/scripts/m15_fullcell_inference/result.md`; figures: `dev/scripts/m15_fullcell_inference/figures/f4{a_posterior,b_ppc_bulk}.{pdf,png}`; archive with verified `SHA256SUMS` (30 files): `/fred/oz022/tkimpson/infercell-m15-archive-2026-12-20/`.
+
+- **In `src/`:**
+  - `src/organisms/syn3a/inference/mixed.jl` (KIM-307): full-cell route R1 composite likelihood (`syn3a_mixed_setup`, `syn3a_mixed_logdensity`, `syn3a_mixed_logdensity_and_gradient`), exact closed-form 60 s Binomial–Poisson birth-death transcript factor over collapsed `(a, y, count)` sufficient statistics (~5 ms across 455 genes × 50 cells × 51 transitions), native-engine reference `(δ, S, R)` (`syn3a_reference_ensemble`, `syn3a_delta_S_R`), parallel line-search L-BFGS MAP (`syn3a_map_optimize`), exact threaded central-FD Hessian (`syn3a_laplace_hessian`), and dense-metric `AdvancedHMC` NUTS (`syn3a_sample_nuts`).
+  - `src/organisms/syn3a/mean_field/{whole_cell,adjoint}.jl` (KIM-308): opt-in live intra-minute dNTP saturation (`dntp_throttle_K = 50.0` in `syn3a_mixed_setup`, default `0.0` keeps KIM-233/KIM-234 bitwise unchanged; declared as `:live_dntp_saturation` in `route_declarations`) with exact analytic Jacobian and `inv_s0` segment-adjoint pullback, eliminating a chaotic 60 s `M_dttp_c` Nyquist sawtooth (`max_all_sens` `1.66e+07 → 2.55e+02`, ~35% faster ODE solves).
+- **Tests:** `test/syn3a/inference/test_syn3a_mixed.jl` 64/64 pass (job `24699307`, adjoint vs central FD `2.1e-9–2.97e-9`); 52-min full-cell adjoint vs FD `6.76e-7` at `x_true` and `1.56e-6` at dNTP-throttled `x_bad` (job `24697402`); KIM-233 98/98 and KIM-234 14/14 pass unchanged (job `24697393`).
+- **Posterior of record & Gate 5 (50 cells × 52 min, 17 bulk pools + 455 mRNAs, `gSD = 1.3`, 4 NUTS chains × (50 warmup + 300 draws), jobs `24667675`, `24716436`–`37`, `24757642`–`47`):**
+  - **Convergence:** max `R̂ = 1.0079` (≤ 1.02), min bulk ESS `= 1,855` (≥ 100), min tail ESS `= 721`, **0** post-warmup divergences, `6.25` leapfrog steps/draw.
+  - **Native-engine PPC (`200 × 50 = 10,000` cells, 0 ODE failures):** `17 / 884` (`1.92%`, ≤ 5%) bulk rows outside 99% band (`4.41%` outside 95%, `10.41%` outside 90%); `1.23%` of 455-gene mRNA means outside 99% band.
+  - **Recovery & cross-check:** `97.4%–100.0%` prior variance contraction; 6/7 parameters inside 95% CI (5/7 inside 90% CI; `rnaPolKcat` `1.9%` relative error at `SD = 0.0050`). PSIS Laplace-IS (`k̂ = 0.105`, `ESS = 1,893.5 / 2,000`) agrees with NUTS to `≤ 0.053` SD on every parameter.
+  - **KIM-225 Jensen `R(θ_ref)` ablation:** essential on the full cell (`noR` `RMS |z| = 8.48` vs `withR` `1.74`, `+508` nats).
+  - **Measured T1 compute (`sacct`):** `81.6` active / `199.6` allocated CPU-h for full NUTS inference (`12.8` active / `60.8` allocated CPU-h for Laplace + PSIS-IS); `130.4` active / `298.8` allocated CPU-h end-to-end including 10,000-cell native PPC.
+- **Next:** KIM-192 (M16 out-of-sample doubling-time & intervention prediction using M15's archived posterior on held-out `52–105 min`).
+
+## Earlier: KIM-234, the full-cell block gradient in `src/` (2026-12-20)
 
 **State:** branch `tomkimpson/kim-234-gradients-for-the-full-cell-block-in-src`, worktree
 `.worktrees/kim-234`, PR #249, merged with a merge commit after Tom closed (e2) on
