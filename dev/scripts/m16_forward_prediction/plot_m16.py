@@ -124,12 +124,13 @@ def plot_f4c(outdir, figdir):
             rng = np.random.default_rng(1600 + pos)
             ax_sk.scatter(pos + rng.uniform(-0.12, 0.12, len(arr)), arr,
                           s=14, color=col, alpha=0.85, zorder=4)
-        ax_sk.text(pos, max(0.05, q75 + 0.03), f"{q50:.2f}", ha="center", va="bottom",
-                   fontsize=7.5, fontweight="bold")
+        ax_sk.text(pos, min(1.07, max(0.05, q75 + 0.03)), f"{q50:.2f}", ha="center", va="bottom",
+                   fontsize=7.5, fontweight="bold",
+                   bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
     ax_sk.axhline(0.0, color="#a0aec0", linestyle=":", linewidth=1.0)
     ax_sk.set_xticks(range(1, len(skill_groups) + 1))
     ax_sk.set_xticklabels(labels_sk, fontsize=7.5)
-    ax_sk.set_ylim(-0.35, 1.15)
+    ax_sk.set_ylim(-0.30, 1.18)
     ax_sk.set_ylabel(r"Time-aggregated $\mathrm{Skill}_{\mathrm{species}}$ (53–105 min)", fontsize=8.5)
     ax_sk.set_title("Per-Species CRPS Skill (Median & IQR)", fontsize=10, fontweight="bold")
     ax_sk.spines["top"].set_visible(False)
@@ -339,7 +340,7 @@ def plot_f4d(outdir, figdir):
 
         vrf_t = _f(row["vrf_theta"])
         vrf_tot = _f(row["vrf_total"])
-        vrf_annotations.append((cursor + 1.0, max(vt_pr + s2_pr, vt_po + s2_po, s2_or), vrf_t, vrf_tot))
+        vrf_annotations.append((cursor + 1.35, max(vt_po + s2_po + se_po, s2_or + se_or), vrf_t, vrf_tot))
         cursor += 3.0 + group_gap
 
     xs_arr = np.array(x_positions)
