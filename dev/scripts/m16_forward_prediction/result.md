@@ -45,7 +45,7 @@ Scored over all `53` held-out minutes (`t = 53..105 min`) across `474` recorded 
 
 ## 3. F4D: Doubling Time & `CHOLt.Const1@0.55` Uncertainty Decomposition
 
-Evaluated at `horizon = 180 min` (`10,800 s`, early-stop enabled) with `0` ODE failures across all `35,000` paired cell runs (`70,000` total single-arm simulations):
+Evaluated at `horizon = 180 min` (`10,800 s`, early-stop enabled) with `0` ODE failures across all `17,500` paired cell runs (`35,000` total single-arm simulations):
 
 ### 3.1 Summary & Survivorship Bias Audit
 
@@ -54,6 +54,8 @@ Evaluated at `horizon = 180 min` (`10,800 s`, early-stop enabled) with `0` ODE f
 | Prior (`100 × 50`) | `102.94` | `114.25` | `+11.30` | `+12.09` | `37.1%` | `39.5%` | `676` | `0.0% / 0.1%` | `0 / 0` |
 | Posterior (`200 × 50`) | `100.51` | `127.93` | **`+27.43`** | **`+27.48`** | `2.7%` | `11.4%` | `1,114` | `0.0% / 0.0%` | `0 / 0` |
 | Oracle (`50 × 50` @ `θ_true`) | `99.74` | `126.05` | **`+26.31`** | **`+26.32`** | `2.3%` | `9.6%` | `238` | `0.0% / 0.0%` | `0 / 0` |
+
+*Note: Table 3.1 reports cell-pooled means (`127.93` / `+27.48` posterior; `102.94 / 114.25 / +12.09` prior), whereas `f4d_summary.tsv`, the headline, and F4D report unweighted draw-means (`127.94` / `+27.47` posterior; `102.27 / 114.76 / +12.06` prior), differing slightly due to varying healthy cell counts `n_d` under collapse.*
 
 ### 3.2 Variance Decomposition, VRF & Predictive Accuracy (`min²` / `min`)
 
