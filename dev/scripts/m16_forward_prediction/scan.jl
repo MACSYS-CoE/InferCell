@@ -7,6 +7,7 @@
 # Stages:
 #   m2a         <outdir>   Screen candidate Option A targets × doses at u_true_pub & nominal.
 #   m2a_fine    <outdir>   Fine-dose screen at u_true_pub (out-of-block + 3 in-block comparators).
+#   m2a_lipid   <outdir>   Lipid/membrane/uptake & kcat_cap screen at u_true_pub.
 #   m2b_block   <outdir>   80 :block (6D) prior draws × 20 cells × (baseline + top targets).
 #   m2b_full838 <outdir>   80 :full838 (838D) prior draws × 20 cells × (baseline + top targets).
 #   m2b_post    <outdir>   80 thinned M15 posterior draws × 50 cells × (baseline + top targets).
@@ -78,6 +79,7 @@ const N_BLOCKS = envint("N_BLOCKS", 1)
 const SEED_M2A_TRUTH_START = 16_100_000_001
 const SEED_M2A_NOM_START   = 16_100_000_101
 const SEED_M2A_FINE_START  = 16_100_000_201
+const SEED_M2A_LIPID_START = 16_100_000_301
 const SEED_M2B_BLOCK_BASE  = 16_200_000_000
 const SEED_M2B_FULL_BASE   = 16_300_000_000
 const SEED_M2B_POST_BASE   = 16_400_000_000
@@ -307,36 +309,52 @@ const FINE_SCHEDULE = [
     ("FBA.kcatF",                            [0.60, 0.75, 0.85]),
 ]
 
-function stage_m2a_fine(out)
+const LIPID_SCHEDULE = [
+    ("SMuptake.Kcat_R",                      [0.50, 0.75, 0.90]),
+    ("PCuptake.Kcat_R",                      [0.50, 0.75, 0.90]),
+    ("TAGt.Kcat_R",                          [0.50, 0.75, 0.90]),
+    ("PGSA.kcatF",                           [0.50, 0.75, 0.90]),
+    ("DASYN.kcatF",                          [0.50, 0.75, 0.90]),
+    ("PGPP.kcatF",                           [0.50, 0.75, 0.90]),
+    ("CLPNS.kcatF",                          [0.50, 0.75, 0.90]),
+    ("FAKr.kcatF",                           [0.50, 0.75, 0.90]),
+    ("DAGGALT.kcatF",                        [0.50, 0.75, 0.90]),
+    ("MinCell_restart.py:538:kcat_cap",      [0.50, 0.75, 0.90]),
+    # In-block comparators
+    ("CHOLt.Const1",                         [0.55]),
+    ("translation_rate_restart.py:riboKcat", [0.50]),
+]
+
+function run_schedule_screen(out, tag::String, sched_in, seed_start::Int)
     mkpath(out)
     m = syn3a_model()
     pnames = Set(syn3a_param_names(m))
-    sched = SMOKE ? FINE_SCHEDULE[1:2] : FINE_SCHEDULE
+    sched = SMOKE ? sched_in[1:2] : sched_in
     for (t, _) in sched
         t in pnames || error("Target $t not found in syn3a_param_names()")
     end
 
-    seeds = collect(SEED_M2A_FINE_START:(SEED_M2A_FINE_START + N_CELLS_M2A - 1))
+    seeds = collect(seed_start:(seed_start + N_CELLS_M2A - 1))
     arms = NamedTuple[]
     push!(arms, (target = "baseline", dose = 0.0, in_m15_block = false,
                  theta = copy(THETA_TRUE_PAIRS)))
     for (t, doses) in sched
         in_blk = t in SYN3A_M15_BLOCK
-        dlist = SMOKE ? doses[1:2] : doses
+        dlist = SMOKE ? doses[1:min(2, length(doses))] : doses
         for dose in dlist
             theta_i = intervene(Knockdown(Symbol(t), dose), m, THETA_TRUE_PAIRS)
             push!(arms, (target = t, dose = dose, in_m15_block = in_blk, theta = theta_i))
         end
     end
 
-    say("M2a_fine screen: $(length(arms)) arms (baseline + $(length(arms) - 1) target×dose), " *
+    say("$(tag) screen: $(length(arms)) arms (baseline + $(length(arms) - 1) target×dose), " *
         "$N_CELLS_M2A cells/arm @ $HORIZON_MIN min at u_true_pub (SMOKE=$SMOKE, threads=$(Threads.nthreads()))")
     seeds_mat = repeat(reshape(seeds, N_CELLS_M2A, 1, 1), 1, 1, length(arms))
     t0 = time()
     res_all = run_batch_cells(m, Vector{Pair{Symbol, Float64}}[a.theta for a in arms], seeds_mat)
     elapsed = time() - t0
-    say(@sprintf("M2a_fine finished %d cells in %.1f s (%.2f s/cell)",
-                 length(arms) * N_CELLS_M2A, elapsed, elapsed / (length(arms) * N_CELLS_M2A)))
+    say(@sprintf("%s finished %d cells in %.1f s (%.2f s/cell)",
+                 tag, length(arms) * N_CELLS_M2A, elapsed, elapsed / (length(arms) * N_CELLS_M2A)))
 
     base_cells = res_all[1]
     base_st = arm_stats(base_cells)
@@ -353,7 +371,7 @@ function stage_m2a_fine(out)
                      pct_shift_paired = pct_pair, cells))
     end
 
-    tsv_path = joinpath(out, "m2a_fine_summary.tsv")
+    tsv_path = joinpath(out, "$(tag)_summary.tsv")
     open(tsv_path, "w") do io
         println(io, join(["bg", "target", "dose", "in_m15_block", "n", "n_doubled", "n_collapsed",
                           "n_not_doubled", "n_ode_fail", "mean_min", "sd_min", "med_min",
@@ -378,12 +396,12 @@ function stage_m2a_fine(out)
         end
     end
 
-    serialize(joinpath(out, "m2a_fine.jls"), (; meta = env_meta(), horizon_min = HORIZON_MIN,
-                                               n_cells = N_CELLS_M2A, schedule = sched,
-                                               u_true_pub = U_TRUE_PUB, seeds, elapsed_s = elapsed, rows))
-    say("Saved $tsv_path and $(joinpath(out, "m2a_fine.jls"))")
+    serialize(joinpath(out, "$(tag).jls"), (; meta = env_meta(), horizon_min = HORIZON_MIN,
+                                            n_cells = N_CELLS_M2A, schedule = sched,
+                                            u_true_pub = U_TRUE_PUB, seeds, elapsed_s = elapsed, rows))
+    say("Saved $tsv_path and $(joinpath(out, "$(tag).jls"))")
 
-    println("\n--- M2a_fine Screen Summary (u_true_pub) ---")
+    println("\n--- $(tag) Screen Summary (u_true_pub) ---")
     @printf("%-38s %4s %5s %7s %7s %7s %7s %7s %7s\n",
             "Target", "Blk?", "Dose", "Mean", "Med", "%Shift", "%Pair", "Coll", "Cens180")
     for r in rows
@@ -392,6 +410,9 @@ function stage_m2a_fine(out)
                 r.pct_shift_mean, r.pct_shift_paired, 100 * r.collapse_rate, 100 * r.cens180)
     end
 end
+
+stage_m2a_fine(out)  = run_schedule_screen(out, "m2a_fine",  FINE_SCHEDULE,  SEED_M2A_FINE_START)
+stage_m2a_lipid(out) = run_schedule_screen(out, "m2a_lipid", LIPID_SCHEDULE, SEED_M2A_LIPID_START)
 
 # ---------------------------------------------------------------------------------------
 # Target selection helper for m2b stages
@@ -750,6 +771,10 @@ function stage_m2_summarize(out)
         m2af = deserialize(joinpath(out, "m2a_fine.jls"))
         append!(all_seeds, m2af.seeds)
     end
+    if isfile(joinpath(out, "m2a_lipid.jls"))
+        m2al = deserialize(joinpath(out, "m2a_lipid.jls"))
+        append!(all_seeds, m2al.seeds)
+    end
     allunique(all_seeds) || error("Seed collision detected across M2 stages!")
     say("Seed disjointness verified across $(length(all_seeds)) unique cell seeds.")
 
@@ -915,6 +940,8 @@ function main()
         stage_m2a(out)
     elseif stage == "m2a_fine"
         stage_m2a_fine(out)
+    elseif stage == "m2a_lipid"
+        stage_m2a_lipid(out)
     elseif stage == "m2b_block"
         run_m2b_stage(:m2b_block, out, cli_spec)
     elseif stage == "m2b_full838"

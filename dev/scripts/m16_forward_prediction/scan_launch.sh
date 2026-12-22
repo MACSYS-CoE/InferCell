@@ -5,6 +5,7 @@
 # what:
 #   m2a          precompile → m2a target/dose screen (~7 active CPU-h)
 #   m2a_fine     fine-dose screen at u_true_pub (~6 active CPU-h)
+#   m2a_lipid    lipid/membrane/uptake & kcat_cap screen at u_true_pub (~3-4 active CPU-h)
 #   m2b          m2b_block (2 blocks) + m2b_full838 (2 blocks) + m2b_post (4 blocks) → m2_summarize
 #   m2b_block    6D prior draws × 20 cells × (baseline + top targets) in 2 blocks
 #   m2b_full838  838D prior draws × 20 cells × (baseline + top targets) in 2 blocks
@@ -13,7 +14,7 @@
 #   all          precompile → m2a → m2b_* → m2_summarize
 set -euo pipefail
 if [ $# -lt 1 ]; then
-    echo "Usage: $0 <outdir> [m2a|m2a_fine|m2b|m2b_block|m2b_full838|m2b_post|m2_summarize|all]" >&2
+    echo "Usage: $0 <outdir> [m2a|m2a_fine|m2a_lipid|m2b|m2b_block|m2b_full838|m2b_post|m2_summarize|all]" >&2
     exit 1
 fi
 outdir=$(realpath -m "$1")
@@ -98,9 +99,9 @@ m2a)
     wall_a=$([ "$smoke" = 1 ] && echo "00:30:00" || echo "02:00:00")
     sub_stage m2a m2a 32 64G "$wall_a" "$pre" 1 1 >/dev/null
     ;;
-m2a_fine)
+m2a_fine|m2a_lipid)
     wall_a=$([ "$smoke" = 1 ] && echo "00:30:00" || echo "02:00:00")
-    sub_stage m2a_fine m2a_fine 32 64G "$wall_a" "" 1 1 >/dev/null
+    sub_stage "$what" "$what" 32 64G "$wall_a" "" 1 1 >/dev/null
     ;;
 m2b)
     submit_m2b ""
