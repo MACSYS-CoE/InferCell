@@ -50,6 +50,8 @@ envint(k, d) = (v = strip(get(ENV, k, "")); isempty(v) ? d : parse(Int, v))
 
 const SHORT_NAMES = ["riboKcat", "mRNA_deg", "rnaPolKcat", "CHOLt", "FAt", "FBA", "sigma_b"]
 
+const N_INIT_GRID = envint("N_INIT_GRID", SMOKE ? 16 : 48)
+const N_CAND_REF  = envint("N_CAND_REF",  SMOKE ? 12 : 48)
 const N_REF_INIT  = envint("N_REF_INIT",  SMOKE ? 12 : 200)
 const N_REF       = envint("N_REF",       SMOKE ? 16 : 400)
 const N_IS        = envint("N_IS",        SMOKE ? 40 : 2000)
@@ -204,7 +206,8 @@ function stage_pass1(out::AbstractString, r::Int)
     x_init = copy(x0)
     x_init[end] = log(0.5)
     say("Rung $r Pass 1a: running δ=0, R=1 MAP starting from prior median (init σ_b=0.5)...")
-    t_map1a = @elapsed mp1a = syn3a_map_optimize(s1; x0 = x_init, maxiters = SMOKE ? 12 : 60,
+    t_map1a = @elapsed mp1a = syn3a_map_optimize(s1; x0 = x_init,
+                                                 maxiters = SMOKE ? 12 : (r == 1 ? 60 : 30),
                                                  g_tol = 1e-1, f_reltol = 1e-11, verbose = true)
     say(@sprintf("Rung %d Pass 1a MAP done in %.1f s (%d iters, %d evals, converged=%s, lp=%.3f)",
                  r, t_map1a, mp1a.iters, mp1a.nevals, mp1a.converged, mp1a.lp))
@@ -214,16 +217,77 @@ function stage_pass1(out::AbstractString, r::Int)
     end
     flush(stdout)
 
+    candidates = NamedTuple[]
+    x_fp_start_pt = copy(mp1a.x)
+    selected_cand = "std"
+
+    if r >= 2
+        # Candidate 1 ("std"): center Pass 1a MAP with N_INIT_GRID cells -> 18-iter polish ->
+        # re-center with N_CAND_REF cells -> 10-iter polish for apples-to-apples centered lp.
+        say("Rung $r Pass 1 candidate [std]: simulating $N_INIT_GRID cells at MAP1a...")
+        std_seeds1 = next_ref_seeds(N_INIT_GRID)
+        runs_std1 = syn3a_reference_ensemble(s1, mp1a.x, std_seeds1; threaded = true)
+        dsr_std1 = syn3a_delta_S_R(s1, mp1a.x, runs_std1; C = C_data)
+        s_std1 = syn3a_with_reference(s1, dsr_std1.delta, dsr_std1.S;
+                                      rate_ratio = eff_rate_ratio(dsr_std1.rate_ratio))
+        x_std0 = copy(mp1a.x); x_std0[end] = log(0.25)
+        mp_std1 = syn3a_map_optimize(s_std1; x0 = x_std0, maxiters = SMOKE ? 10 : 18,
+                                     g_tol = 1e-1, f_reltol = 1e-11, verbose = false)
+        std_seeds2 = next_ref_seeds(N_CAND_REF)
+        runs_std2 = syn3a_reference_ensemble(s1, mp_std1.x, std_seeds2; threaded = true)
+        dsr_std2 = syn3a_delta_S_R(s1, mp_std1.x, runs_std2; C = C_data)
+        s_std2 = syn3a_with_reference(s1, dsr_std2.delta, dsr_std2.S;
+                                      rate_ratio = eff_rate_ratio(dsr_std2.rate_ratio))
+        mp_std2 = syn3a_map_optimize(s_std2; x0 = mp_std1.x, maxiters = SMOKE ? 6 : 10,
+                                     g_tol = 5e-2, f_reltol = 1e-11, verbose = false)
+        push!(candidates, (; name = "std", lp = mp_std2.lp, x = copy(mp_std2.x), iters = mp_std1.iters + mp_std2.iters))
+
+        # Candidates 2 & 3: symmetric truth-blind riboKcat sweep (-0.4, +0.4) centered with N_CAND_REF cells.
+        for ribo in (-0.4, 0.4)
+            cname = @sprintf("ribo=%+.1f", ribo)
+            xk = copy(x0)
+            xk[1] = ribo
+            xk[end] = log(0.25)
+            say("Rung $r Pass 1 candidate [$cname]: simulating $N_CAND_REF cells at x0=$xk...")
+            c_seeds1 = next_ref_seeds(N_CAND_REF)
+            runs_c1 = syn3a_reference_ensemble(s1, xk, c_seeds1; threaded = true)
+            dsr_c1 = syn3a_delta_S_R(s1, xk, runs_c1; C = C_data)
+            s_c1 = syn3a_with_reference(s1, dsr_c1.delta, dsr_c1.S;
+                                        rate_ratio = eff_rate_ratio(dsr_c1.rate_ratio))
+            mp_c1 = syn3a_map_optimize(s_c1; x0 = xk, maxiters = SMOKE ? 10 : 22,
+                                       g_tol = 1e-1, f_reltol = 1e-11, verbose = false)
+            c_seeds2 = next_ref_seeds(N_CAND_REF)
+            runs_c2 = syn3a_reference_ensemble(s1, mp_c1.x, c_seeds2; threaded = true)
+            dsr_c2 = syn3a_delta_S_R(s1, mp_c1.x, runs_c2; C = C_data)
+            s_c2 = syn3a_with_reference(s1, dsr_c2.delta, dsr_c2.S;
+                                        rate_ratio = eff_rate_ratio(dsr_c2.rate_ratio))
+            mp_c2 = syn3a_map_optimize(s_c2; x0 = mp_c1.x, maxiters = SMOKE ? 6 : 10,
+                                       g_tol = 5e-2, f_reltol = 1e-11, verbose = false)
+            push!(candidates, (; name = cname, lp = mp_c2.lp, x = copy(mp_c2.x), iters = mp_c1.iters + mp_c2.iters))
+        end
+
+        say("Rung $r Pass 1 candidate comparison (self-consistent centered lp):")
+        for cand in candidates
+            xs_str = join([@sprintf("%+.3f", xi) for xi in cand.x], ", ")
+            say(@sprintf("  %-10s: lp=%12.3f  x=[%s]", cand.name, cand.lp, xs_str))
+        end
+        best_idx = argmax([isfinite(c.lp) ? c.lp : -Inf for c in candidates])
+        best_cand = candidates[best_idx]
+        selected_cand = best_cand.name
+        x_fp_start_pt = copy(best_cand.x)
+        say(@sprintf("Rung %d selected Pass 1 candidate: [%s] (centered lp=%.3f)", r, selected_cand, best_cand.lp))
+    end
+
     init_seeds = next_ref_seeds(N_REF_INIT)
-    say("Rung $r Pass 1b (fp 1): simulating $N_REF_INIT native-engine cells at MAP1a on $(Threads.nthreads()) threads...")
-    t_ens0 = @elapsed runs0 = syn3a_reference_ensemble(s1, mp1a.x, init_seeds; threaded = true)
-    dsr_fp = syn3a_delta_S_R(s1, mp1a.x, runs0; C = C_data)
+    say("Rung $r Pass 1b (fp 1): simulating $N_REF_INIT native-engine cells at [$selected_cand] on $(Threads.nthreads()) threads...")
+    t_ens0 = @elapsed runs0 = syn3a_reference_ensemble(s1, x_fp_start_pt, init_seeds; threaded = true)
+    dsr_fp = syn3a_delta_S_R(s1, x_fp_start_pt, runs0; C = C_data)
     say(@sprintf("Rung %d Pass 1b (fp 1) done in %.1f s: n_ok=%d, δ∈[%.3f, %.3f], med|δ|=%.3f",
                  r, t_ens0, dsr_fp.n_ok, minimum(dsr_fp.delta), maximum(dsr_fp.delta), median(abs.(dsr_fp.delta))))
 
-    x_cur = copy(mp1a.x)
-    x_start_fp = copy(mp1a.x)
-    x_start_fp[end] = log(0.25)
+    x_cur = copy(x_fp_start_pt)
+    x_start_fp = copy(x_fp_start_pt)
+    r == 1 && (x_start_fp[end] = log(0.25))
     mp1 = mp1a
     fp_tol = 0.015
     max_fp = SMOKE ? 1 : 4
@@ -277,8 +341,8 @@ function stage_pass1(out::AbstractString, r::Int)
                  median(R_scored), quantile(vec(R_scored), 0.95), maximum(R_scored)))
 
     meta = env_meta()
-    serialize(path, (; meta, rung = r, cfg, x_ref = mp1.x, mp1, mp1a, fp_trace,
-                     ref_seeds, all_ref_seeds, delta = dsr.delta, S = dsr.S,
+    serialize(path, (; meta, rung = r, cfg, x_ref = mp1.x, mp1, mp1a, candidates, selected_cand,
+                     fp_trace, ref_seeds, all_ref_seeds, delta = dsr.delta, S = dsr.S,
                      rate_ratio = R_final, rate_ratio_raw = dsr.rate_ratio,
                      R_deg = dsr.R_deg, m_ref = dsr.m_ref, xbar = dsr.xbar,
                      n_ok = dsr.n_ok, n_failed = dsr.n_failed,
@@ -289,8 +353,18 @@ function stage_pass1(out::AbstractString, r::Int)
         println(io, "- Label: $(cfg.label)")
         println(io, "- Commit: `$(meta.commit)` | Job: `$(meta.job)` on `$(meta.host)` ($(meta.threads) threads)")
         println(io, @sprintf("- Single eval timing: logdensity `%.2f s`, logdensity + grad `%.2f s`", t_lp, t_grad))
-        println(io, @sprintf("- Pass 1a MAP: %d iters, %.1f s; fixed-point centering: %d step(s), %.1f s (final ||Δx_block||_∞ = %.4f)",
-                             mp1a.iters, t_map1a, length(fp_trace), t_map1, last(fp_trace).dx))
+        println(io, @sprintf("- Pass 1a MAP: %d iters, %.1f s; selected start `[%s]`; fixed-point centering: %d step(s), %.1f s (final ||Δx_block||_∞ = %.4f)",
+                             mp1a.iters, t_map1a, selected_cand, length(fp_trace), t_map1, last(fp_trace).dx))
+        if !isempty(candidates)
+            println(io, "\n## Candidate Basin Sweep\n")
+            println(io, "| Candidate | Centered `lp` | `x` |")
+            println(io, "|---|---:|---|")
+            for cand in candidates
+                xs_str = join([@sprintf("%+.3f", xi) for xi in cand.x], ", ")
+                @printf(io, "| `%s` | %.3f | `[%s]` |\n", cand.name, cand.lp, xs_str)
+            end
+            println(io)
+        end
         println(io, @sprintf("- Reference ensemble: %d/%d completed cells in %.1f s; (δ, S, R) in %.1f s",
                              dsr.n_ok, N_REF, t_ens, t_dsr))
         println(io, @sprintf("- `δ` (%d bulk obs): `[%.4f, %.4f]`, median `|δ| = %.4f`; `tr(S) = %.4f`",
