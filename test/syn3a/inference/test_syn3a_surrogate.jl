@@ -10,7 +10,8 @@ using InferCell: syn3a_model, syn3a_genes, build_syn3a_mean_field,
                  KernelRegressor, MLPRegressor,
                  syn3a_surrogate_extract, fit_syn3a_surrogate,
                  syn3a_surrogate_eval, syn3a_surrogate_eval_and_jac,
-                 syn3a_surrogate_diagnostics, validate_surrogate_contract,
+                 syn3a_surrogate_diagnostics, syn3a_surrogate_viable_mask,
+                 validate_surrogate_contract,
                  _fit_kernel_regressor, _fit_mlp_regressor,
                  _regressor_eval, _regressor_eval_and_jac,
                  route_declarations, REDUCTION_CATEGORIES
@@ -21,6 +22,7 @@ using Random
     @test :surrogate in REDUCTION_CATEGORIES
     @test Syn3AMeanField <: AbstractSyn3AMeanField
     @test Syn3AMeanFieldSurrogate <: AbstractSyn3AMeanField
+    @test syn3a_surrogate_viable_mask([1.0 0.0 2.0; 2.0 3.0 NaN]; min_log_pool = 0.5) == BitVector([true, false, false])
 
     @testset "Regressor analytic Jacobians match central FD (Kernel & MLP)" begin
         rng = Xoshiro(17_101)

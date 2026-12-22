@@ -87,13 +87,10 @@ function pick_arm_name(arms::Dict, requested::String)
         haskey(arms, requested) || error("Requested arm '$requested' not found in $(keys(arms))")
         return requested
     end
-    # Prefer kernel_global if max|shift_sd| <= 0.35 (pure amortized), else kernel_refined
-    if haskey(arms, "kernel_global") && maximum(abs, arms["kernel_global"].shift_sd) <= 0.35
-        return "kernel_global"
-    elseif haskey(arms, "kernel_refined")
-        return "kernel_refined"
+    for cand in ("active_gp", "active_mlp", "viable_global")
+        haskey(arms, cand) && return cand
     end
-    return "kernel_global"
+    return first(keys(arms))
 end
 
 function load_arm_draws(out, arm_name::String, n_draws::Int)

@@ -10,9 +10,11 @@
 #     3. `log_deg(u)`       ∈ ℝ^(G × M)   — log(μ_deg) for the birth-death factor
 #
 #   Each output stream uses exact OLS linear detrending in `u` (capturing exact linear
-#   scaling in `rnaPolKcat`, `mRNA_deg`, and first-order sensitivities with zero truncation)
-#   plus orthonormal SVD compression of the nonlinear residual, predicted by a smooth
-#   differentiable regressor (`KernelRegressor`: anisotropic C² Matérn-5/2 GP with GLS
+#   scaling in `rnaPolKcat`, `mRNA_deg`, and first-order sensitivities with zero truncation),
+#   optional per-row residual standardization (preventing high-variance glycolytic pools
+#   from drowning out low-variance diagnostic pools such as `M_chsterol_c`), orthonormal
+#   SVD compression of the nonlinear residual, and a dedicated smooth differentiable
+#   regressor per stream (`KernelRegressor`: anisotropic C² Matérn-5/2 GP with GLS
 #   quadratic mean, or `MLPRegressor`: 2-hidden-layer tanh MLP).
 #
 #   The mechanistic closed-form 60 s birth-death transcript likelihood, the mechanistic
@@ -71,20 +73,39 @@ function syn3a_surrogate_extract(s::Syn3AMixedSetup{<:Syn3AMeanField}, u::Abstra
             elapsed_s = elapsed_s)
 end
 
+"""
+    syn3a_surrogate_viable_mask(Y_bulk::AbstractMatrix{<:Real}; min_log_pool = 0.5) -> BitVector
+
+Return a boolean mask identifying training trajectories that remain on the viable
+metabolic manifold (`minimum(Y_bulk[:, n]) > min_log_pool`), excluding crashed cells whose
+metabolite pools hit the `floor = 1.0` (`log = 0`) depletion cliff.
+"""
+function syn3a_surrogate_viable_mask(Y_bulk::AbstractMatrix{<:Real}; min_log_pool::Real = 0.5)
+    N = size(Y_bulk, 2)
+    mask = falses(N)
+    thr = Float64(min_log_pool)
+    for n in 1:N
+        v = view(Y_bulk, :, n)
+        mask[n] = all(isfinite, v) && minimum(v) > thr
+    end
+    return mask
+end
+
 # ---------------------------------------------------------------------------------------
-# Stream compression: exact linear skip + nonlinear residual SVD
+# Stream compression: exact linear skip + optional row standardization + residual SVD
 
 struct _SurrogateStreamBlock
-    b0::Vector{Float64}      # D_out
-    B1::Matrix{Float64}      # D_out × B (in standardized input z)
-    V::Matrix{Float64}       # D_out × k (orthonormal residual basis)
+    b0::Vector{Float64}         # D_out
+    B1::Matrix{Float64}         # D_out × B (in standardized input z)
+    row_scale::Vector{Float64}  # D_out (1.0 when unstandardized)
+    V::Matrix{Float64}          # D_out × k (orthonormal basis of R ./ row_scale)
     k::Int
-    trunc_rmse::Float64      # training residual RMSE after rank-k SVD truncation
+    trunc_rmse::Float64         # training residual RMSE in original units after rank-k SVD
 end
 
 function _fit_stream_block(Y::Matrix{Float64}, Z::Matrix{Float64};
-                           max_rank::Int = 32, energy_tol::Float64 = 1.0 - 1e-7,
-                           rmse_tol::Float64 = 1e-6)
+                           max_rank::Int = 32, energy_tol::Float64 = 1.0 - 1e-8,
+                           rmse_tol::Float64 = 1e-6, standardize_rows::Bool = false)
     D_out, N = size(Y)
     B = size(Z, 1)
     size(Z, 2) == N || throw(DimensionMismatch("Z columns ($(size(Z, 2))) != Y columns ($N)"))
@@ -98,29 +119,37 @@ function _fit_stream_block(Y::Matrix{Float64}, Z::Matrix{Float64};
     B1 = Matrix{Float64}(W_lin[:, 2:(B + 1)])
     R = Y .- b0 .- B1 * Z
     total_ss = sum(abs2, R)
+    row_scale = ones(Float64, D_out)
     if total_ss <= (rmse_tol^2) * length(R) || max_rank == 0 || N <= 2
         V = zeros(Float64, D_out, 0)
         C = zeros(Float64, 0, N)
-        return _SurrogateStreamBlock(b0, B1, V, 0, sqrt(total_ss / length(R))), C
+        return _SurrogateStreamBlock(b0, B1, row_scale, V, 0, sqrt(total_ss / length(R))), C
     end
-    F = svd(R)
+    if standardize_rows
+        @inbounds for i in 1:D_out
+            row_scale[i] = max(std(view(R, i, :)), 1e-3)
+        end
+    end
+    Rn = standardize_rows ? (R ./ row_scale) : R
+    total_ss_n = sum(abs2, Rn)
+    F = svd(Rn)
     s2 = F.S .^ 2
     lim = min(max_rank, length(F.S), N - 1)
     cum = 0.0
     k = lim
     for j in 1:lim
         cum += s2[j]
-        rem = max(0.0, total_ss - cum)
-        if cum / total_ss >= energy_tol || sqrt(rem / length(R)) <= rmse_tol
+        rem = max(0.0, total_ss_n - cum)
+        if cum / max(total_ss_n, 1e-30) >= energy_tol || sqrt(rem / length(Rn)) <= rmse_tol
             k = j
             break
         end
     end
     V = Matrix{Float64}(F.U[:, 1:k])
-    C = V' * R
-    rem_ss = max(0.0, total_ss - sum(s2[1:k]))
-    trunc_rmse = sqrt(rem_ss / length(R))
-    return _SurrogateStreamBlock(b0, B1, V, k, trunc_rmse), C
+    C = V' * Rn
+    R_rec = standardize_rows ? (row_scale .* (V * C)) : (V * C)
+    trunc_rmse = sqrt(mean(abs2, R .- R_rec))
+    return _SurrogateStreamBlock(b0, B1, row_scale, V, k, trunc_rmse), C
 end
 
 # ---------------------------------------------------------------------------------------
@@ -224,7 +253,6 @@ function _solve_kernel_system(Z::Matrix{Float64}, C::Matrix{Float64}, ell::Vecto
     Kmat = _matern52_matrix(Z, ell, nugget)
     chol = cholesky(Symmetric(Kmat); check = false)
     issuccess(chol) || return nothing
-    # Reject numerically ill-conditioned kernel systems that produce Runge oscillation.
     min_u = minimum(diag(chol.U))
     min_u * min_u >= 1e-10 || return nothing
 
@@ -242,7 +270,6 @@ function _solve_kernel_system(Z::Matrix{Float64}, C::Matrix{Float64}, ell::Vecto
         W_poly = (C * Kinv_ΦT) / H_chol
         R = C .- W_poly * Φ
         A = R * K_inv
-        # Projected precision diagonal for exact GLS Universal Kriging LOO residuals.
         M_proj = H_chol \ Kinv_ΦT'
         p_diag = Vector{Float64}(undef, N)
         @inbounds for n in 1:N
@@ -263,7 +290,7 @@ function _solve_kernel_system(Z::Matrix{Float64}, C::Matrix{Float64}, ell::Vecto
     end
     c_scale_max = max(maximum(abs, C), 1.0)
     maximum(abs, A) <= 1e4 * c_scale_max || return nothing
-    # Weighted LOO-CV squared error across all outputs & training points.
+
     w_sse = 0.0
     @inbounds for n in 1:N
         inv_d = 1.0 / p_diag[n]
@@ -288,11 +315,10 @@ function _fit_kernel_regressor(Z::Matrix{Float64}, C::Matrix{Float64};
     end
 
     best_ell = fill(2.5, B)
-    best_nug = 1e-8
+    best_nug = 1e-7
     best_sol = nothing
     best_score = Inf
 
-    # Stage 1: coarse isotropic lengthscale + nugget grid via exact LOO-CV.
     for ell0 in (0.8, 1.5, 2.5, 4.0, 6.0)
         for nug in (1e-8, 1e-6, 1e-4)
             sol = _solve_kernel_system(Z, C, fill(ell0, B), nug, use_poly2, weights)
@@ -306,7 +332,6 @@ function _fit_kernel_regressor(Z::Matrix{Float64}, C::Matrix{Float64};
     end
     best_sol === nothing && error("KernelRegressor fit failed for all initial hyperparameters")
 
-    # Stage 2: fast ARD coordinate pattern search on log(ell) and log(nugget).
     if tune_ard
         log_ell = log.(best_ell)
         log_nug = log(best_nug)
@@ -319,7 +344,7 @@ function _fit_kernel_regressor(Z::Matrix{Float64}, C::Matrix{Float64};
                 for d in 1:B
                     for sgn in (-1.0, 1.0)
                         cand = copy(log_ell)
-                        cand[d] = clamp(cand[d] + sgn * step, log(0.25), log(20.0))
+                        cand[d] = clamp(cand[d] + sgn * step, log(0.25), log(25.0))
                         sol = _solve_kernel_system(Z, C, exp.(cand), exp(log_nug), use_poly2, weights)
                         if sol !== nothing && sol.loo_score < best_score * (1.0 - 1e-5)
                             best_score = sol.loo_score
@@ -408,8 +433,8 @@ function _regressor_eval_and_jac(reg::KernelRegressor, z::Vector{Float64})
     return (y, Jy)
 end
 
-# Normalized GP predictive variance factor ∈ [0, 1] (0 at training points, → 1 far OOD).
 function _regressor_epistemic_var(reg::KernelRegressor, z::Vector{Float64})
+    size(reg.A, 1) == 0 && return 0.0
     B, N = size(reg.Z_tr)
     inv_ell2 = 1.0 ./ (reg.ell .^ 2)
     kv = Vector{Float64}(undef, N)
@@ -469,16 +494,15 @@ function _mlp_loss_and_grad!(g::Vector{Float64}, θ::Vector{Float64}, Z::Matrix{
     E = Y_hat .- Cn
     inv_N = 1.0 / N
     loss = 0.5 * inv_N * sum(w_k .* vec(sum(abs2, E; dims = 2)))
-    # L2 penalty on weights only (not biases)
     loss += 0.5 * l2 * (sum(abs2, W1) + sum(abs2, W2) + sum(abs2, W3))
 
-    dY = (inv_N .* w_k) .* E                     # K × N
+    dY = (inv_N .* w_k) .* E
     dW3 = dY * H2_mat' .+ l2 .* W3
     db3 = vec(sum(dY; dims = 2))
-    dH2 = (W3' * dY) .* (1.0 .- H2_mat .^ 2)     # H2 × N
+    dH2 = (W3' * dY) .* (1.0 .- H2_mat .^ 2)
     dW2 = dH2 * H1_mat' .+ l2 .* W2
     db2 = vec(sum(dH2; dims = 2))
-    dH1 = (W2' * dH2) .* (1.0 .- H1_mat .^ 2)    # H1 × N
+    dH1 = (W2' * dH2) .* (1.0 .- H1_mat .^ 2)
     dW1 = dH1 * Z' .+ l2 .* W1
     db1 = vec(sum(dH1; dims = 2))
 
@@ -506,7 +530,6 @@ function _fit_mlp_regressor(Z::Matrix{Float64}, C::Matrix{Float64};
     end
     c_scale = [max(std(view(C, k, :)), 1e-6) for k in 1:K]
     Cn = C ./ c_scale
-    # Weight each normalized output proportionally to its actual variance contribution
     w_k = weights .* (c_scale .^ 2)
     w_k ./= max(mean(w_k), 1e-30)
 
@@ -517,7 +540,6 @@ function _fit_mlp_regressor(Z::Matrix{Float64}, C::Matrix{Float64};
     θ[(i + 1):(i + H2 * H1)] .= randn(rng, H2 * H1) .* sqrt(2.0 / (H1 + H2)); i += H2 * H1 + H2
     θ[(i + 1):(i + K * H2)] .= randn(rng, K * H2) .* sqrt(2.0 / (H2 + K))
 
-    # Compact pure-Julia L-BFGS optimizer (m = 15) with backtracking Armijo line search.
     g = zeros(Float64, npar)
     f = _mlp_loss_and_grad!(g, θ, Z, Cn, w_k, B, H1, H2, K, l2)
     m_hist = 15
@@ -608,7 +630,6 @@ function _regressor_eval_and_jac(reg::MLPRegressor, z::Vector{Float64})
     y = (reg.W3 * h2 .+ reg.b3) .* reg.c_scale
     dh1 = 1.0 .- h1 .^ 2
     dh2 = 1.0 .- h2 .^ 2
-    # J = diag(c_scale) * W3 * diag(dh2) * W2 * diag(dh1) * W1
     J1 = dh1 .* reg.W1
     J2 = dh2 .* (reg.W2 * J1)
     Jy = reg.c_scale .* (reg.W3 * J2)
@@ -645,7 +666,9 @@ struct Syn3AMeanFieldSurrogate{R} <: AbstractSyn3AMeanField
     bulk_block::_SurrogateStreamBlock
     tx_block::_SurrogateStreamBlock
     deg_block::_SurrogateStreamBlock
-    regressor::R
+    reg_bulk::R
+    reg_tx::R
+    reg_deg::R
     val_metrics::NamedTuple
     base_declarations::Vector{ReductionLabel}
 end
@@ -679,9 +702,6 @@ function _syn3a_setup_mf(surr::Syn3AMeanFieldSurrogate, blk, bnames, panel, gene
     return nothing
 end
 
-# route_declarations(surr::Syn3AMeanFieldSurrogate): emits an explicit :surrogate label
-# describing the learned replacement + all inherited reductions from the mechanistic
-# Syn3AMeanField it was trained on.
 function route_declarations(surr::Syn3AMeanFieldSurrogate)
     ranks = (surr.bulk_block.k, surr.tx_block.k, surr.deg_block.k)
     vm = surr.val_metrics
@@ -700,6 +720,42 @@ function route_declarations(surr::Syn3AMeanFieldSurrogate)
     return vcat([surr_label], surr.base_declarations)
 end
 
+function _eval_stream(blk::_SurrogateStreamBlock, reg, z::Vector{Float64})
+    y = blk.b0 .+ blk.B1 * z
+    if blk.k > 0
+        c = _regressor_eval(reg, z)
+        vc = blk.V * c
+        @inbounds for i in eachindex(y)
+            y[i] += blk.row_scale[i] * vc[i]
+        end
+    end
+    return y
+end
+
+function _eval_stream_and_jac(blk::_SurrogateStreamBlock, reg, z::Vector{Float64})
+    y = blk.b0 .+ blk.B1 * z
+    if blk.k > 0
+        c, Jc = _regressor_eval_and_jac(reg, z)
+        vc = blk.V * c
+        @inbounds for i in eachindex(y)
+            y[i] += blk.row_scale[i] * vc[i]
+        end
+        return y, Jc
+    end
+    return y, zeros(Float64, 0, length(z))
+end
+
+function _pullback_stream!(g_z::Vector{Float64}, blk::_SurrogateStreamBlock,
+                           Jc::Matrix{Float64}, g_y::Vector{Float64})
+    mul!(g_z, transpose(blk.B1), g_y, 1.0, 1.0)
+    if blk.k > 0
+        gs = blk.row_scale .* g_y
+        g_c = transpose(blk.V) * gs
+        mul!(g_z, transpose(Jc), g_c, 1.0, 1.0)
+    end
+    return g_z
+end
+
 """
     syn3a_surrogate_eval(surr::Syn3AMeanFieldSurrogate, u::AbstractVector{<:Real}) -> NamedTuple
 
@@ -709,82 +765,38 @@ function syn3a_surrogate_eval(surr::Syn3AMeanFieldSurrogate, u::AbstractVector{<
     B = length(surr.block_names)
     length(u) == B || throw(DimensionMismatch("u has length $(length(u)), expected $B"))
     z = (Float64.(u) .- surr.u_mean) ./ surr.u_scale
-    c = _regressor_eval(surr.regressor, z)
-
-    kb = surr.bulk_block.k
-    kt = surr.tx_block.k
-    kd = surr.deg_block.k
-    cb = kb > 0 ? @view(c[1:kb]) : Float64[]
-    ct = kt > 0 ? @view(c[(kb + 1):(kb + kt)]) : Float64[]
-    cd = kd > 0 ? @view(c[(kb + kt + 1):(kb + kt + kd)]) : Float64[]
-
-    log_bulk = surr.bulk_block.b0 .+ surr.bulk_block.B1 * z
-    kb > 0 && mul!(log_bulk, surr.bulk_block.V, cb, 1.0, 1.0)
-    log_tx = surr.tx_block.b0 .+ surr.tx_block.B1 * z
-    kt > 0 && mul!(log_tx, surr.tx_block.V, ct, 1.0, 1.0)
-    log_deg = surr.deg_block.b0 .+ surr.deg_block.B1 * z
-    kd > 0 && mul!(log_deg, surr.deg_block.V, cd, 1.0, 1.0)
-
-    return (log_bulk = log_bulk, log_tx_birth = log_tx, log_deg = log_deg)
+    return (
+        log_bulk = _eval_stream(surr.bulk_block, surr.reg_bulk, z),
+        log_tx_birth = _eval_stream(surr.tx_block, surr.reg_tx, z),
+        log_deg = _eval_stream(surr.deg_block, surr.reg_deg, z),
+    )
 end
 
 """
-    syn3a_surrogate_eval_and_vjp(surr, u) -> NamedTuple
+    syn3a_surrogate_eval_and_jac(surr, u) -> NamedTuple
 
-Evaluate `(log_bulk, log_tx_birth, log_deg, J_c)` at `u`, where `J_c = ∂c/∂z` is the exact
-Jacobian of the latent PCA coordinates w.r.t. standardized inputs `z`, ready for fast VJP
-pullback through `_syn3a_surrogate_vjp`.
+Evaluate `(log_bulk, log_tx_birth, log_deg, J_bulk, J_tx, J_deg)` at `u`.
 """
 function syn3a_surrogate_eval_and_jac(surr::Syn3AMeanFieldSurrogate, u::AbstractVector{<:Real})
     B = length(surr.block_names)
     length(u) == B || throw(DimensionMismatch("u has length $(length(u)), expected $B"))
     z = (Float64.(u) .- surr.u_mean) ./ surr.u_scale
-    c, J_c = _regressor_eval_and_jac(surr.regressor, z)
-
-    kb = surr.bulk_block.k
-    kt = surr.tx_block.k
-    kd = surr.deg_block.k
-    cb = kb > 0 ? @view(c[1:kb]) : Float64[]
-    ct = kt > 0 ? @view(c[(kb + 1):(kb + kt)]) : Float64[]
-    cd = kd > 0 ? @view(c[(kb + kt + 1):(kb + kt + kd)]) : Float64[]
-
-    log_bulk = surr.bulk_block.b0 .+ surr.bulk_block.B1 * z
-    kb > 0 && mul!(log_bulk, surr.bulk_block.V, cb, 1.0, 1.0)
-    log_tx = surr.tx_block.b0 .+ surr.tx_block.B1 * z
-    kt > 0 && mul!(log_tx, surr.tx_block.V, ct, 1.0, 1.0)
-    log_deg = surr.deg_block.b0 .+ surr.deg_block.B1 * z
-    kd > 0 && mul!(log_deg, surr.deg_block.V, cd, 1.0, 1.0)
-
-    return (log_bulk = log_bulk, log_tx_birth = log_tx, log_deg = log_deg, J_c = J_c)
+    yb, Jb = _eval_stream_and_jac(surr.bulk_block, surr.reg_bulk, z)
+    yt, Jt = _eval_stream_and_jac(surr.tx_block, surr.reg_tx, z)
+    yd, Jd = _eval_stream_and_jac(surr.deg_block, surr.reg_deg, z)
+    return (log_bulk = yb, log_tx_birth = yt, log_deg = yd,
+            J_bulk = Jb, J_tx = Jt, J_deg = Jd)
 end
 
-function _syn3a_surrogate_pullback(surr::Syn3AMeanFieldSurrogate, J_c::Matrix{Float64},
+function _syn3a_surrogate_pullback(surr::Syn3AMeanFieldSurrogate, pred,
                                    g_bulk::Union{Nothing, Vector{Float64}},
                                    g_tx::Union{Nothing, Vector{Float64}},
                                    g_deg::Union{Nothing, Vector{Float64}})
     B = length(surr.block_names)
-    kb = surr.bulk_block.k
-    kt = surr.tx_block.k
-    kd = surr.deg_block.k
-    K_tot = kb + kt + kd
     g_z = zeros(Float64, B)
-    g_c = zeros(Float64, K_tot)
-
-    if g_bulk !== nothing
-        mul!(g_z, transpose(surr.bulk_block.B1), g_bulk, 1.0, 1.0)
-        kb > 0 && mul!(@view(g_c[1:kb]), transpose(surr.bulk_block.V), g_bulk)
-    end
-    if g_tx !== nothing
-        mul!(g_z, transpose(surr.tx_block.B1), g_tx, 1.0, 1.0)
-        kt > 0 && mul!(@view(g_c[(kb + 1):(kb + kt)]), transpose(surr.tx_block.V), g_tx)
-    end
-    if g_deg !== nothing
-        mul!(g_z, transpose(surr.deg_block.B1), g_deg, 1.0, 1.0)
-        kd > 0 && mul!(@view(g_c[(kb + kt + 1):(kb + kt + kd)]), transpose(surr.deg_block.V), g_deg)
-    end
-    if K_tot > 0
-        mul!(g_z, transpose(J_c), g_c, 1.0, 1.0)
-    end
+    g_bulk !== nothing && _pullback_stream!(g_z, surr.bulk_block, pred.J_bulk, g_bulk)
+    g_tx !== nothing && _pullback_stream!(g_z, surr.tx_block, pred.J_tx, g_tx)
+    g_deg !== nothing && _pullback_stream!(g_z, surr.deg_block, pred.J_deg, g_deg)
     return g_z ./ surr.u_scale
 end
 
@@ -793,7 +805,7 @@ end
 
 Return out-of-distribution diagnostics for `u` relative to `surr`'s training design:
 whether `u` lies inside the training bounding box, normalized distance to the box, and
-(for `KernelRegressor`) the normalized GP epistemic variance factor in `[0, 1]`.
+(for `KernelRegressor`) the maximum normalized GP epistemic variance factor across streams.
 """
 function syn3a_surrogate_diagnostics(surr::Syn3AMeanFieldSurrogate, u::AbstractVector{<:Real})
     uf = Float64.(u)
@@ -801,8 +813,12 @@ function syn3a_surrogate_diagnostics(surr::Syn3AMeanFieldSurrogate, u::AbstractV
     in_train_box = all(i -> surr.u_min[i] <= uf[i] <= surr.u_max[i], eachindex(uf))
     box_overshoot = maximum(i -> max(0.0, surr.u_min[i] - uf[i], uf[i] - surr.u_max[i]) / surr.u_scale[i],
                             eachindex(uf))
-    epistemic_var = _regressor_epistemic_var(surr.regressor, z)
-    return (; in_train_box, box_overshoot, epistemic_var)
+    ep_b = _regressor_epistemic_var(surr.reg_bulk, z)
+    ep_t = _regressor_epistemic_var(surr.reg_tx, z)
+    epistemic_var = (isnan(ep_b) && isnan(ep_t)) ? NaN :
+                    isnan(ep_b) ? ep_t : isnan(ep_t) ? ep_b : max(ep_b, ep_t)
+    return (; in_train_box, box_overshoot, epistemic_var,
+            epistemic_var_bulk = ep_b, epistemic_var_tx = ep_t)
 end
 
 # ---------------------------------------------------------------------------------------
@@ -811,15 +827,16 @@ end
 """
     fit_syn3a_surrogate(s, U_train, Y_bulk, Y_tx, Y_deg;
                         kind = :kernel, label = "primary",
-                        max_ranks = (24, 24, 8), energy_tol = 1.0 - 1e-7,
-                        rmse_tol = 1e-6, val_data = nothing,
-                        tune_ard = true, mlp_hidden = (48, 48),
-                        mlp_l2 = 1e-6, mlp_maxiters = 400,
-                        rng = Xoshiro(17_001)) -> Syn3AMeanFieldSurrogate
+                        max_ranks = (32, 32, 8), energy_tol = 1.0 - 1e-8,
+                        rmse_tol = 1e-6, standardize_bulk = true,
+                        val_data = nothing, tune_ard = true,
+                        mlp_hidden = (64, 64), mlp_l2 = 1e-7,
+                        mlp_maxiters = 500, rng = Xoshiro(17_001)) -> Syn3AMeanFieldSurrogate
 
 Fit a differentiable [`Syn3AMeanFieldSurrogate`](@ref) matching the exact contract of
-mechanistic `s::Syn3AMixedSetup{<:Syn3AMeanField}` from `N` training trajectories
-`U_train (B × N)`, `Y_bulk (P*M × N)`, `Y_tx (G*M × N)`, `Y_deg (G*M × N)`.
+mechanistic `s::Syn3AMixedSetup{<:Syn3AMeanField}` from `N` training trajectories.
+Each output stream (`bulk`, `tx`, `deg`) receives its own linear skip, residual SVD, and
+differentiable regressor (`KernelRegressor` or `MLPRegressor`).
 """
 function fit_syn3a_surrogate(s::Syn3AMixedSetup{<:Syn3AMeanField},
                              U_train::Matrix{Float64},
@@ -828,14 +845,15 @@ function fit_syn3a_surrogate(s::Syn3AMixedSetup{<:Syn3AMeanField},
                              Y_deg::Matrix{Float64};
                              kind::Symbol = :kernel,
                              label::AbstractString = "primary",
-                             max_ranks::NTuple{3, Int} = (24, 24, 8),
-                             energy_tol::Float64 = 1.0 - 1e-7,
+                             max_ranks::NTuple{3, Int} = (32, 32, 8),
+                             energy_tol::Float64 = 1.0 - 1e-8,
                              rmse_tol::Float64 = 1e-6,
+                             standardize_bulk::Bool = true,
                              val_data = nothing,
                              tune_ard::Bool = true,
-                             mlp_hidden::Tuple{Int, Int} = (48, 48),
-                             mlp_l2::Float64 = 1e-6,
-                             mlp_maxiters::Int = 400,
+                             mlp_hidden::Tuple{Int, Int} = (64, 64),
+                             mlp_l2::Float64 = 1e-7,
+                             mlp_maxiters::Int = 500,
                              rng::AbstractRNG = Xoshiro(17_001))
     kind in (:kernel, :mlp) || throw(ArgumentError("kind must be :kernel or :mlp, got :$kind"))
     B, N = size(U_train)
@@ -851,33 +869,30 @@ function fit_syn3a_surrogate(s::Syn3AMixedSetup{<:Syn3AMeanField},
     u_max = vec(maximum(U_train; dims = 2))
     Z = (U_train .- u_mean) ./ u_scale
 
-    blk_bulk, C_bulk = _fit_stream_block(Y_bulk, Z; max_rank = max_ranks[1], energy_tol, rmse_tol)
-    blk_tx, C_tx = _fit_stream_block(Y_tx, Z; max_rank = max_ranks[2], energy_tol, rmse_tol)
-    blk_deg, C_deg = _fit_stream_block(Y_deg, Z; max_rank = max_ranks[3], energy_tol, rmse_tol)
+    blk_bulk, C_bulk = _fit_stream_block(Y_bulk, Z; max_rank = max_ranks[1], energy_tol, rmse_tol,
+                                         standardize_rows = standardize_bulk)
+    blk_tx, C_tx = _fit_stream_block(Y_tx, Z; max_rank = max_ranks[2], energy_tol, rmse_tol,
+                                     standardize_rows = false)
+    blk_deg, C_deg = _fit_stream_block(Y_deg, Z; max_rank = max_ranks[3], energy_tol, rmse_tol,
+                                       standardize_rows = false)
 
-    C_all = vcat(C_bulk, C_tx, C_deg)
-    # Weight each stream inversely by its output dimension so bulk (884) and tx (23,660)
-    # contribute comparably per entry during hyperparameter / weight optimization.
-    w_all = vcat(
-        fill(1.0 / max(size(Y_bulk, 1), 1), blk_bulk.k),
-        fill(1.0 / max(size(Y_tx, 1), 1), blk_tx.k),
-        fill(1.0 / max(size(Y_deg, 1), 1), blk_deg.k),
-    )
-
-    reg = if kind === :kernel
-        _fit_kernel_regressor(Z, C_all; weights = w_all, tune_ard = tune_ard)
+    fit_one(C, seed_shift) = if kind === :kernel
+        _fit_kernel_regressor(Z, C; tune_ard = tune_ard)
     else
-        _fit_mlp_regressor(Z, C_all; weights = w_all, hidden = mlp_hidden,
-                           l2 = mlp_l2, maxiters = mlp_maxiters, rng = rng)
+        _fit_mlp_regressor(Z, C; hidden = mlp_hidden, l2 = mlp_l2, maxiters = mlp_maxiters,
+                           rng = Xoshiro(Int(rand(rng, UInt32)) + seed_shift))
     end
+
+    reg_bulk = fit_one(C_bulk, 1)
+    reg_tx   = fit_one(C_tx,   2)
+    reg_deg  = fit_one(C_deg,  3)
 
     surr_tmp = Syn3AMeanFieldSurrogate(
         kind, String(label), copy(s.block_names), copy(s.panel), copy(s.genes),
         s.M, s.horizon, s.floor, u_mean, u_scale, u_min, u_max, N,
-        blk_bulk, blk_tx, blk_deg, reg, (;), route_declarations(s.mf),
+        blk_bulk, blk_tx, blk_deg, reg_bulk, reg_tx, reg_deg, (;), route_declarations(s.mf),
     )
 
-    # Compute held-out validation metrics if provided, otherwise training RMSE.
     eval_set = val_data === nothing ? (U = U_train, Y_bulk = Y_bulk, Y_tx = Y_tx, Y_deg = Y_deg, is_val = false) :
                                       (U = val_data.U, Y_bulk = val_data.Y_bulk, Y_tx = val_data.Y_tx, Y_deg = val_data.Y_deg, is_val = true)
     n_ev = size(eval_set.U, 2)
@@ -908,7 +923,7 @@ function fit_syn3a_surrogate(s::Syn3AMixedSetup{<:Syn3AMeanField},
     return Syn3AMeanFieldSurrogate(
         kind, String(label), copy(s.block_names), copy(s.panel), copy(s.genes),
         s.M, s.horizon, s.floor, u_mean, u_scale, u_min, u_max, N,
-        blk_bulk, blk_tx, blk_deg, reg, vm, route_declarations(s.mf),
+        blk_bulk, blk_tx, blk_deg, reg_bulk, reg_tx, reg_deg, vm, route_declarations(s.mf),
     )
 end
 
@@ -1009,7 +1024,7 @@ function _syn3a_eval_logdensity_and_grad(s::Syn3AMixedSetup, surr::Syn3AMeanFiel
         g_deg = tx.g_deg
     end
 
-    g_u = _syn3a_surrogate_pullback(surr, pred.J_c, g_bulk, g_tx, g_deg)
+    g_u = _syn3a_surrogate_pullback(surr, pred, g_bulk, g_tx, g_deg)
     all(isfinite, g_u) || return (-Inf, zeros(Float64, D))
 
     lp_prior, g_prior = _syn3a_log_prior_and_grad(s, xf)
