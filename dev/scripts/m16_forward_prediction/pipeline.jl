@@ -220,7 +220,10 @@ function stage_oracle_traj(out)
 
     # Verify Z[:, 1:52] from Xoshiro(ds.bulk_seed) reproduces ds.bulk before extending 53–105 min
     P = length(spec.panel_syms)
-    Z_ds = randn(Xoshiro(d.ds.bulk_seed), P, HORIZON_TRAJ_MIN)
+    rng_b = Xoshiro(d.ds.bulk_seed)
+    Z_1_52 = randn(rng_b, P, 52)
+    Z_53_105 = randn(rng_b, P, HORIZON_TRAJ_MIN - 52)
+    Z_ds = hcat(Z_1_52, Z_53_105)
     ds_bulk_full = max.(view(ds_sum.mu, 1:P, 2:TRAJ_MINUTES), 1.0) .* exp.(d.sigma_b_true .* Z_ds)
     ds_bulk_full[:, 1:52] == d.ds.bulk || error(
         "Bulk noise check failed: Z[:, 1:52] from Xoshiro($(d.ds.bulk_seed)) did not match ds.bulk bitwise!")
