@@ -64,6 +64,16 @@ end
 end
 
 """
+    AbstractSyn3AMeanField
+
+Supertype for full-cell mean-field descriptions plugged into [`Syn3AMixedSetup`](@ref):
+the mechanistic ODE description ([`Syn3AMeanField`](@ref)) and differentiable learned
+surrogates ([`Syn3AMeanFieldSurrogate`](@ref)). Every subtype implements
+`route_declarations` so any module swap is audited in the declared-reduction manifest.
+"""
+abstract type AbstractSyn3AMeanField end
+
+"""
     Syn3AMeanField
 
 The whole-cell mean field on a `Syn3AModel`: the model, the flux function, and
@@ -75,7 +85,7 @@ runs it (the route comparison's README §2.1, KIM-195) as `ReductionLabel`s: the
 cadence, the continuous payment, its clamp, the hook's rounding, and the
 product-of-means closure.
 """
-struct Syn3AMeanField{F}
+struct Syn3AMeanField{F} <: AbstractSyn3AMeanField
     model::Syn3AModel
     flux::F                                     # flux(V, y, p, k)
     reads::Vector{Vector{Int}}                  # flux j reads these ODE species
