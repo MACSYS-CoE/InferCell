@@ -12,6 +12,7 @@ using InferCell: crps_fair, crps_skill, interval_coverage,
                  syn3a_compare_posteriors,
                  SYN3A_M15_BLOCK, SYN3A_M15_PANEL, SYN3A_M10_PCAP, SYN3A_DEFAULT_PRIOR_GSD
 using Dates
+using Distributions: Binomial
 using LinearAlgebra
 using MCMCChains
 using MCMCChains: MCMCDiagnosticTools
@@ -37,6 +38,7 @@ const RNG_BOOT_M16        = 16_680_001
 ppc_bulk_seed(r::Int, mid::Int)  = 10_300_000 + 10 * r + mid
 f4c_bulk_seed(r::Int, mid::Int)  = 10_400_000 + 10 * r + mid
 boot_int_seed(r::Int, mid::Int)  = 10_500_000 + 10 * r + mid
+ppc_tx_seed(r::Int, mid::Int)    = 10_600_000 + 10 * r + mid
 
 const CellOutcome = NamedTuple{(:seed, :q, :failure), Tuple{Int, Float64, Symbol}}
 say(s...) = (println(Dates.format(now(), "HH:MM:SS"), "  ", s...); flush(stdout))
@@ -164,15 +166,26 @@ function score_ppc_one(r::Int, cfg, method::String, pt, ds_data, thinned_tr)
     tx_out90_true = falses(G, M)
     tx_out99_obs = falses(G, M)
     tx_out90_obs = falses(G, M)
+    rng_tx = Xoshiro(ppc_tx_seed(r, mid))
+    nc = pt.n_cells
     for g in 1:G, t in 1:M
-        v = filter(isfinite, view(pt.traj_mean, :, 19 + g, t + 1))
-        isempty(v) && continue
-        lo99, lo90, hi90, hi99 = quantile(v, (0.005, 0.05, 0.95, 0.995))
+        v_raw = filter(v -> isfinite(v) && v >= 0.0, view(pt.traj_mean, :, 19 + g, t + 1))
+        isempty(v_raw) && continue
+        lo99, lo90, hi90, hi99 = quantile(v_raw, (0.005, 0.05, 0.95, 0.995))
         yt = obs_tx_true[g, t]
         tx_out99_true[g, t] = yt < lo99 || yt > hi99
         tx_out90_true[g, t] = yt < lo90 || yt > hi90
         ye = obs_tx_eff[g, t]
-        lo99e, lo90e, hi90e, hi99e = cfg.p_cap .* (lo99, lo90, hi90, hi99)
+        if cfg.p_cap < 1.0
+            v_thinned = Vector{Float64}(undef, length(v_raw))
+            @inbounds for i in eachindex(v_raw)
+                ntot = round(Int, nc * v_raw[i])
+                v_thinned[i] = ntot <= 0 ? 0.0 : Float64(rand(rng_tx, Binomial(ntot, cfg.p_cap))) / nc
+            end
+            lo99e, lo90e, hi90e, hi99e = quantile(v_thinned, (0.005, 0.05, 0.95, 0.995))
+        else
+            lo99e, lo90e, hi90e, hi99e = lo99, lo90, hi90, hi99
+        end
         tx_out99_obs[g, t] = ye < lo99e || ye > hi99e
         tx_out90_obs[g, t] = ye < lo90e || ye > hi90e
     end

@@ -16,76 +16,149 @@ struct _Syn3AMargTag end
     return (z * exp(-z) + expm1(-z)) / (z * z)
 end
 
+@inline function _syn3a_bp_result(::Type{Float64}, q, λ, v0::Float64,
+                                   dv_dq::Float64, dv_dλ::Float64)
+    return v0
+end
+
+@inline function _syn3a_bp_result(::Type{T}, q, λ, v0::Float64,
+                                   dv_dq::Float64, dv_dλ::Float64) where {T <: AbstractFloat}
+    return T(v0)
+end
+
+@inline function _syn3a_bp_result(::Type{T}, q, λ, v0::Float64,
+                                   dv_dq::Float64, dv_dλ::Float64) where {T <: ForwardDiff.Dual}
+    qt = T(q)
+    λt = T(λ)
+    pq = ForwardDiff.partials(qt)
+    pλ = ForwardDiff.partials(λt)
+    N = length(pq)
+    ps = ForwardDiff.Partials(ntuple(k -> begin
+        qk = pq[k]
+        λk = pλ[k]
+        t1 = iszero(qk) ? 0.0 : dv_dq * Float64(qk)
+        t2 = iszero(λk) ? 0.0 : dv_dλ * Float64(λk)
+        t1 + t2
+    end, Val(N)))
+    return T(v0, ps)
+end
+
 """
     _syn3a_bp_logp(a::Int, y::Int, q, λ, logfact) -> Real
 
 Exact log probability `log P(Binomial(a, q) + Poisson(λ) = y)` for `a ≥ 0`, `y ≥ 0`,
-`q ∈ [0, 1]`, and `λ ≥ 0`. Dual-safe across all boundary cases (`a = 0`, `q = 0`,
-`q = 1`, `λ = 0`) without `ForwardDiff.Dual` `NaN`s.
+`q ∈ [0, 1]`, and `λ ≥ 0`. Dual-safe across all boundary and subnormal cases (`a = 0`,
+`q = 0`, `q = 1`, `λ = 0`, subnormal `q` or `λ`) without `Float64` or `ForwardDiff.Dual`
+`NaN`s.
 """
 function _syn3a_bp_logp(a::Int, y::Int, q, λ, logfact::Vector{Float64})
     T = float(promote_type(typeof(q), typeof(λ)))
     (a >= 0 && y >= 0) || return T(-Inf)
-    qp, λp = _primal(q), _primal(λ)
-    (isfinite(qp) && isfinite(λp) && 0 <= qp <= 1 && λp >= 0) || return T(-Inf)
+    qp, λp = Float64(_primal(q)), Float64(_primal(λ))
+    (isfinite(qp) && isfinite(λp) && 0.0 <= qp <= 1.0 && λp >= 0.0) || return T(-Inf)
 
     if a == 0
-        if λp == 0
+        if λp == 0.0
             return y == 0 ? -λ : T(-Inf)
         end
-        return y * log(λ) - λ - logfact[y + 1]
+        v0 = (y == 0 ? 0.0 : Float64(y) * log(λp)) - λp - logfact[y + 1]
+        dv_dλ = y == 0 ? -1.0 : Float64(y) / λp - 1.0
+        return _syn3a_bp_result(T, q, λ, v0, 0.0, dv_dλ)
     end
 
-    if λp == 0
+    if λp == 0.0
         y > a && return T(-Inf)
-        if qp == 0
-            return y == 0 ? (a * log1p(-q) - λ) : T(-Inf)
-        elseif qp == 1
-            return y == a ? (a * log(q) - λ) : T(-Inf)
+        if qp == 0.0
+            return y == 0 ? _syn3a_bp_result(T, q, λ, 0.0, -Float64(a), -1.0) : T(-Inf)
+        elseif qp == 1.0
+            return y == a ? _syn3a_bp_result(T, q, λ, 0.0, Float64(a), -1.0) : T(-Inf)
         else
-            base = (logfact[a + 1] - logfact[y + 1] - logfact[a - y + 1]) +
-                   y * log(q) + (a - y) * log1p(-q) - λ
-            if y >= 1
-                return base + log1p((y / (a - y + 1)) * ((1 - q) / q) * λ)
-            end
-            return base
+            logq = log(qp)
+            log1mq = log1p(-qp)
+            v0 = (logfact[a + 1] - logfact[y + 1] - logfact[a - y + 1]) +
+                 (y == 0 ? 0.0 : Float64(y) * logq) +
+                 (y == a ? 0.0 : Float64(a - y) * log1mq)
+            dv_dq = (y == 0 ? 0.0 : Float64(y) / qp) -
+                    (y == a ? 0.0 : Float64(a - y) / (1.0 - qp))
+            dv_dλ = y >= 1 ? ((Float64(y) / Float64(a - y + 1)) * ((1.0 - qp) / qp) - 1.0) : -1.0
+            return _syn3a_bp_result(T, q, λ, v0, dv_dq, dv_dλ)
         end
     end
 
-    if qp == 0
-        base = y * log(λ) - λ - logfact[y + 1] + a * log1p(-q)
-        if y >= 1
-            return base + log1p(a * (q / (1 - q)) * (y / λ))
-        end
-        return base
+    if qp == 0.0
+        v0 = (y == 0 ? 0.0 : Float64(y) * log(λp)) - λp - logfact[y + 1]
+        dv_dλ = y == 0 ? -1.0 : Float64(y) / λp - 1.0
+        dv_dq = y == 0 ? -Float64(a) : Float64(a) * (Float64(y) / λp - 1.0)
+        return _syn3a_bp_result(T, q, λ, v0, dv_dq, dv_dλ)
     end
 
-    if qp == 1
+    if qp == 1.0
         y < a && return T(-Inf)
-        base = a * log(q) + (y - a) * log(λ) - λ - logfact[y - a + 1]
-        return base + log1p(a * ((1 - q) / q) * (λ / (y - a + 1)))
+        dy = y - a
+        v0 = (dy == 0 ? 0.0 : Float64(dy) * log(λp)) - λp - logfact[dy + 1]
+        dv_dλ = dy == 0 ? -1.0 : Float64(dy) / λp - 1.0
+        dv_dq = Float64(a) * (1.0 - λp / Float64(dy + 1))
+        return _syn3a_bp_result(T, q, λ, v0, dv_dq, dv_dλ)
     end
 
-    logq = log(q)
-    log1mq = log1p(-q)
-    logλ = log(λ)
+    logq = log(qp)
+    log1mq = log1p(-qp)
+    logλ = log(λp)
     smax = min(a, y)
     mmax = -Inf
     @inbounds for s in 0:smax
         lt = (logfact[a + 1] - logfact[s + 1] - logfact[a - s + 1]) +
-             s * _primal(logq) + (a - s) * _primal(log1mq) +
-             (y - s) * _primal(logλ) - _primal(λ) - logfact[y - s + 1]
+             (s == 0 ? 0.0 : Float64(s) * logq) +
+             (s == a ? 0.0 : Float64(a - s) * log1mq) +
+             (s == y ? 0.0 : Float64(y - s) * logλ) - λp - logfact[y - s + 1]
         lt > mmax && (mmax = lt)
     end
     isfinite(mmax) || return T(-Inf)
-    acc = zero(T)
+
+    Z = 0.0
+    pos_q = 0.0
+    neg_q = 0.0
+    pos_λ = 0.0
     @inbounds for s in 0:smax
-        lt = (logfact[a + 1] - logfact[s + 1] - logfact[a - s + 1]) +
-             s * logq + (a - s) * log1mq +
-             (y - s) * logλ - λ - logfact[y - s + 1]
-        acc += exp(lt - mmax)
+        cbinom = logfact[a + 1] - logfact[s + 1] - logfact[a - s + 1]
+        t_q = s == 0 ? 0.0 : Float64(s) * logq
+        t_1mq = s == a ? 0.0 : Float64(a - s) * log1mq
+        t_λ = s == y ? 0.0 : Float64(y - s) * logλ
+        base_common = cbinom - λp - logfact[y - s + 1]
+
+        lt = base_common + t_q + t_1mq + t_λ
+        diff = lt - mmax
+        if diff >= -744.0
+            Z += exp(diff)
+        end
+
+        if s >= 1
+            lt_pq = base_common + (s == 1 ? 0.0 : Float64(s - 1) * logq) + t_1mq + t_λ
+            diff_pq = lt_pq - mmax
+            if diff_pq >= -744.0
+                pos_q += Float64(s) * exp(diff_pq)
+            end
+        end
+        if s < a
+            lt_nq = base_common + t_q + (s == a - 1 ? 0.0 : Float64(a - s - 1) * log1mq) + t_λ
+            diff_nq = lt_nq - mmax
+            if diff_nq >= -744.0
+                neg_q += Float64(a - s) * exp(diff_nq)
+            end
+        end
+        if s < y
+            lt_pλ = base_common + t_q + t_1mq + (s == y - 1 ? 0.0 : Float64(y - s - 1) * logλ)
+            diff_pλ = lt_pλ - mmax
+            if diff_pλ >= -744.0
+                pos_λ += Float64(y - s) * exp(diff_pλ)
+            end
+        end
     end
-    return mmax + log(acc)
+
+    v0 = mmax + log(Z)
+    dv_dq = (pos_q - neg_q) / Z
+    dv_dλ = pos_λ / Z - 1.0
+    return _syn3a_bp_result(T, q, λ, v0, dv_dq, dv_dλ)
 end
 
 function _syn3a_collapse_marginal_transcripts(transcripts::Array{Int, 3},
@@ -168,9 +241,12 @@ function _syn3a_marg_pairs_val_grad(y_counts::Vector{Tuple{Int, Int}},
             acc = zero(D)
             for k in 1:nw
                 lp_k = buf[k]
-                if isfinite(ForwardDiff.value(lp_k))
+                vp_k = ForwardDiff.value(lp_k)
+                if isfinite(vp_k)
                     _, w = y0_w[k]
-                    acc += exp((log(w) + lp_k) - mmax)
+                    if (log(w) + vp_k) - mmax >= -744.0
+                        acc += exp((log(w) + lp_k) - mmax)
+                    end
                 end
             end
             lp_mix = mmax + log(acc)

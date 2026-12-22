@@ -246,6 +246,19 @@ end
             [(5, 2)], [(0, 0.4), (2, 0.6)], 0.5, 0.0, 1.0, logfact)
         @test v_inf == -Inf && dq_inf == 0.0 && dλ_inf == 0.0
         @test _syn3a_marg_pairs_val([(5, 2)], [(0, 0.4), (2, 0.6)], 0.5, 0.0, 1.0, logfact) == -Inf
+
+        # Subnormal / 0 * Inf NaN edge-case regression tests
+        @test isfinite(_syn3a_bp_logp(9, 15, 0.0, 1e-320, logfact))
+        @test isfinite(_syn3a_bp_logp(0, 0, 0.4, 1e-320, logfact))
+        @test isfinite(_syn3a_bp_logp(5, 5, 1e-320, 0.0, logfact))
+        for (Q0, L0, pc, yc, y0w) in (
+            (1e-320, 2.0, 0.15, [(1, 1), (3, 1)], [(0, 0.5), (5, 0.5)]),
+            (0.0, 1e-200, 1.0, [(1, 1)], [(0, 0.5), (5, 0.5)]),
+            (1e-200, 0.0, 1.0, [(5, 1)], [(0, 0.5), (5, 0.5)]),
+        )
+            v, gQ, gL = _syn3a_marg_pairs_val_grad(yc, y0w, Q0, L0, pc, logfact)
+            @test isfinite(v) && !isnan(gQ) && !isnan(gL)
+        end
     end
 
     @testset "Multi-segment marginal (Q_m, Λ_m) matches dense matrix product" begin
