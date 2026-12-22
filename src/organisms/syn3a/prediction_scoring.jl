@@ -106,8 +106,9 @@ function crps_fair(x::AbstractVector{<:Real}, y::Real)
     M == 1 && return abs(x_fin[1] - yf)
 
     xs = sort(x_fin)
+    x0 = xs[1]
     term1 = mean(abs(xi - yf) for xi in xs)
-    term2 = sum((2 * i - M - 1) * xs[i] for i in 1:M) / (M * (M - 1))
+    term2 = sum((2 * i - M - 1) * (xs[i] - x0) for i in 1:M) / (M * (M - 1))
     return term1 - term2
 end
 

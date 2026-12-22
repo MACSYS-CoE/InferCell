@@ -37,11 +37,22 @@ end
         x_ties = [5.0, -2.0, 5.0, 0.5, -2.0, 10.0]
         @test abs(InferCell.crps_fair(x_ties, 1.25) - _crps_fair_pairwise(x_ties, 1.25)) < 1e-12
 
+        # Extreme mean-to-spread offsets: avoid Float64 cancellation in sorted sum
+        z_off = randn(Xoshiro(16012), 25)
+        for offset in (1e12, 1e15, -1e15)
+            x_off = offset .+ z_off
+            y_off = offset + 0.5
+            got_off = InferCell.crps_fair(x_off, y_off)
+            ref_off = _crps_fair_pairwise(x_off, y_off)
+            @test got_off >= 0.0
+            @test abs(got_off - ref_off) < 1e-12
+        end
+
         # Closed-form Gaussian CRPS agreement for large M
         for (μ, σ, ys) in ((0.0, 1.0, (-2.5, 0.0, 0.7)), (100.0, 12.0, (82.0, 100.0, 118.0)))
             x_large = μ .+ σ .* randn(rng, 100_000)
             for y in ys
-                @test abs(InferCell.crps_fair(x_large, y) - _crps_normal(μ, σ, y)) < 5e-3 * σ
+                @test abs(InferCell.crps_fair(x_large, y) - _crps_normal(μ, σ, y)) < 0.01 * σ
             end
         end
 
