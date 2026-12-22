@@ -263,6 +263,82 @@ struct Syn3AMixedSetup{F, A}
     maxiters::Int
     box_sd::Float64
     streams::Vector{Symbol}
+    tx_mode::Symbol
+    p_cap::Float64
+    tx_obs_minutes::Vector{Int}
+    bulk_obs_minutes::Vector{Int}
+    tx_marg_counts::Matrix{Vector{Tuple{Int, Int}}}
+    y0_weights::Vector{Vector{Tuple{Int, Float64}}}
+end
+
+function _syn3a_resolve_obs_minutes(obs, M::Int, default_mins::Vector{Int}, what::AbstractString)
+    obs === nothing && return default_mins
+    mins = Int[Int(m) for m in obs]
+    (!isempty(mins) && allunique(mins) && issorted(mins) && all(m -> 1 <= m <= M, mins)) ||
+        throw(ArgumentError("$what must be a non-empty sorted unique subset of 1:$M, got $mins"))
+    return mins
+end
+
+function _syn3a_resolve_y0_weights(model::Syn3AModel, genes::Vector{Symbol}, ncells::Int,
+                                    y0, y0_weights)
+    G = length(genes)
+    if y0_weights !== nothing
+        length(y0_weights) == G ||
+            throw(DimensionMismatch("y0_weights has length $(length(y0_weights)), expected $G"))
+        out = Vector{Vector{Tuple{Int, Float64}}}(undef, G)
+        for g in 1:G
+            wg = y0_weights[g]
+            !isempty(wg) || throw(ArgumentError("y0_weights[$g] must not be empty"))
+            parsed = Tuple{Int, Float64}[]
+            wsum = 0.0
+            for (a, w) in wg
+                ai = Int(a)
+                wf = Float64(w)
+                ai >= 0 || throw(ArgumentError("y0_weights[$g] count must be >= 0, got $ai"))
+                (isfinite(wf) && wf > 0.0) ||
+                    throw(ArgumentError("y0_weights[$g] weight must be finite and > 0, got $wf"))
+                push!(parsed, (ai, wf))
+                wsum += wf
+            end
+            isapprox(wsum, 1.0; atol = 1e-8) ||
+                throw(ArgumentError("y0_weights[$g] weights must sum to 1, got $wsum"))
+            sort!(parsed; by = first)
+            out[g] = parsed
+        end
+        return out
+    elseif y0 !== nothing
+        if y0 isa AbstractVector{<:Integer}
+            length(y0) == G || throw(DimensionMismatch("y0 is $(length(y0)), expected $G"))
+            all(>=(0), y0) || throw(ArgumentError("y0 counts must be non-negative"))
+            return [Tuple{Int, Float64}[(Int(y0[g]), 1.0)] for g in 1:G]
+        elseif y0 isa AbstractMatrix{<:Integer}
+            size(y0) == (ncells, G) ||
+                throw(DimensionMismatch("y0 is $(size(y0)), expected ($ncells, $G)"))
+            all(>=(0), y0) || throw(ArgumentError("y0 counts must be non-negative"))
+            out = Vector{Vector{Tuple{Int, Float64}}}(undef, G)
+            inv_n = 1.0 / Float64(ncells)
+            for g in 1:G
+                counts = Dict{Int, Int}()
+                for c in 1:ncells
+                    a = Int(y0[c, g])
+                    counts[a] = get(counts, a, 0) + 1
+                end
+                if length(counts) == 1
+                    a0 = first(keys(counts))
+                    out[g] = Tuple{Int, Float64}[(a0, 1.0)]
+                else
+                    vec_w = Tuple{Int, Float64}[(a, cnt * inv_n) for (a, cnt) in counts]
+                    sort!(vec_w; by = first)
+                    out[g] = vec_w
+                end
+            end
+            return out
+        else
+            throw(ArgumentError("y0 must be an Integer Vector or Matrix, got $(typeof(y0))"))
+        end
+    else
+        return syn3a_procid_y0_weights(model, genes)
+    end
 end
 
 """
@@ -275,15 +351,22 @@ end
                       delta = nothing, S = nothing, rate_ratio = nothing,
                       y0 = nothing, floor = 1.0,
                       abstol = 1e-6, reltol = 1e-8, jac = :colour,
-                      maxiters = 10^5, box_sd = 6.0, streams = (:tx, :bulk)) -> Syn3AMixedSetup
+                      maxiters = 10^5, box_sd = 6.0, streams = (:tx, :bulk),
+                      panel = collect(Symbol, ds.panel),
+                      tx_mode = :transition, p_cap = 1.0,
+                      obs_minutes = nothing, tx_obs_minutes = obs_minutes,
+                      bulk_obs_minutes = obs_minutes, y0_weights = nothing) -> Syn3AMixedSetup
 
 Build a [`Syn3AMixedSetup`](@ref) from a full-cell dataset `ds` returned by
 `simulate(syn3a_model(), θ; design, seed)`.
 
-By default `y0 = nothing`, so the transcript factor conditions on each cell's observed
-minute-1 counts (`t = 60 s`) and scores transitions `m = 2 … M` without peeking at
-unobserved `t = 0` initial counts. Passing `y0` (`ncells × ngenes`) includes the
-`0 → 60 s` transition as well.
+By default `tx_mode = :transition` and `y0 = nothing`, so the transcript factor conditions
+on each cell's observed minute-1 counts (`t = 60 s`) and scores transitions `m = 2 … M`
+without peeking at unobserved `t = 0` initial counts. Passing `y0` (`ncells × ngenes`)
+includes the `0 → 60 s` transition as well. Setting `tx_mode = :marginal` scores
+destructive snapshot scRNA-seq using the exact multi-minute Binomial–Poisson marginal
+distribution with capture thinning `p_cap ∈ (0, 1]` and initial-count distribution
+`y0_weights` (defaulting to the 1,000-procid empirical distribution).
 """
 function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
                            mf::Syn3AMeanField = build_syn3a_mean_field(model; dntp_throttle_K = SYN3A_DNTP_THROTTLE_K),
@@ -295,10 +378,26 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
                            y0 = nothing, floor::Real = 1.0,
                            abstol::Real = 1e-6, reltol::Real = 1e-8, jac::Symbol = :colour,
                            maxiters::Integer = 10^5, box_sd::Real = 6.0,
-                           streams = MIXED_STREAMS)
+                           streams = MIXED_STREAMS,
+                           panel = collect(Symbol, ds.panel),
+                           tx_mode::Symbol = :transition,
+                           p_cap::Real = 1.0,
+                           obs_minutes = nothing,
+                           tx_obs_minutes = obs_minutes,
+                           bulk_obs_minutes = obs_minutes,
+                           y0_weights = nothing)
     st = collect(Symbol, streams)
     !isempty(st) && allunique(st) && all(in(MIXED_STREAMS), st) ||
         throw(ArgumentError("streams must be distinct entries of $MIXED_STREAMS, got $(Tuple(st))"))
+    tx_mode in (:transition, :marginal) ||
+        throw(ArgumentError("tx_mode must be :transition or :marginal, got :$tx_mode"))
+    p_cap_f = Float64(p_cap)
+    (isfinite(p_cap_f) && 0.0 < p_cap_f <= 1.0) ||
+        throw(ArgumentError("p_cap must lie in (0, 1], got $p_cap"))
+    if tx_mode === :transition && p_cap_f != 1.0
+        throw(ArgumentError("capture thinning p_cap != 1.0 is only supported with tx_mode = :marginal"))
+    end
+
     bnames = String[String(s) for s in block_names]
     B = length(bnames)
     length(prior_mu) == B && length(prior_sd) == B ||
@@ -313,21 +412,51 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
         throw(ArgumentError("ds.times must be whole minutes 60, 120, ..., $(60M)"))
     horizon = times[end]
 
-    panel = collect(Symbol, ds.panel)
+    ds_panel = collect(Symbol, ds.panel)
+    size(ds.bulk) == (length(ds_panel), M) ||
+        throw(DimensionMismatch("ds.bulk is $(size(ds.bulk)), expected ($(length(ds_panel)), $M)"))
+    panel_syms = collect(Symbol, panel)
+    !isempty(panel_syms) && allunique(panel_syms) ||
+        throw(ArgumentError("panel must be non-empty with unique species, got $(panel_syms)"))
+    ds_panel_idx = Dict(p => i for (i, p) in enumerate(ds_panel))
+    panel_ds_rows = map(panel_syms) do p
+        get(ds_panel_idx, p, 0)
+    end
+    all(>(0), panel_ds_rows) ||
+        throw(ArgumentError("panel species $(setdiff(panel_syms, ds_panel)) not found in ds.panel"))
+
     name_to_idx = Dict(s => i for (i, s) in enumerate(model.names))
-    panel_rows = map(panel) do p
+    panel_rows = map(panel_syms) do p
         get(name_to_idx, String(p), 0)
     end
-    all(>(0), panel_rows) || throw(ArgumentError("unknown panel species in $(panel)"))
-    size(ds.bulk) == (length(panel), M) ||
-        throw(DimensionMismatch("ds.bulk is $(size(ds.bulk)), expected ($(length(panel)), $M)"))
+    all(>(0), panel_rows) || throw(ArgumentError("unknown panel species in $(panel_syms)"))
+
+    tx_start = (tx_mode === :marginal || y0 !== nothing) ? 1 : 2
+    bulk_obs_vec = _syn3a_resolve_obs_minutes(bulk_obs_minutes, M, collect(1:M), "bulk_obs_minutes")
+    tx_obs_vec = _syn3a_resolve_obs_minutes(tx_obs_minutes, M, collect(tx_start:M), "tx_obs_minutes")
+    if tx_mode === :transition && tx_obs_vec != collect(tx_start:M)
+        throw(ArgumentError("tx_mode = :transition requires tx_obs_minutes == $(tx_start):$(M), got $tx_obs_vec"))
+    end
 
     genes = collect(Symbol, ds.genes)
     tx_map = _syn3a_tx_deg_mapping(model, genes)
-    tx_pairs, tx_start, max_cnt = _syn3a_collapse_transcripts(Array{Int, 3}(ds.transcripts), y0)
-    logfact = _syn3a_logfact_table(max(max_cnt + 16, 64))
+    tr_arr = Array{Int, 3}(ds.transcripts)
+    ncells = size(tr_arr, 1)
+    if tx_mode === :marginal
+        tx_pairs = Matrix{Vector{Tuple{Int, Int, Int}}}(undef, 0, 0)
+        tx_marg_counts, max_y = _syn3a_collapse_marginal_transcripts(tr_arr, tx_obs_vec)
+        y0_w = _syn3a_resolve_y0_weights(model, genes, ncells, y0, y0_weights)
+        max_a = maximum((maximum(first, w; init = 0) for w in y0_w); init = 0)
+        logfact = _syn3a_logfact_table(max(max_y, max_a, 64) + 16)
+    else
+        tx_pairs, _, max_cnt = _syn3a_collapse_transcripts(tr_arr, y0)
+        tx_marg_counts = Matrix{Vector{Tuple{Int, Int}}}(undef, 0, 0)
+        y0_w = Vector{Tuple{Int, Float64}}[]
+        logfact = _syn3a_logfact_table(max(max_cnt, 64) + 16)
+    end
 
-    n_bulk = length(panel) * M
+    bulk_sub = Float64.(ds.bulk[panel_ds_rows, bulk_obs_vec])
+    n_bulk = length(panel_syms) * length(bulk_obs_vec)
     δ = delta === nothing ? zeros(Float64, n_bulk) : Float64.(vec(delta))
     Σ = S === nothing ? zeros(Float64, n_bulk, n_bulk) : Matrix{Float64}(S)
     length(δ) == n_bulk && size(Σ) == (n_bulk, n_bulk) ||
@@ -339,14 +468,15 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
     all(r -> isfinite(r) && r > 0, R) ||
         throw(ArgumentError("rate_ratio entries must be finite and positive"))
 
-    return Syn3AMixedSetup(model, mf, bnames, blk, adj_setup, M, horizon, panel, panel_rows,
+    return Syn3AMixedSetup(model, mf, bnames, blk, adj_setup, M, horizon, panel_syms, panel_rows,
                            genes, tx_map.tx_rx, tx_map.tx_gene_state, tx_map.deg_rx,
-                           tx_pairs, tx_start, logfact, vec(log.(Float64.(ds.bulk))),
+                           tx_pairs, tx_start, logfact, vec(log.(bulk_sub)),
                            δ, Σ, R, Float64(floor),
                            Float64.(collect(prior_mu)), Float64.(collect(prior_sd)),
                            Normal(Float64.(params(sigma_prior))...),
                            Float64(abstol), Float64(reltol), jac, Int(maxiters),
-                           Float64(box_sd), st)
+                           Float64(box_sd), st, tx_mode, p_cap_f,
+                           tx_obs_vec, bulk_obs_vec, tx_marg_counts, y0_w)
 end
 
 """
@@ -369,7 +499,8 @@ function syn3a_with_reference(s::Syn3AMixedSetup, delta, S; rate_ratio = nothing
                            s.panel, s.panel_rows, s.genes, s.tx_rx, s.tx_gene_state, s.deg_rx,
                            s.tx_pairs, s.tx_start, s.logfact, s.logz, δ, Σ, R, s.floor,
                            s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol, s.jac,
-                           s.maxiters, s.box_sd, s.streams)
+                           s.maxiters, s.box_sd, s.streams, s.tx_mode, s.p_cap,
+                           s.tx_obs_minutes, s.bulk_obs_minutes, s.tx_marg_counts, s.y0_weights)
 end
 
 """
@@ -385,7 +516,8 @@ function syn3a_with_streams(s::Syn3AMixedSetup, streams)
                            s.panel, s.panel_rows, s.genes, s.tx_rx, s.tx_gene_state, s.deg_rx,
                            s.tx_pairs, s.tx_start, s.logfact, s.logz, s.delta, s.S, s.rate_ratio,
                            s.floor, s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol,
-                           s.jac, s.maxiters, s.box_sd, st)
+                           s.jac, s.maxiters, s.box_sd, st, s.tx_mode, s.p_cap,
+                           s.tx_obs_minutes, s.bulk_obs_minutes, s.tx_marg_counts, s.y0_weights)
 end
 
 syn3a_mixed_parameter_names(s::Syn3AMixedSetup) = vcat(Symbol.(s.block_names), :log_sigma_b)
@@ -452,13 +584,13 @@ end
 # Mean-field bulk vector m(θ) = log max(x_panel, floor), pools fastest.
 function _syn3a_mean_field_log_bulk(s::Syn3AMixedSetup, saves::AbstractVector)
     P = length(s.panel_rows)
-    M = s.M
+    K = length(s.bulk_obs_minutes)
     T = eltype(first(saves))
-    out = Vector{T}(undef, P * M)
+    out = Vector{T}(undef, P * K)
     fl = T(s.floor)
-    @inbounds for i in 1:M
-        u = saves[i]
-        base = (i - 1) * P
+    @inbounds for (k, m_idx) in enumerate(s.bulk_obs_minutes)
+        u = saves[m_idx]
+        base = (k - 1) * P
         for q in 1:P
             out[base + q] = log(max(u[s.panel_rows[q]], fl))
         end
@@ -562,7 +694,8 @@ function syn3a_mixed_loglik(s::Syn3AMixedSetup, x::AbstractVector{<:Real})
         ll += ll_b
     end
     if :tx in s.streams
-        tx = _syn3a_tx_eval(s, fwd; grad = false)
+        tx = s.tx_mode === :marginal ? _syn3a_tx_eval_marginal(s, fwd; grad = false) :
+                                       _syn3a_tx_eval(s, fwd; grad = false)
         isfinite(tx.value) || return -Inf
         ll += tx.value
     end
@@ -613,14 +746,14 @@ function syn3a_mixed_logdensity_and_gradient(s::Syn3AMixedSetup, x::AbstractVect
         ll_bulk, v, g_logσ = _syn3a_bulk_loglik_and_grad(s, m_vec, σ)
         isfinite(ll_bulk) || return (-Inf, zeros(Float64, D))
         P = length(s.panel_rows)
-        @inbounds for i in 1:M
-            u = fwd.saves[i]
-            base = (i - 1) * P
+        @inbounds for (k, m_idx) in enumerate(s.bulk_obs_minutes)
+            u = fwd.saves[m_idx]
+            base = (k - 1) * P
             for q in 1:P
                 row = s.panel_rows[q]
                 val = u[row]
                 if val > s.floor
-                    jumps[i][row] += v[base + q] / val
+                    jumps[m_idx][row] += v[base + q] / val
                 end
             end
         end
@@ -628,28 +761,57 @@ function syn3a_mixed_logdensity_and_gradient(s::Syn3AMixedSetup, x::AbstractVect
 
     ll_tx = 0.0
     if :tx in s.streams
-        tx = _syn3a_tx_eval(s, fwd; grad = true)
-        isfinite(tx.value) || return (-Inf, zeros(Float64, D))
-        ll_tx = tx.value
-        segs = fwd.segs
-        saves = fwd.saves
-        G = length(s.genes)
-        @inbounds for g in 1:G
-            jtx = s.tx_rx[g]
-            jdeg = s.deg_rx[g]
-            ig = s.tx_gene_state[g]
-            for i in s.tx_start:M
-                db = tx.db[g, i]
-                dμ = tx.dμ[g, i]
-                R = s.rate_ratio[g, i]
-                k_tx = segs[i].mn.k[jtx]
-                G_bar = 0.5 * (segs[i].xm[ig] + saves[i][ig])
-                extra[i][jtx] += db * R * G_bar
-                extra[i][jdeg] += dμ
-                dg = 0.5 * db * R * k_tx
-                jumps[i][ig] += dg
-                if i >= 2
-                    jumps[i - 1][ig] += dg
+        if s.tx_mode === :marginal
+            tx = _syn3a_tx_eval_marginal(s, fwd; grad = true)
+            isfinite(tx.value) || return (-Inf, zeros(Float64, D))
+            ll_tx = tx.value
+            segs = fwd.segs
+            saves = fwd.saves
+            G = length(s.genes)
+            max_tx_m = isempty(s.tx_obs_minutes) ? 0 : maximum(s.tx_obs_minutes)
+            @inbounds for g in 1:G
+                jtx = s.tx_rx[g]
+                jdeg = s.deg_rx[g]
+                ig = s.tx_gene_state[g]
+                for i in 1:max_tx_m
+                    db = tx.db[g, i]
+                    dμ = tx.dμ[g, i]
+                    R = s.rate_ratio[g, i]
+                    k_tx = segs[i].mn.k[jtx]
+                    G_bar = 0.5 * (segs[i].xm[ig] + saves[i][ig])
+                    extra[i][jtx] += db * R * G_bar
+                    extra[i][jdeg] += dμ
+                    dg = 0.5 * db * R * k_tx
+                    jumps[i][ig] += dg
+                    if i >= 2
+                        jumps[i - 1][ig] += dg
+                    end
+                end
+            end
+        else
+            tx = _syn3a_tx_eval(s, fwd; grad = true)
+            isfinite(tx.value) || return (-Inf, zeros(Float64, D))
+            ll_tx = tx.value
+            segs = fwd.segs
+            saves = fwd.saves
+            G = length(s.genes)
+            @inbounds for g in 1:G
+                jtx = s.tx_rx[g]
+                jdeg = s.deg_rx[g]
+                ig = s.tx_gene_state[g]
+                for i in s.tx_start:M
+                    db = tx.db[g, i]
+                    dμ = tx.dμ[g, i]
+                    R = s.rate_ratio[g, i]
+                    k_tx = segs[i].mn.k[jtx]
+                    G_bar = 0.5 * (segs[i].xm[ig] + saves[i][ig])
+                    extra[i][jtx] += db * R * G_bar
+                    extra[i][jdeg] += dμ
+                    dg = 0.5 * db * R * k_tx
+                    jumps[i][ig] += dg
+                    if i >= 2
+                        jumps[i - 1][ig] += dg
+                    end
                 end
             end
         end
@@ -718,12 +880,13 @@ function syn3a_delta_S_R(s::Syn3AMixedSetup, x_ref::AbstractVector{<:Real},
 
     P = length(s.panel_rows)
     M = s.M
-    X = Matrix{Float64}(undef, n_ok, P * M)
+    K = length(s.bulk_obs_minutes)
+    X = Matrix{Float64}(undef, n_ok, P * K)
     @inbounds for (c, r) in enumerate(ok_runs)
-        for i in 1:M
-            base = (i - 1) * P
+        for (k, m_idx) in enumerate(s.bulk_obs_minutes)
+            base = (k - 1) * P
             for q in 1:P
-                X[c, base + q] = Float64(r.record[s.panel_rows[q], i + 1])
+                X[c, base + q] = Float64(r.record[s.panel_rows[q], m_idx + 1])
             end
         end
     end
@@ -1081,8 +1244,17 @@ function syn3a_sample_nuts(s::Syn3AMixedSetup; rng::AbstractRNG = Xoshiro(1),
     adaptor = if n_adapts == 0
         AHMC.NoAdaptation()
     elseif adapt_metric
-        AHMC.StanHMCAdaptor(AHMC.MassMatrixAdaptor(ahmc_metric),
-                            AHMC.StepSizeAdaptor(Float64(target_accept), integrator))
+        pc = AHMC.MassMatrixAdaptor(ahmc_metric)
+        ssa = AHMC.StepSizeAdaptor(Float64(target_accept), integrator)
+        if 0 < n_adapts < 150
+            init_buf = min(75, div(Int(n_adapts), 5))
+            term_buf = min(50, div(Int(n_adapts), 5))
+            win_sz = max(1, min(25, Int(n_adapts) - init_buf - term_buf))
+            AHMC.StanHMCAdaptor(pc, ssa; init_buffer = init_buf, term_buffer = term_buf,
+                                window_size = win_sz)
+        else
+            AHMC.StanHMCAdaptor(pc, ssa)
+        end
     else
         AHMC.StepSizeAdaptor(Float64(target_accept), integrator)
     end

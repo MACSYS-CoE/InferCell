@@ -126,6 +126,8 @@ include("predict_trajectory.jl")
 include("organisms/syn3a/api.jl")
 # M15 (KIM-307): full-cell targeted mixed likelihood, segment-adjoint gradient, and NUTS.
 include("organisms/syn3a/inference/mixed.jl")
+# M10 (KIM-97): five-rung degradation ladder and marginal snapshot transcript factor.
+include("organisms/syn3a/inference/degradation.jl")
 # M16 (KIM-192): full-cell forward-prediction scoring, variance decomposition, and draw loaders.
 include("organisms/syn3a/prediction_scoring.jl")
 include("boundary.jl")
