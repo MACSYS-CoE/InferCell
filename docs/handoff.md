@@ -1,6 +1,23 @@
 # Handoff
 
-## Latest: M15, targeted Bayesian inference on the full JCVI-syn3A cell (2026-12-21)
+## Latest: M16, out-of-sample forward prediction & intervention on the full JCVI-syn3A cell (2026-12-22)
+
+**State:** branch `tomkimpson/kim-192-m16-forward-prediction`, worktree `.worktrees/m16` (`git push` + Linear `KIM-192` / PR remain for final wrap-up after review). **M16 (`KIM-192`) complete.** Result note: `dev/scripts/m16_forward_prediction/result.md`; confirmatory freeze: `dev/scripts/m16_forward_prediction/freeze.md`; exploratory scan: `dev/scripts/m16_forward_prediction/scan_result.md`; figures: `dev/scripts/m16_forward_prediction/figures/f4{c_forward_prediction,c_all_pools,d_uncertainty_budget}.{pdf,png}`; production archive: `/fred/oz022/tkimpson/infercell-m16-2026-12-21/`.
+
+- **In `src/` & `test/` (M1):**
+  - `src/organisms/syn3a/prediction_scoring.jl`: `syn3a_m15_posterior_draws` (handles M15's log-scale chain schema), `syn3a_prior_draws` (`:block` 6D & `:full838` 838D), `crps_fair`, `crps_skill`, `interval_coverage`, `doubling_variance_decomposition`, and `variance_reduction_factor` (none exported; called via `InferCell.<fn>`). Fast unit tests in `test/syn3a/inference/test_m16_scoring.jl`.
+- **Exploratory scan & confirmatory freeze (M2–M3, `209.9` active CPU-h):**
+  - Selected `Knockdown(:var"CHOLt.Const1", 0.55)` (`CHOLt.Const1@0.55`), `horizon = 180 min`, `n_cells = 50`, `N_prior = 100`, `N_post = 200` (`1:6:1200`), `B_oracle = 50` (`freeze.md` locked before reading held-out `52–105 min`).
+- **Held-out `53–105 min` forward prediction (F4C, `474` species, `0` ODE failures):**
+  - Replaying M15's `50` `ds.seeds` cells via `simulate_cells` matched `ds.latent` and `ds.transcripts` bitwise (`==`) over `0–52 min`, and `Z_1_52 = randn(Xoshiro(ds.bulk_seed), 17, 52)` matched `ds.bulk` bitwise (`==`). All `35,050` cell seeds across M15 `ds.seeds` and M4 passed `allunique`.
+  - Median per-species `Skill_species` (IQR) vs `ds.seeds` (`CRPS_oracle > 0`): **`0.943` (`[0.804, 0.973]`)** for `17` latent bulk pools (`93%`/`98%` 90/95% coverage, `7.8×` narrower 90% bands), **`0.964` (`[0.951, 0.998]`)** for `17` noisy bulk pools (`46%/92%/96%` coverage, mean PIT `0.526`), **`0.988`** (`CellSA`), **`0.996`** (`CellV`), and **`0.975` (`[0.892, 1.070]`)** for `455` single-cell mRNAs (`0.575`, IQR `[0.399, 0.698]`, vs 2,500-cell population mean `μ(θ_true)`).
+- **Doubling-time & `CHOLt.Const1@0.55` uncertainty budget (F4D, `180 min`, `0` ODE failures, `0.0%` post/oracle censoring):**
+  - Posterior predicts `T_base = 100.51 min` (oracle `99.74 ± 0.05`), `T_int = 127.94 min` (oracle `126.05 ± 0.13`), and paired `ΔT = +27.47 min` (`90% PI [+25.05, +29.87]`, oracle `+26.32 ± 0.15 min`; zero survivorship bias).
+  - Parameter variance contracts by **`VRF_θ = 0.989` (`87.1×`)** on `T_base`, **`0.998` (`558.6×`)** on `T_int`, and **`0.954` (`21.8×`)** on `ΔT`, with `Skill_pop = 0.829 / 0.843 / 0.939` (`Skill_batch = 0.882 / 0.887 / 0.973`). Posterior `σ²_int` (`10.18 / 39.24 / 46.85 min²`) matches oracle single-cell stochasticity (`10.23 / 40.09 / 46.60 min²`), leaving intrinsic noise as `83–99%` of total predictive variance.
+- **Measured M4 Slurm compute (`sacct`, 13 jobs, max `54.19` active CPU-h/job):** **`536.42`** active / **`777.61`** allocated CPU-h (`~2.1 h` wall).
+- **Remaining:** `git push`, Linear `KIM-192` update, and PR for `tomkimpson/kim-192-m16-forward-prediction`.
+
+## Earlier: M15, targeted Bayesian inference on the full JCVI-syn3A cell (2026-12-21)
 
 **State:** branch `tomkimpson/m15-full-cell-inference`, worktree `.worktrees/m15`, PR open (ready for review). **Gate 5 PASS.** KIM-191, KIM-307, KIM-308, KIM-309 done; KIM-192 (M16 forward prediction & intervention) unblocked. Result note: `dev/scripts/m15_fullcell_inference/result.md`; figures: `dev/scripts/m15_fullcell_inference/figures/f4{a_posterior,b_ppc_bulk}.{pdf,png}`; archive with verified `SHA256SUMS` (30 files): `/fred/oz022/tkimpson/infercell-m15-archive-2026-12-20/`.
 
