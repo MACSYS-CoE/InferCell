@@ -419,7 +419,7 @@ stage_m2a_lipid(out) = run_schedule_screen(out, "m2a_lipid", LIPID_SCHEDULE, SEE
 
 function parse_target_specs(spec_str::AbstractString)
     specs = Tuple{String, Float64}[]
-    for tok in split(strip(spec_str), ',')
+    for tok in split(strip(spec_str), r"[,;]")
         t = strip(tok)
         isempty(t) && continue
         parts = split(t, '@')
@@ -515,37 +515,71 @@ function run_m2b_stage(stage_name::Symbol, out, cli_spec::AbstractString = "")
     end
     @assert allunique(seeds_mat)
 
+    tag = N_BLOCKS == 1 ? string(stage_name) : "$(stage_name)_b$(BLOCK_IDX)"
+    out_jls = joinpath(out, "$(tag).jls")
+
+    existing_base = nothing
+    existing_int = Dict{Tuple{String, Float64}, Vector{Vector{CellOutcome}}}()
+    if isfile(out_jls)
+        old = deserialize(out_jls)
+        if old.stage === stage_name && old.draw_range == collect(drange) &&
+           old.seeds == seeds_mat[:, 1, :] && old.values == pd.values[drange, :]
+            existing_base = old.base_cells
+            for sp in target_specs
+                if haskey(old.int_cells, sp)
+                    existing_int[sp] = old.int_cells[sp]
+                end
+            end
+            say("Resuming $tag: reusing baseline and $(length(existing_int))/$(length(target_specs)) targets from $out_jls")
+        end
+    end
+
+    missing_specs = [sp for sp in target_specs if !haskey(existing_int, sp)]
     t0 = time()
-    n_arms = 1 + length(target_specs)
+    n_arms = (existing_base === nothing ? 1 : 0) + length(missing_specs)
+    if n_arms == 0
+        say("Stage $stage_name block $BLOCK_IDX/$N_BLOCKS already complete in $out_jls; skipping simulation")
+        return
+    end
+
     all_thetas = Vector{Vector{Pair{Symbol, Float64}}}(undef, M * n_arms)
     all_seeds  = Array{Int, 3}(undef, n_cells, 1, M * n_arms)
-    all_thetas[1:M] .= base_thetas
-    all_seeds[:, :, 1:M] .= seeds_mat
-    for (ti, (tname, dose)) in enumerate(target_specs)
+    arm_cursor = 0
+    if existing_base === nothing
+        all_thetas[1:M] .= base_thetas
+        all_seeds[:, :, 1:M] .= seeds_mat
+        arm_cursor = 1
+    end
+    for (tname, dose) in missing_specs
         kd = Knockdown(Symbol(tname), dose)
-        off = ti * M
+        off = arm_cursor * M
         for local_i in 1:M
             all_thetas[off + local_i] = intervene(kd, m, base_thetas[local_i])
             all_seeds[:, :, off + local_i] .= seeds_mat[:, :, local_i]
         end
+        arm_cursor += 1
     end
 
-    say("Simulating baseline + $(length(target_specs)) targets ($M × $n_cells × $n_arms = $(M * n_cells * n_arms) cells)...")
+    say("Simulating $(existing_base === nothing ? "baseline + " : "")$(length(missing_specs)) targets ($M × $n_cells × $n_arms = $(M * n_cells * n_arms) cells)...")
     all_res = run_batch_cells(m, all_thetas, all_seeds)
-    base_cells = all_res[1:M]
+    base_cells = existing_base === nothing ? all_res[1:M] : existing_base
     int_cells = Dict{Tuple{String, Float64}, Vector{Vector{CellOutcome}}}()
-    for (ti, sp) in enumerate(target_specs)
-        off = ti * M
-        int_cells[sp] = all_res[(off + 1):(off + M)]
+    res_cursor = existing_base === nothing ? 1 : 0
+    for sp in target_specs
+        if haskey(existing_int, sp)
+            int_cells[sp] = existing_int[sp]
+        else
+            off = res_cursor * M
+            int_cells[sp] = all_res[(off + 1):(off + M)]
+            res_cursor += 1
+        end
     end
     elapsed = time() - t0
     say(@sprintf("Stage %s block %d/%d finished %d total cell runs in %.1f s (%.2f s/cell)",
                  string(stage_name), BLOCK_IDX, N_BLOCKS,
-                 M * n_cells * (1 + length(target_specs)),
-                 elapsed, elapsed / (M * n_cells * (1 + length(target_specs)))))
+                 M * n_cells * n_arms,
+                 elapsed, elapsed / (M * n_cells * n_arms)))
 
-    tag = N_BLOCKS == 1 ? string(stage_name) : "$(stage_name)_b$(BLOCK_IDX)"
-    out_jls = joinpath(out, "$(tag).jls")
     serialize(out_jls, (;
         meta = env_meta(),
         stage = stage_name,

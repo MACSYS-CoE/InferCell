@@ -64,10 +64,10 @@ sub_stage() {
     local depflag=""
     [ -n "$dep" ] && depflag="--dependency=afterok:$dep"
     local gc=$(( cpus > 1 ? (cpus > 16 ? 8 : cpus / 2) : 1 ))
-    local ex="--export=ALL,SMOKE=$smoke,M2B_TARGETS=$targets,BLOCK_IDX=$bidx,N_BLOCKS=$nblk,OPENBLAS_NUM_THREADS=1"
+    local ex="--export=ALL,SMOKE=$smoke,BLOCK_IDX=$bidx,N_BLOCKS=$nblk,OPENBLAS_NUM_THREADS=1"
     local id
     id=$(sub "$ex" $depflag --cpus-per-task=$cpus --mem=$mem --time=$wall --job-name=m16_$name \
-             --wrap "$jl --threads=$cpus --gcthreads=$gc,1 $script $stage $outdir")
+             --wrap "$jl --threads=$cpus --gcthreads=$gc,1 $script $stage $outdir '$targets'")
     record "$name" "$id"
     echo "$id"
 }
