@@ -108,8 +108,8 @@ def make_f6(outdir, figdir):
     # ------------------------------------------------------------------
     axB = fig.add_subplot(gs[0, 1])
     fam_order = [
-        ("pools_latent", "ds", "17 Bulk Pools\n(latent)"),
-        ("pools_noisy", "ds", "17 Bulk Pools\n(noisy)"),
+        ("pools_latent", "ds", "Bulk Pools\n(latent)"),
+        ("pools_noisy", "ds", "Bulk Pools\n(noisy)"),
         ("CellSA", "ds", "CellSA\n(morph.)"),
         ("mrnas_latent", "ds", "455 mRNAs\n(vs ds)"),
         ("mrnas_latent", "pop", "455 mRNAs\n(vs pop)"),
@@ -134,26 +134,26 @@ def make_f6(outdir, figdir):
         axB.text(xi - w / 2, mv + 0.015, f"{mv:.2f}", ha="center", va="bottom", fontsize=7.0, color=COLORS["mechanistic"])
         axB.text(xi + w / 2, sv + 0.015, f"{sv:.2f}", ha="center", va="bottom", fontsize=7.0, color=COLORS["active_gp"])
 
-    # Inset text summarizing ΔT & VRF_θ parity
+    # Compact top callout summarizing ΔT & VRF_θ parity (zero bar overlap)
     dm = i_mech["DeltaT"]
     ds = i_surr["DeltaT"]
     axB.text(
-        0.52, 0.14,
-        f"CHOLt@0.55 paired $\\Delta T$ (oracle +{float(dm['oracle_mean']):.2f} min):\n"
-        f"  Mech: +{float(dm['pred_mean']):.2f} [{float(dm['q05']):.2f}, {float(dm['q95']):.2f}], $VRF_\\theta$={float(dm['vrf_theta']):.3f}\n"
-        f"  Surr: +{float(ds['pred_mean']):.2f} [{float(ds['q05']):.2f}, {float(ds['q95']):.2f}], $VRF_\\theta$={float(ds['vrf_theta']):.3f}",
-        transform=axB.transAxes, fontsize=7.4, va="bottom", ha="left",
-        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#cbd5e0", alpha=0.94),
+        0.99, 0.97,
+        f"CHOLt@0.55 paired $\\Delta T$ (oracle +{float(dm['oracle_mean']):.2f} m): "
+        f"Mech +{float(dm['pred_mean']):.2f} ($VRF_\\theta$={float(dm['vrf_theta']):.3f}) vs "
+        f"Surr +{float(ds['pred_mean']):.2f} ($VRF_\\theta$={float(ds['vrf_theta']):.3f})",
+        transform=axB.transAxes, fontsize=7.3, va="top", ha="right",
+        bbox=dict(boxstyle="round,pad=0.28", fc="white", ec="#cbd5e0", alpha=0.95),
     )
 
     axB.set_xticks(x)
     axB.set_xticklabels(x_labels, fontsize=7.8)
-    axB.set_ylim(0.0, 1.15)
+    axB.set_ylim(0.0, 1.24)
     axB.set_ylabel("Held-out CRPS Skill Score")
     axB.set_title("B. Out-of-Sample Trajectory (53–105 min) & Intervention Skill", fontweight="bold", loc="left")
     axB.spines["top"].set_visible(False)
     axB.spines["right"].set_visible(False)
-    axB.legend(loc="lower left", frameon=True, framealpha=0.92, fontsize=7.8)
+    axB.legend(loc="upper left", bbox_to_anchor=(0.0, 0.90), ncol=2, frameon=True, framealpha=0.92, fontsize=7.6)
 
     # ------------------------------------------------------------------
     # Panel C: Measured Speedup (Per-Gradient, Online NUTS, Amortized)
@@ -182,27 +182,27 @@ def make_f6(outdir, figdir):
     axC.barh(yc - h / 2, sp_gp, height=h, color=COLORS["active_gp"], label="Active GP (primary)")
     axC.barh(yc + h / 2, sp_mlp, height=h, color=COLORS["active_mlp"], label="Active MLP")
     axC.set_xscale("log")
-    axC.set_xlim(1.0, max(sp_gp) * 4.5)
+    axC.set_xlim(1.0, max(sp_gp) * 8.0)
     for yi, sg, sm in zip(yc, sp_gp, sp_mlp):
         axC.text(sg * 1.15, yi - h / 2, f"{sg:,.0f}×", va="center", ha="left", fontweight="bold", fontsize=8.3, color=COLORS["active_gp"])
         axC.text(sm * 1.15, yi + h / 2, f"{sm:,.0f}×", va="center", ha="left", fontsize=8.0, color=COLORS["active_mlp"])
 
     axC.text(
-        0.97, 0.06,
-        f"M15 mechanistic NUTS: {m15_nuts_cpuh:.1f} CPU-h (~18 h wall)\n"
+        0.98, 0.05,
+        f"M15 mech. NUTS: {m15_nuts_cpuh:.1f} CPU-h (~18 h wall)\n"
         f"Active GP online NUTS: {ag_nuts_cpuh:.2f} CPU-h ({float(ag['nuts_cpu_s']):.0f} CPU-s)\n"
-        f"Active GP amortized: {ag_amort_cpuh:.2f} CPU-h (incl. 821 ODE solves)",
-        transform=axC.transAxes, ha="right", va="bottom", fontsize=7.5,
-        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#cbd5e0", alpha=0.92),
+        f"Active GP amort.: {ag_amort_cpuh:.2f} CPU-h (incl. 821 ODEs)",
+        transform=axC.transAxes, ha="right", va="bottom", fontsize=7.3,
+        bbox=dict(boxstyle="round,pad=0.28", fc="white", ec="#cbd5e0", alpha=0.94),
     )
     axC.set_yticks(yc)
     axC.set_yticklabels(cats)
     axC.invert_yaxis()
-    axC.set_xlabel(r"Speedup factor $S\times$ relative to mechanistic `Syn3AMeanField` + adjoint (log scale)")
+    axC.set_xlabel(r"Speedup factor $S\times$ relative to mechanistic Syn3AMeanField + adjoint (log scale)")
     axC.set_title("C. Computational Cost Reduction Under Identical Interface", fontweight="bold", loc="left")
     axC.spines["top"].set_visible(False)
     axC.spines["right"].set_visible(False)
-    axC.legend(loc="lower right", bbox_to_anchor=(0.98, 0.34), frameon=True, fontsize=7.8)
+    axC.legend(loc="upper right", bbox_to_anchor=(0.98, 0.42), frameon=True, framealpha=0.94, fontsize=7.8)
 
     # ------------------------------------------------------------------
     # Panel D: Structural Misspecification Audit (PPC + OOD + :surrogate)
@@ -234,12 +234,22 @@ def make_f6(outdir, figdir):
         axD.text(xi, lv + 0.6, f"{lv:.1f}%", ha="center", va="bottom", fontsize=7.2)
         axD.text(xi + wd, mv + 0.6, f"{mv:.1f}%", ha="center", va="bottom", fontsize=7.2)
 
+    axD.text(
+        0.02, 0.52,
+        "OOD misspec. inflates $\\sigma_b$ (+14.4 SD,\n"
+        "0.20 $\\to$ 0.29), masking noisy bulk PPC,\n"
+        "but latent bulk jumps 17$\\times$ (34.4%),\n"
+        "mRNAs jump 2.7$\\times$, & OOD flags $v_{\\mathrm{ep}}{=}0.89$.",
+        transform=axD.transAxes, ha="left", va="center", fontsize=7.4,
+        bbox=dict(boxstyle="round,pad=0.3", fc="#fffaf0", ec="#dd6b20", alpha=0.94),
+    )
+
     ymax = max(max(b99), max(l99), max(m99), 15.0) * 1.24
     axD.set_ylim(0.0, ymax)
     axD.set_xticks(xd)
     axD.set_xticklabels([lbl for _, lbl, _ in audit_arms], fontsize=8.2)
     axD.set_ylabel("Observed 0–52 min rows outside 99% PPC (%)")
-    axD.set_title("D. Structural Misspecification Audit via Native PPC & `:surrogate`", fontweight="bold", loc="left")
+    axD.set_title("D. Structural Misspecification Audit via Native PPC & :surrogate", fontweight="bold", loc="left")
     axD.spines["top"].set_visible(False)
     axD.spines["right"].set_visible(False)
     axD.legend(loc="upper left", frameon=True, framealpha=0.92, fontsize=7.6)
