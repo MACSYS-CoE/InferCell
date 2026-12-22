@@ -233,7 +233,7 @@ function run_surrogate_arm(name::String, surr, s_mech_ref, ref, seed_offset::Int
                                 n_samples = N_ADAPT + N_DRAW, n_adapts = N_ADAPT,
                                 metric = lap.Σ, adapt_metric = false,
                                 max_initial_step = 0.5, target_accept = 0.8,
-                                max_depth = 10, drop_warmup = true)
+                                max_depth = 7, drop_warmup = true)
         chains[k] = res
         chain_secs[k] = res.seconds
         post_stats = res.stats[(N_ADAPT + 1):end]
@@ -341,153 +341,201 @@ function stage_fit_infer(out)
     surrogates = Dict{String, Any}()
 
     # --- Arm 1: Amortized Viable Global GP ---
-    say("Fitting Arm 1: viable_global (N=$(length(vtr)))...")
-    t_fit_vg = @elapsed surr_vg = fit_syn3a_surrogate(
-        s_mech, U_vtr, Yb_vtr, Yt_vtr, Yd_vtr;
-        kind = :kernel, label = "viable_global_gp_n$(length(vtr))",
-        max_ranks = (32, 32, 8), standardize_bulk = true,
-        val_data = val_viable, tune_ard = true)
-    say(@sprintf("viable_global fit in %.2f s: val RMSE bulk=%.5f tx=%.5f deg=%.6f",
-                 t_fit_vg, surr_vg.val_metrics.bulk_rmse, surr_vg.val_metrics.tx_rmse, surr_vg.val_metrics.deg_rmse))
-    surrogates["viable_global"] = surr_vg
-    arms["viable_global"] = run_surrogate_arm("viable_global", surr_vg, s_mech_ref, ref, 100;
-                                              train_cpu_s = tr.cpu_s, fit_wall_s = t_fit_vg)
+    arm_ckpt(nm) = joinpath(out, "arm_$(nm).jls")
+    if isfile(arm_ckpt("viable_global"))
+        ck = deserialize(arm_ckpt("viable_global"))
+        surrogates["viable_global"] = ck.surr; arms["viable_global"] = ck.arm
+        say("Loaded cached arm viable_global")
+    else
+        say("Fitting Arm 1: viable_global (N=$(length(vtr)))...")
+        t_fit_vg = @elapsed surr_vg = fit_syn3a_surrogate(
+            s_mech, U_vtr, Yb_vtr, Yt_vtr, Yd_vtr;
+            kind = :kernel, label = "viable_global_gp_n$(length(vtr))",
+            max_ranks = (32, 32, 8), standardize_bulk = true,
+            val_data = val_viable, tune_ard = true)
+        say(@sprintf("viable_global fit in %.2f s: val RMSE bulk=%.5f tx=%.5f deg=%.6f",
+                     t_fit_vg, surr_vg.val_metrics.bulk_rmse, surr_vg.val_metrics.tx_rmse, surr_vg.val_metrics.deg_rmse))
+        surrogates["viable_global"] = surr_vg
+        arms["viable_global"] = run_surrogate_arm("viable_global", surr_vg, s_mech_ref, ref, 100;
+                                                  train_cpu_s = tr.cpu_s, fit_wall_s = t_fit_vg)
+        serialize(arm_ckpt("viable_global"), (; surr = surr_vg, arm = arms["viable_global"]))
+    end
 
     # --- Arm 2: Amortized Viable Global Neural MLP ---
-    say("Fitting Arm 2: mlp_viable (N=$(length(vtr)), hidden=(64,64))...")
-    t_fit_mv = @elapsed surr_mv = fit_syn3a_surrogate(
-        s_mech, U_vtr, Yb_vtr, Yt_vtr, Yd_vtr;
-        kind = :mlp, label = "viable_global_mlp_n$(length(vtr))",
-        max_ranks = (32, 32, 8), standardize_bulk = true,
-        val_data = val_viable, mlp_hidden = (64, 64), mlp_l2 = 1e-7,
-        mlp_maxiters = SMOKE ? 150 : 600, rng = Xoshiro(SEED_MLP))
-    say(@sprintf("mlp_viable fit in %.2f s: val RMSE bulk=%.5f tx=%.5f deg=%.6f",
-                 t_fit_mv, surr_mv.val_metrics.bulk_rmse, surr_mv.val_metrics.tx_rmse, surr_mv.val_metrics.deg_rmse))
-    surrogates["mlp_viable"] = surr_mv
-    arms["mlp_viable"] = run_surrogate_arm("mlp_viable", surr_mv, s_mech_ref, ref, 200;
-                                           train_cpu_s = tr.cpu_s, fit_wall_s = t_fit_mv)
+    if isfile(arm_ckpt("mlp_viable"))
+        ck = deserialize(arm_ckpt("mlp_viable"))
+        surrogates["mlp_viable"] = ck.surr; arms["mlp_viable"] = ck.arm
+        say("Loaded cached arm mlp_viable")
+    else
+        say("Fitting Arm 2: mlp_viable (N=$(length(vtr)), hidden=(64,64))...")
+        t_fit_mv = @elapsed surr_mv = fit_syn3a_surrogate(
+            s_mech, U_vtr, Yb_vtr, Yt_vtr, Yd_vtr;
+            kind = :mlp, label = "viable_global_mlp_n$(length(vtr))",
+            max_ranks = (32, 32, 8), standardize_bulk = true,
+            val_data = val_viable, mlp_hidden = (64, 64), mlp_l2 = 1e-7,
+            mlp_maxiters = SMOKE ? 150 : 600, rng = Xoshiro(SEED_MLP))
+        say(@sprintf("mlp_viable fit in %.2f s: val RMSE bulk=%.5f tx=%.5f deg=%.6f",
+                     t_fit_mv, surr_mv.val_metrics.bulk_rmse, surr_mv.val_metrics.tx_rmse, surr_mv.val_metrics.deg_rmse))
+        surrogates["mlp_viable"] = surr_mv
+        arms["mlp_viable"] = run_surrogate_arm("mlp_viable", surr_mv, s_mech_ref, ref, 200;
+                                               train_cpu_s = tr.cpu_s, fit_wall_s = t_fit_mv)
+        serialize(arm_ckpt("mlp_viable"), (; surr = surr_mv, arm = arms["mlp_viable"]))
+    end
+
+    # --- Active Trust-Region Extraction (cached to active_data.jls) ---
+    act_path = joinpath(out, "active_data.jls")
+    if isfile(act_path)
+        ad = deserialize(act_path)
+        b_r1, b_r2, b_r2v, r1_fit, U_act, Yb_act, Yt_act, Yd_act, val_loc, act_cpu_s =
+            ad.b_r1, ad.b_r2, ad.b_r2v, ad.r1_fit, ad.U_act, ad.Yb_act, ad.Yt_act, ad.Yd_act, ad.val_loc, ad.act_cpu_s
+        say("Loaded cached active_data.jls (N=$(size(U_act, 2)))")
+    else
+        lo_b, hi_b = syn3a_mixed_box(s_mech)
+        μ0 = arms["viable_global"].mp.x[1:B]
+        sd0 = max.(sqrt.(diag(arms["viable_global"].lap.Σ[1:B, 1:B])), 0.08)
+        rad1 = max.(4.0 .* sd0, 0.30)
+        rng1 = Xoshiro(SEED_LOC1)
+        U_r1_lhs = latin_hypercube(rng1, B, N_LOC1 - 1, clamp.(μ0 .- rad1, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3),
+                                   clamp.(μ0 .+ rad1, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3))
+        U_r1_cand = hcat(reshape(μ0, B, 1), U_r1_lhs)
+        say("Active Round 1: extracting $(size(U_r1_cand, 2)) mechanistic trajectories around viable_global MAP (rad1=$(round.(rad1; digits=2)))...")
+        b_r1 = extract_batch(s_mech, U_r1_cand)
+        vr1 = findall(syn3a_surrogate_viable_mask(b_r1.Y_bulk; min_log_pool = 0.5))
+        say(@sprintf("Active Round 1 done in %.1f s wall (%.1f CPU-s): %d/%d converged, %d viable",
+                     b_r1.wall_s, b_r1.cpu_s, b_r1.n_ok, b_r1.n_req, length(vr1)))
+
+        near_g1 = [i for i in 1:size(U_vtr, 2) if all(d -> abs(U_vtr[d, i] - μ0[d]) <= 1.5 * rad1[d], 1:B)]
+        U_l1 = hcat(b_r1.U[:, vr1], U_vtr[:, near_g1])
+        Yb_l1 = hcat(b_r1.Y_bulk[:, vr1], Yb_vtr[:, near_g1])
+        Yt_l1 = hcat(b_r1.Y_tx[:, vr1], Yt_vtr[:, near_g1])
+        Yd_l1 = hcat(b_r1.Y_deg[:, vr1], Yd_vtr[:, near_g1])
+        surr_r1 = fit_syn3a_surrogate(
+            s_mech, U_l1, Yb_l1, Yt_l1, Yd_l1;
+            kind = :kernel, label = "active_r1_n$(size(U_l1, 2))",
+            max_ranks = (32, 32, 8), standardize_bulk = true, tune_ard = true)
+        r1_fit = run_surrogate_arm("active_r1_probe", surr_r1, s_mech_ref, ref, 250;
+                                   train_cpu_s = tr.cpu_s + b_r1.cpu_s, fit_wall_s = 0.0,
+                                   x0_init = arms["viable_global"].mp.x, run_nuts = false)
+
+        μ1 = r1_fit.mp.x[1:B]
+        Σ1 = Symmetric(r1_fit.lap.Σ[1:B, 1:B])
+        L1 = cholesky(Σ1).L
+        sd1 = sqrt.(diag(Σ1))
+        rad2 = max.(7.0 .* sd1, 0.04)
+        rng2 = Xoshiro(SEED_LOC2)
+        n_lhs2 = div(N_LOC2, 2)
+        n_mvn2 = N_LOC2 - n_lhs2 - 1
+        U_r2_lhs = latin_hypercube(rng2, B, n_lhs2, clamp.(μ1 .- rad2, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3),
+                                   clamp.(μ1 .+ rad2, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3))
+        U_r2_mvn = clamp.(μ1 .+ 3.0 .* (L1 * randn(rng2, B, n_mvn2)), lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3)
+        U_r2_val = clamp.(μ1 .+ 2.5 .* (L1 * randn(rng2, B, N_LOC_VAL)), lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3)
+        U_r2_cand = hcat(reshape(μ1, B, 1), U_r2_lhs, U_r2_mvn)
+        say("Active Round 2: extracting $(size(U_r2_cand, 2)) training + $N_LOC_VAL held-out local trajectories (rad2=$(round.(rad2; digits=3)))...")
+        b_r2 = extract_batch(s_mech, U_r2_cand)
+        b_r2v = extract_batch(s_mech, U_r2_val)
+        vr2 = findall(syn3a_surrogate_viable_mask(b_r2.Y_bulk; min_log_pool = 0.5))
+        vr2v = findall(syn3a_surrogate_viable_mask(b_r2v.Y_bulk; min_log_pool = 0.5))
+        say(@sprintf("Active Round 2 done in %.1f s wall (%.1f CPU-s): train %d/%d viable, local val %d/%d viable",
+                     b_r2.wall_s + b_r2v.wall_s, b_r2.cpu_s + b_r2v.cpu_s,
+                     length(vr2), b_r2.n_req, length(vr2v), b_r2v.n_req))
+
+        near_r1 = [i for i in vr1 if all(d -> abs(b_r1.U[d, i] - μ1[d]) <= max(2.5 * rad2[d], 0.25), 1:B)]
+        U_act = hcat(b_r2.U[:, vr2], b_r1.U[:, near_r1])
+        Yb_act = hcat(b_r2.Y_bulk[:, vr2], b_r1.Y_bulk[:, near_r1])
+        Yt_act = hcat(b_r2.Y_tx[:, vr2], b_r1.Y_tx[:, near_r1])
+        Yd_act = hcat(b_r2.Y_deg[:, vr2], b_r1.Y_deg[:, near_r1])
+        val_loc = (U = b_r2v.U[:, vr2v], Y_bulk = b_r2v.Y_bulk[:, vr2v],
+                   Y_tx = b_r2v.Y_tx[:, vr2v], Y_deg = b_r2v.Y_deg[:, vr2v])
+        act_cpu_s = tr.cpu_s + b_r1.cpu_s + b_r2.cpu_s
+        serialize(act_path, (; b_r1, b_r2, b_r2v, r1_fit, U_act, Yb_act, Yt_act, Yd_act, val_loc, act_cpu_s))
+    end
 
     # --- Arm 3: 2-Round Truth-Blind Trust-Region Active GP (Primary F6 Candidate) ---
-    # Round 1: sample a smooth trust-region box around viable_global's OWN MAP (no peeking at truth!)
-    lo_b, hi_b = syn3a_mixed_box(s_mech)
-    μ0 = arms["viable_global"].mp.x[1:B]
-    sd0 = max.(sqrt.(diag(arms["viable_global"].lap.Σ[1:B, 1:B])), 0.08)
-    # Trust region radius in Round 1: max(4 * sd0, 0.30) per coordinate so it catches any global shift
-    rad1 = max.(4.0 .* sd0, 0.30)
-    rng1 = Xoshiro(SEED_LOC1)
-    U_r1_lhs = latin_hypercube(rng1, B, N_LOC1 - 1, clamp.(μ0 .- rad1, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3),
-                               clamp.(μ0 .+ rad1, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3))
-    U_r1_cand = hcat(reshape(μ0, B, 1), U_r1_lhs)
-    say("Active Round 1: extracting $(size(U_r1_cand, 2)) mechanistic trajectories around viable_global MAP (rad1=$(round.(rad1; digits=2)))...")
-    b_r1 = extract_batch(s_mech, U_r1_cand)
-    vr1 = findall(syn3a_surrogate_viable_mask(b_r1.Y_bulk; min_log_pool = 0.5))
-    say(@sprintf("Active Round 1 done in %.1f s wall (%.1f CPU-s): %d/%d converged, %d viable",
-                 b_r1.wall_s, b_r1.cpu_s, b_r1.n_ok, b_r1.n_req, length(vr1)))
-
-    # Fit Round-1 local GP on viable Round-1 points + nearby viable global points (within 1.5*rad1)
-    near_g1 = [i for i in 1:size(U_vtr, 2) if all(d -> abs(U_vtr[d, i] - μ0[d]) <= 1.5 * rad1[d], 1:B)]
-    U_l1 = hcat(b_r1.U[:, vr1], U_vtr[:, near_g1])
-    Yb_l1 = hcat(b_r1.Y_bulk[:, vr1], Yb_vtr[:, near_g1])
-    Yt_l1 = hcat(b_r1.Y_tx[:, vr1], Yt_vtr[:, near_g1])
-    Yd_l1 = hcat(b_r1.Y_deg[:, vr1], Yd_vtr[:, near_g1])
-    surr_r1 = fit_syn3a_surrogate(
-        s_mech, U_l1, Yb_l1, Yt_l1, Yd_l1;
-        kind = :kernel, label = "active_r1_n$(size(U_l1, 2))",
-        max_ranks = (32, 32, 8), standardize_bulk = true, tune_ard = true)
-    r1_fit = run_surrogate_arm("active_r1_probe", surr_r1, s_mech_ref, ref, 250;
-                               train_cpu_s = tr.cpu_s + b_r1.cpu_s, fit_wall_s = 0.0,
-                               x0_init = arms["viable_global"].mp.x, run_nuts = false)
-
-    # Round 2: tight posterior-basin design around Round-1 MAP + Laplace covariance (plus held-out local val)
-    μ1 = r1_fit.mp.x[1:B]
-    Σ1 = Symmetric(r1_fit.lap.Σ[1:B, 1:B])
-    L1 = cholesky(Σ1).L
-    sd1 = sqrt.(diag(Σ1))
-    rad2 = max.(7.0 .* sd1, 0.04)
-    rng2 = Xoshiro(SEED_LOC2)
-    n_lhs2 = div(N_LOC2, 2)
-    n_mvn2 = N_LOC2 - n_lhs2 - 1
-    U_r2_lhs = latin_hypercube(rng2, B, n_lhs2, clamp.(μ1 .- rad2, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3),
-                               clamp.(μ1 .+ rad2, lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3))
-    U_r2_mvn = clamp.(μ1 .+ 3.0 .* (L1 * randn(rng2, B, n_mvn2)), lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3)
-    U_r2_val = clamp.(μ1 .+ 2.5 .* (L1 * randn(rng2, B, N_LOC_VAL)), lo_b[1:B] .+ 1e-3, hi_b[1:B] .- 1e-3)
-    U_r2_cand = hcat(reshape(μ1, B, 1), U_r2_lhs, U_r2_mvn)
-    say("Active Round 2: extracting $(size(U_r2_cand, 2)) training + $N_LOC_VAL held-out local trajectories (rad2=$(round.(rad2; digits=3)))...")
-    b_r2 = extract_batch(s_mech, U_r2_cand)
-    b_r2v = extract_batch(s_mech, U_r2_val)
-    vr2 = findall(syn3a_surrogate_viable_mask(b_r2.Y_bulk; min_log_pool = 0.5))
-    vr2v = findall(syn3a_surrogate_viable_mask(b_r2v.Y_bulk; min_log_pool = 0.5))
-    say(@sprintf("Active Round 2 done in %.1f s wall (%.1f CPU-s): train %d/%d viable, local val %d/%d viable",
-                 b_r2.wall_s + b_r2v.wall_s, b_r2.cpu_s + b_r2v.cpu_s,
-                 length(vr2), b_r2.n_req, length(vr2v), b_r2v.n_req))
-
-    # Keep Round-2 points + Round-1 points within 2.5*rad2 (strictly smooth local basin!)
-    near_r1 = [i for i in vr1 if all(d -> abs(b_r1.U[d, i] - μ1[d]) <= max(2.5 * rad2[d], 0.25), 1:B)]
-    U_act = hcat(b_r2.U[:, vr2], b_r1.U[:, near_r1])
-    Yb_act = hcat(b_r2.Y_bulk[:, vr2], b_r1.Y_bulk[:, near_r1])
-    Yt_act = hcat(b_r2.Y_tx[:, vr2], b_r1.Y_tx[:, near_r1])
-    Yd_act = hcat(b_r2.Y_deg[:, vr2], b_r1.Y_deg[:, near_r1])
-    val_loc = (U = b_r2v.U[:, vr2v], Y_bulk = b_r2v.Y_bulk[:, vr2v],
-               Y_tx = b_r2v.Y_tx[:, vr2v], Y_deg = b_r2v.Y_deg[:, vr2v])
-    act_cpu_s = tr.cpu_s + b_r1.cpu_s + b_r2.cpu_s
-
-    say("Fitting Arm 3: active_gp (N=$(size(U_act, 2)), local held-out val N=$(length(vr2v)))...")
-    t_fit_ag = @elapsed surr_ag = fit_syn3a_surrogate(
-        s_mech, U_act, Yb_act, Yt_act, Yd_act;
-        kind = :kernel, label = "active_trust_gp_n$(size(U_act, 2))",
-        max_ranks = (32, 32, 8), energy_tol = 1.0 - 1e-10, rmse_tol = 1e-7,
-        standardize_bulk = true, val_data = val_loc, tune_ard = true)
-    say(@sprintf("active_gp fit in %.2f s: local val RMSE bulk=%.6f tx=%.6f deg=%.6f (max bulk=%.5f tx=%.5f)",
-                 t_fit_ag, surr_ag.val_metrics.bulk_rmse, surr_ag.val_metrics.tx_rmse,
-                 surr_ag.val_metrics.deg_rmse, surr_ag.val_metrics.bulk_max, surr_ag.val_metrics.tx_max))
-    surrogates["active_gp"] = surr_ag
-    arms["active_gp"] = run_surrogate_arm("active_gp", surr_ag, s_mech_ref, ref, 300;
-                                          train_cpu_s = act_cpu_s, fit_wall_s = t_fit_ag,
-                                          x0_init = r1_fit.mp.x)
+    if isfile(arm_ckpt("active_gp"))
+        ck = deserialize(arm_ckpt("active_gp"))
+        surrogates["active_gp"] = ck.surr; arms["active_gp"] = ck.arm
+        say("Loaded cached arm active_gp")
+    else
+        say("Fitting Arm 3: active_gp (N=$(size(U_act, 2)), local held-out val N=$(size(val_loc.U, 2)))...")
+        t_fit_ag = @elapsed surr_ag = fit_syn3a_surrogate(
+            s_mech, U_act, Yb_act, Yt_act, Yd_act;
+            kind = :kernel, label = "active_trust_gp_n$(size(U_act, 2))",
+            max_ranks = (32, 32, 8), energy_tol = 1.0 - 1e-10, rmse_tol = 1e-7,
+            standardize_bulk = true, val_data = val_loc, tune_ard = true)
+        say(@sprintf("active_gp fit in %.2f s: local val RMSE bulk=%.6f tx=%.6f deg=%.6f (max bulk=%.5f tx=%.5f)",
+                     t_fit_ag, surr_ag.val_metrics.bulk_rmse, surr_ag.val_metrics.tx_rmse,
+                     surr_ag.val_metrics.deg_rmse, surr_ag.val_metrics.bulk_max, surr_ag.val_metrics.tx_max))
+        surrogates["active_gp"] = surr_ag
+        arms["active_gp"] = run_surrogate_arm("active_gp", surr_ag, s_mech_ref, ref, 300;
+                                              train_cpu_s = act_cpu_s, fit_wall_s = t_fit_ag,
+                                              x0_init = r1_fit.mp.x)
+        serialize(arm_ckpt("active_gp"), (; surr = surr_ag, arm = arms["active_gp"]))
+    end
 
     # --- Arm 4: Neural MLP on the exact same active trust-region training set ---
-    say("Fitting Arm 4: active_mlp (N=$(size(U_act, 2)), hidden=(64,64))...")
-    t_fit_am = @elapsed surr_am = fit_syn3a_surrogate(
-        s_mech, U_act, Yb_act, Yt_act, Yd_act;
-        kind = :mlp, label = "active_trust_mlp_n$(size(U_act, 2))",
-        max_ranks = (32, 32, 8), energy_tol = 1.0 - 1e-10, rmse_tol = 1e-7,
-        standardize_bulk = true, val_data = val_loc,
-        mlp_hidden = (64, 64), mlp_l2 = 1e-8,
-        mlp_maxiters = SMOKE ? 150 : 800, rng = Xoshiro(SEED_MLP + 1))
-    say(@sprintf("active_mlp fit in %.2f s: local val RMSE bulk=%.6f tx=%.6f deg=%.6f",
-                 t_fit_am, surr_am.val_metrics.bulk_rmse, surr_am.val_metrics.tx_rmse, surr_am.val_metrics.deg_rmse))
-    surrogates["active_mlp"] = surr_am
-    arms["active_mlp"] = run_surrogate_arm("active_mlp", surr_am, s_mech_ref, ref, 400;
-                                           train_cpu_s = act_cpu_s, fit_wall_s = t_fit_am,
-                                           x0_init = r1_fit.mp.x)
+    if isfile(arm_ckpt("active_mlp"))
+        ck = deserialize(arm_ckpt("active_mlp"))
+        surrogates["active_mlp"] = ck.surr; arms["active_mlp"] = ck.arm
+        say("Loaded cached arm active_mlp")
+    else
+        say("Fitting Arm 4: active_mlp (N=$(size(U_act, 2)), hidden=(64,64))...")
+        t_fit_am = @elapsed surr_am = fit_syn3a_surrogate(
+            s_mech, U_act, Yb_act, Yt_act, Yd_act;
+            kind = :mlp, label = "active_trust_mlp_n$(size(U_act, 2))",
+            max_ranks = (32, 32, 8), energy_tol = 1.0 - 1e-10, rmse_tol = 1e-7,
+            standardize_bulk = true, val_data = val_loc,
+            mlp_hidden = (64, 64), mlp_l2 = 1e-6,
+            mlp_maxiters = SMOKE ? 150 : 800, rng = Xoshiro(SEED_MLP + 1))
+        say(@sprintf("active_mlp fit in %.2f s: local val RMSE bulk=%.6f tx=%.6f deg=%.6f",
+                     t_fit_am, surr_am.val_metrics.bulk_rmse, surr_am.val_metrics.tx_rmse, surr_am.val_metrics.deg_rmse))
+        surrogates["active_mlp"] = surr_am
+        arms["active_mlp"] = run_surrogate_arm("active_mlp", surr_am, s_mech_ref, ref, 400;
+                                               train_cpu_s = act_cpu_s, fit_wall_s = t_fit_am,
+                                               x0_init = r1_fit.mp.x)
+        serialize(arm_ckpt("active_mlp"), (; surr = surr_am, arm = arms["active_mlp"]))
+    end
 
     # --- Arm 5: Misspecification Audit A — Naive unfiltered GP across collapse cliff ---
-    say("Fitting Arm 5: misspec_cliff (N=$(tr.n_ok), unfiltered across metabolic collapse cliff)...")
-    t_fit_mc = @elapsed surr_mc = fit_syn3a_surrogate(
-        s_mech, tr.U, tr.Y_bulk, tr.Y_tx, tr.Y_deg;
-        kind = :kernel, label = "misspec_cliff_unfiltered_n$(tr.n_ok)",
-        max_ranks = (32, 32, 8), standardize_bulk = false,
-        val_data = val_all, tune_ard = true)
-    surrogates["misspec_cliff"] = surr_mc
-    arms["misspec_cliff"] = run_surrogate_arm("misspec_cliff", surr_mc, s_mech_ref, ref, 500;
-                                              train_cpu_s = tr.cpu_s, fit_wall_s = t_fit_mc)
+    if isfile(arm_ckpt("misspec_cliff"))
+        ck = deserialize(arm_ckpt("misspec_cliff"))
+        surrogates["misspec_cliff"] = ck.surr; arms["misspec_cliff"] = ck.arm
+        say("Loaded cached arm misspec_cliff")
+    else
+        say("Fitting Arm 5: misspec_cliff (N=$(tr.n_ok), unfiltered across metabolic collapse cliff)...")
+        t_fit_mc = @elapsed surr_mc = fit_syn3a_surrogate(
+            s_mech, tr.U, tr.Y_bulk, tr.Y_tx, tr.Y_deg;
+            kind = :kernel, label = "misspec_cliff_unfiltered_n$(tr.n_ok)",
+            max_ranks = (32, 32, 8), standardize_bulk = false,
+            val_data = val_all, tune_ard = true)
+        surrogates["misspec_cliff"] = surr_mc
+        arms["misspec_cliff"] = run_surrogate_arm("misspec_cliff", surr_mc, s_mech_ref, ref, 500;
+                                                  train_cpu_s = tr.cpu_s, fit_wall_s = t_fit_mc)
+        serialize(arm_ckpt("misspec_cliff"), (; surr = surr_mc, arm = arms["misspec_cliff"]))
+    end
 
     # --- Arm 6: Misspecification Audit B — Narrow-box OOD viable GP (|u_j| <= 1.2 σ_0) ---
-    narrow_v = [i for i in 1:size(U_vtr, 2) if maximum(abs, view(U_vtr, :, i)) <= 1.2 * PRIOR_SD]
-    if length(narrow_v) < 25
-        norms = [maximum(abs, view(U_vtr, :, i)) for i in 1:size(U_vtr, 2)]
-        narrow_v = sortperm(norms)[1:min(60, size(U_vtr, 2))]
+    if isfile(arm_ckpt("misspec_narrow"))
+        ck = deserialize(arm_ckpt("misspec_narrow"))
+        surrogates["misspec_narrow"] = ck.surr; arms["misspec_narrow"] = ck.arm
+        say("Loaded cached arm misspec_narrow")
+    else
+        narrow_v = [i for i in 1:size(U_vtr, 2) if maximum(abs, view(U_vtr, :, i)) <= 1.2 * PRIOR_SD]
+        if length(narrow_v) < 25
+            norms = [maximum(abs, view(U_vtr, :, i)) for i in 1:size(U_vtr, 2)]
+            narrow_v = sortperm(norms)[1:min(60, size(U_vtr, 2))]
+        end
+        say("Fitting Arm 6: misspec_narrow (N=$(length(narrow_v)), viable points with |u|<=1.2 σ_0)...")
+        t_fit_mn = @elapsed surr_mn = fit_syn3a_surrogate(
+            s_mech, U_vtr[:, narrow_v], Yb_vtr[:, narrow_v], Yt_vtr[:, narrow_v], Yd_vtr[:, narrow_v];
+            kind = :kernel, label = "misspec_narrow_ood_n$(length(narrow_v))",
+            max_ranks = (20, 20, 4), standardize_bulk = true,
+            val_data = val_viable, tune_ard = true)
+        surrogates["misspec_narrow"] = surr_mn
+        arms["misspec_narrow"] = run_surrogate_arm("misspec_narrow", surr_mn, s_mech_ref, ref, 600;
+                                                   train_cpu_s = sum(tr_ok_elapsed[vtr[narrow_v]]),
+                                                   fit_wall_s = t_fit_mn)
+        serialize(arm_ckpt("misspec_narrow"), (; surr = surr_mn, arm = arms["misspec_narrow"]))
     end
-    say("Fitting Arm 6: misspec_narrow (N=$(length(narrow_v)), viable points with |u|<=1.2 σ_0)...")
-    t_fit_mn = @elapsed surr_mn = fit_syn3a_surrogate(
-        s_mech, U_vtr[:, narrow_v], Yb_vtr[:, narrow_v], Yt_vtr[:, narrow_v], Yd_vtr[:, narrow_v];
-        kind = :kernel, label = "misspec_narrow_ood_n$(length(narrow_v))",
-        max_ranks = (20, 20, 4), standardize_bulk = true,
-        val_data = val_viable, tune_ard = true)
-    surrogates["misspec_narrow"] = surr_mn
-    arms["misspec_narrow"] = run_surrogate_arm("misspec_narrow", surr_mn, s_mech_ref, ref, 600;
-                                               train_cpu_s = sum(tr_ok_elapsed[vtr[narrow_v]]),
-                                               fit_wall_s = t_fit_mn)
 
     meta = env_meta()
     serialize(joinpath(out, "surrogates.jls"), (; meta, surrogates, b_r1, b_r2, b_r2v, r1_fit))

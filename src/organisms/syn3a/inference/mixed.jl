@@ -252,6 +252,8 @@ struct Syn3AMixedSetup{MF <: AbstractSyn3AMeanField, A}
     logz::Vector{Float64}
     delta::Vector{Float64}
     S::Matrix{Float64}
+    S_vecs::Matrix{Float64}
+    S_vals::Vector{Float64}
     rate_ratio::Matrix{Float64}
     floor::Float64
     prior_mu::Vector{Float64}
@@ -332,6 +334,8 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
     Σ = S === nothing ? zeros(Float64, n_bulk, n_bulk) : Matrix{Float64}(S)
     length(δ) == n_bulk && size(Σ) == (n_bulk, n_bulk) ||
         throw(DimensionMismatch("delta/S must have size $n_bulk, got $(length(δ)) / $(size(Σ))"))
+    S_eig = iszero(Σ) ? (vectors = Matrix{Float64}(I, 0, 0), values = Float64[]) :
+                        eigen(Symmetric(Σ))
 
     G = length(genes)
     R = rate_ratio === nothing ? ones(Float64, G, M) : Matrix{Float64}(rate_ratio)
@@ -342,7 +346,7 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
     return Syn3AMixedSetup(model, mf, bnames, blk, adj_setup, M, horizon, panel, panel_rows,
                            genes, tx_map.tx_rx, tx_map.tx_gene_state, tx_map.deg_rx,
                            tx_pairs, tx_start, logfact, vec(log.(Float64.(ds.bulk))),
-                           δ, Σ, R, Float64(floor),
+                           δ, Σ, S_eig.vectors, S_eig.values, R, Float64(floor),
                            Float64.(collect(prior_mu)), Float64.(collect(prior_sd)),
                            Normal(Float64.(params(sigma_prior))...),
                            Float64(abstol), Float64(reltol), jac, Int(maxiters),
@@ -360,6 +364,8 @@ function syn3a_with_reference(s::Syn3AMixedSetup, delta, S; rate_ratio = nothing
     Σ = Matrix{Float64}(S)
     length(δ) == length(s.delta) && size(Σ) == size(s.S) ||
         throw(DimensionMismatch("delta/S size mismatch with setup"))
+    S_eig = iszero(Σ) ? (vectors = Matrix{Float64}(I, 0, 0), values = Float64[]) :
+                        eigen(Symmetric(Σ))
     R = rate_ratio === nothing ? s.rate_ratio : Matrix{Float64}(rate_ratio)
     size(R) == size(s.rate_ratio) ||
         throw(DimensionMismatch("rate_ratio size mismatch: got $(size(R)), expected $(size(s.rate_ratio))"))
@@ -367,7 +373,8 @@ function syn3a_with_reference(s::Syn3AMixedSetup, delta, S; rate_ratio = nothing
         throw(ArgumentError("rate_ratio entries must be finite and positive"))
     return Syn3AMixedSetup(s.model, s.mf, s.block_names, s.block, s.adj_setup, s.M, s.horizon,
                            s.panel, s.panel_rows, s.genes, s.tx_rx, s.tx_gene_state, s.deg_rx,
-                           s.tx_pairs, s.tx_start, s.logfact, s.logz, δ, Σ, R, s.floor,
+                           s.tx_pairs, s.tx_start, s.logfact, s.logz, δ, Σ,
+                           S_eig.vectors, S_eig.values, R, s.floor,
                            s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol, s.jac,
                            s.maxiters, s.box_sd, s.streams)
 end
@@ -383,7 +390,8 @@ function syn3a_with_streams(s::Syn3AMixedSetup, streams)
         throw(ArgumentError("streams must be distinct entries of $MIXED_STREAMS"))
     return Syn3AMixedSetup(s.model, s.mf, s.block_names, s.block, s.adj_setup, s.M, s.horizon,
                            s.panel, s.panel_rows, s.genes, s.tx_rx, s.tx_gene_state, s.deg_rx,
-                           s.tx_pairs, s.tx_start, s.logfact, s.logz, s.delta, s.S, s.rate_ratio,
+                           s.tx_pairs, s.tx_start, s.logfact, s.logz, s.delta, s.S,
+                           s.S_vecs, s.S_vals, s.rate_ratio,
                            s.floor, s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol,
                            s.jac, s.maxiters, s.box_sd, st)
 end
@@ -468,25 +476,57 @@ end
 
 function _syn3a_bulk_loglik(s::Syn3AMixedSetup, m_vec::AbstractVector, σ::Real)
     r = s.logz .- m_vec .- s.delta
-    Σ = Symmetric(s.S + (σ * σ) * I)
-    C = cholesky(Σ; check = false)
-    issuccess(C) || return oftype(float(σ), -Inf)
-    v = C \ r
-    return -(dot(r, v) + logdet(C) + length(r) * log(2π)) / 2
+    n = length(r)
+    σ2 = σ * σ
+    if isempty(s.S_vals)
+        σ2 > 0 || return oftype(float(σ), -Inf)
+        return -(dot(r, r) / σ2 + n * log(σ2) + n * log(2π)) / 2
+    end
+    q = transpose(s.S_vecs) * r
+    quad = zero(float(σ))
+    ldet = zero(float(σ))
+    @inbounds for i in 1:n
+        di = s.S_vals[i] + σ2
+        di > 0 || return oftype(float(σ), -Inf)
+        quad += (q[i] * q[i]) / di
+        ldet += log(di)
+    end
+    return -(quad + ldet + n * log(2π)) / 2
 end
 
 function _syn3a_bulk_loglik_and_grad(s::Syn3AMixedSetup, m_vec::Vector{Float64}, σ::Float64)
     r = s.logz .- m_vec .- s.delta
-    Σ = Symmetric(s.S + (σ * σ) * I)
-    C = cholesky(Σ; check = false)
-    issuccess(C) || return (-Inf, Float64[], 0.0)
-    v = C \ r
-    ll = -(dot(r, v) + logdet(C) + length(r) * log(2π)) / 2
-    # tr(Σ⁻¹) = ||L⁻¹||_F² where Σ = L Lᵀ.
     n = length(r)
-    Linv = C.L \ Matrix{Float64}(I, n, n)
-    tr_inv = sum(abs2, Linv)
-    g_logσ = (σ * σ) * (dot(v, v) - tr_inv)
+    σ2 = σ * σ
+    if isempty(s.S_vals)
+        σ2 > 0 || return (-Inf, Float64[], 0.0)
+        inv_σ2 = 1.0 / σ2
+        v = r .* inv_σ2
+        ll = -(dot(r, v) + n * log(σ2) + n * log(2π)) / 2
+        g_logσ = σ2 * (dot(v, v) - n * inv_σ2)
+        return (ll, v, g_logσ)
+    end
+    q = transpose(s.S_vecs) * r
+    w = Vector{Float64}(undef, n)
+    quad = 0.0
+    ldet = 0.0
+    tr_inv = 0.0
+    w2 = 0.0
+    @inbounds for i in 1:n
+        di = s.S_vals[i] + σ2
+        di > 0 || return (-Inf, Float64[], 0.0)
+        inv_di = 1.0 / di
+        qi = q[i]
+        wi = qi * inv_di
+        w[i] = wi
+        quad += qi * wi
+        ldet += log(di)
+        tr_inv += inv_di
+        w2 += wi * wi
+    end
+    v = s.S_vecs * w
+    ll = -(quad + ldet + n * log(2π)) / 2
+    g_logσ = σ2 * (w2 - tr_inv)
     return (ll, v, g_logσ)
 end
 

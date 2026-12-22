@@ -2,16 +2,10 @@
 # M17 (KIM-190) Slurm launcher for surrogate module swap.
 # Usage:
 #   dev/scripts/m17_surrogate_swap/launch.sh <outdir> <what>
-# what:
-#   precompile   precompile InferCell on Milan
-#   train_data   generate truth-blind Syn3AMeanField training + validation sets (~3 min, 32 cores)
-#   fit_infer    fit surrogates, verify grads, run 4 NUTS chains/arm, compare vs M15 (~15 min, 32 cores)
-#   stage12      train_data → fit_infer (with afterok dependency)
-#   fwd_traj     primary surrogate 105-min trajectory + 0–52 min PPC (2 blocks × 64 cores)
-#   fwd_int      primary surrogate 180-min doubling + CHOLt@0.55 intervention (4 blocks × 32 cores)
-#   misspec_ppc  misspecified surrogate 52-min native-engine PPC (1 block × 32 cores)
-#   score        score surrogate vs mechanistic M15/M16 + misspecification audit
-#   stage3       fwd_traj + fwd_int + misspec_ppc → score
+# Env overrides:
+#   PARTITION=auto|milan|skylake   (auto picks milan if up, else skylake)
+#   PRIMARY_ARM=auto|active_gp|...
+#   MISSPEC_ARM=misspec_narrow|misspec_cliff
 set -euo pipefail
 if [ $# -lt 1 ]; then
     echo "Usage: $0 <outdir> [precompile|train_data|fit_infer|stage12|fwd_traj|fwd_int|misspec_ppc|score|stage3]" >&2
@@ -25,10 +19,25 @@ case "$outdir/" in */.worktrees/*|*/.claude/worktrees/*)
     echo "outdir $outdir is inside a worktree" >&2; exit 1;; esac
 mkdir -p "$outdir/logs"
 
-feats=$(sinfo -h -N -o '%N %f') || { echo "sinfo failed" >&2; exit 1; }
-excluded=$({ printf '%s\n' dave148 dave149 gina18
-             awk '$2 ~ /(^|,)turin(,|$)/ { print $1 }' <<< "$feats"; } | sort -u | paste -sd, -)
-nodes=(--partition=milan --exclude="$excluded")
+part=${PARTITION:-auto}
+if [ "$part" = "auto" ]; then
+    milan_state=$(sinfo -h -p milan -o '%a' | head -n 1 || true)
+    if [ "$milan_state" = "up" ]; then
+        part=milan
+    else
+        part=skylake
+    fi
+fi
+
+if [ "$part" = "milan" ]; then
+    feats=$(sinfo -h -N -o '%N %f') || { echo "sinfo failed" >&2; exit 1; }
+    excluded=$({ printf '%s\n' dave148 dave149 gina18
+                 awk '$2 ~ /(^|,)turin(,|$)/ { print $1 }' <<< "$feats"; } | sort -u | paste -sd, -)
+    nodes=(--partition=milan --exclude="$excluded")
+else
+    nodes=(--partition="$part")
+fi
+
 sub() { sbatch --parsable "${nodes[@]}" --ntasks=1 --output="$outdir/logs/%x_%j.log" "$@"; }
 record() { printf '%s\t%s\n' "$1" "$2" >> "$outdir/jobs.tsv"; }
 jl='source test/julia_env.sh && OPENBLAS_NUM_THREADS=1 julia --project'
@@ -87,8 +96,16 @@ sub_score() {
     echo "$id"
 }
 
-nblk_traj=$([ "$smoke" = 1 ] && echo 1 || echo 2)
-nblk_int=$([ "$smoke" = 1 ] && echo 1 || echo 4)
+if [ "$part" = "milan" ]; then
+    cpus_traj=64; mem_traj=128G; nblk_traj=$([ "$smoke" = 1 ] && echo 1 || echo 2); wall_traj=03:00:00
+    cpus_int=32;  mem_int=64G;   nblk_int=$([ "$smoke" = 1 ] && echo 1 || echo 4);  wall_int=04:00:00
+    cpus_mis=32;  mem_mis=64G;   wall_mis=02:00:00
+else
+    # Skylake nodes have 36 CPUs / 191 GB RAM; split into smaller blocks for fast queueing & wall time
+    cpus_traj=32; mem_traj=64G;  nblk_traj=$([ "$smoke" = 1 ] && echo 1 || echo 4); wall_traj=05:00:00
+    cpus_int=32;  mem_int=64G;   nblk_int=$([ "$smoke" = 1 ] && echo 1 || echo 8);  wall_int=05:00:00
+    cpus_mis=32;  mem_mis=64G;   wall_mis=03:00:00
+fi
 
 case "$what" in
 precompile)
@@ -96,38 +113,38 @@ precompile)
 train_data)
     sub_ti train_data 32 64G 02:00:00 "" >/dev/null ;;
 fit_infer)
-    sub_ti fit_infer 32 64G 02:00:00 "" >/dev/null ;;
+    sub_ti fit_infer 16 64G 02:00:00 "" >/dev/null ;;
 stage12)
     j1=$(sub_ti train_data 32 64G 02:00:00 "")
-    sub_ti fit_infer 32 64G 02:00:00 "$j1" >/dev/null ;;
+    sub_ti fit_infer 16 64G 02:00:00 "$j1" >/dev/null ;;
 fwd_traj)
     for b in $(seq 1 "$nblk_traj"); do
-        sub_fwd "surr_traj_b$b" surr_traj 64 128G 03:00:00 "" "$b" "$nblk_traj" >/dev/null
+        sub_fwd "surr_traj_b$b" surr_traj "$cpus_traj" "$mem_traj" "$wall_traj" "" "$b" "$nblk_traj" >/dev/null
     done ;;
 fwd_int)
     for b in $(seq 1 "$nblk_int"); do
-        sub_fwd "surr_int_b$b" surr_int 32 64G 04:00:00 "" "$b" "$nblk_int" >/dev/null
+        sub_fwd "surr_int_b$b" surr_int "$cpus_int" "$mem_int" "$wall_int" "" "$b" "$nblk_int" >/dev/null
     done ;;
 misspec_ppc)
-    sub_fwd misspec_ppc misspec_ppc 32 64G 02:00:00 "" 1 1 >/dev/null ;;
+    sub_fwd misspec_ppc misspec_ppc "$cpus_mis" "$mem_mis" "$wall_mis" "" 1 1 >/dev/null ;;
 score)
     sub_score "" >/dev/null ;;
 stage3)
     deps=""
     for b in $(seq 1 "$nblk_traj"); do
-        j=$(sub_fwd "surr_traj_b$b" surr_traj 64 128G 03:00:00 "" "$b" "$nblk_traj")
+        j=$(sub_fwd "surr_traj_b$b" surr_traj "$cpus_traj" "$mem_traj" "$wall_traj" "" "$b" "$nblk_traj")
         deps="${deps:+$deps:}$j"
     done
     for b in $(seq 1 "$nblk_int"); do
-        j=$(sub_fwd "surr_int_b$b" surr_int 32 64G 04:00:00 "" "$b" "$nblk_int")
+        j=$(sub_fwd "surr_int_b$b" surr_int "$cpus_int" "$mem_int" "$wall_int" "" "$b" "$nblk_int")
         deps="${deps:+$deps:}$j"
     done
-    j=$(sub_fwd misspec_ppc misspec_ppc 32 64G 02:00:00 "" 1 1)
+    j=$(sub_fwd misspec_ppc misspec_ppc "$cpus_mis" "$mem_mis" "$wall_mis" "" 1 1)
     deps="${deps:+$deps:}$j"
     sub_score "$deps" >/dev/null ;;
 *)
     echo "Unknown mode: $what" >&2; exit 1 ;;
 esac
 
-echo "Submitted M17 ($what) at $(git rev-parse --short HEAD), SMOKE=$smoke, PRIMARY_ARM=$primary_arm:"
+echo "Submitted M17 ($what) on partition=$part at $(git rev-parse --short HEAD), SMOKE=$smoke, PRIMARY_ARM=$primary_arm, MISSPEC_ARM=$misspec_arm:"
 cat "$outdir/jobs.tsv"
