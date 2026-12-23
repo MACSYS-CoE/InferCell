@@ -232,9 +232,9 @@ segment-adjoint setup, the collapsed single-cell transcript sufficient statistic
 bulk log-record with `(δ, S)` and optional KIM-225 Jensen rate-ratio `R(θ_ref)`, priors,
 and solver tolerances. Build with [`syn3a_mixed_setup`](@ref).
 """
-struct Syn3AMixedSetup{F, A}
+struct Syn3AMixedSetup{MF <: AbstractSyn3AMeanField, A}
     model::Syn3AModel
-    mf::Syn3AMeanField{F}
+    mf::MF
     block_names::Vector{String}
     block::Vector{Int}
     adj_setup::A
@@ -252,6 +252,8 @@ struct Syn3AMixedSetup{F, A}
     logz::Vector{Float64}
     delta::Vector{Float64}
     S::Matrix{Float64}
+    S_vecs::Matrix{Float64}
+    S_vals::Vector{Float64}
     rate_ratio::Matrix{Float64}
     floor::Float64
     prior_mu::Vector{Float64}
@@ -286,7 +288,7 @@ unobserved `t = 0` initial counts. Passing `y0` (`ncells × ngenes`) includes th
 `0 → 60 s` transition as well.
 """
 function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
-                           mf::Syn3AMeanField = build_syn3a_mean_field(model; dntp_throttle_K = SYN3A_DNTP_THROTTLE_K),
+                           mf::AbstractSyn3AMeanField = build_syn3a_mean_field(model; dntp_throttle_K = SYN3A_DNTP_THROTTLE_K),
                            block_names::AbstractVector{<:AbstractString} = SYN3A_M15_BLOCK,
                            prior_mu::AbstractVector{<:Real} = zeros(length(block_names)),
                            prior_sd::AbstractVector{<:Real} = fill(log(SYN3A_DEFAULT_PRIOR_GSD), length(block_names)),
@@ -305,7 +307,6 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
         throw(DimensionMismatch("prior_mu and prior_sd must have length $B"))
     all(>(0), prior_sd) || throw(ArgumentError("prior_sd entries must be positive"))
     blk = syn3a_block(bnames; m = model)
-    adj_setup = syn3a_adjoint_setup(mf, blk)
 
     times = Float64.(ds.times)
     M = length(times)
@@ -323,6 +324,7 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
         throw(DimensionMismatch("ds.bulk is $(size(ds.bulk)), expected ($(length(panel)), $M)"))
 
     genes = collect(Symbol, ds.genes)
+    adj_setup = _syn3a_setup_mf(mf, blk, bnames, panel, genes, M, horizon, Float64(floor))
     tx_map = _syn3a_tx_deg_mapping(model, genes)
     tx_pairs, tx_start, max_cnt = _syn3a_collapse_transcripts(Array{Int, 3}(ds.transcripts), y0)
     logfact = _syn3a_logfact_table(max(max_cnt + 16, 64))
@@ -332,6 +334,8 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
     Σ = S === nothing ? zeros(Float64, n_bulk, n_bulk) : Matrix{Float64}(S)
     length(δ) == n_bulk && size(Σ) == (n_bulk, n_bulk) ||
         throw(DimensionMismatch("delta/S must have size $n_bulk, got $(length(δ)) / $(size(Σ))"))
+    S_eig = iszero(Σ) ? (vectors = Matrix{Float64}(I, 0, 0), values = Float64[]) :
+                        eigen(Symmetric(Σ))
 
     G = length(genes)
     R = rate_ratio === nothing ? ones(Float64, G, M) : Matrix{Float64}(rate_ratio)
@@ -342,7 +346,7 @@ function syn3a_mixed_setup(ds; model::Syn3AModel = syn3a_model(),
     return Syn3AMixedSetup(model, mf, bnames, blk, adj_setup, M, horizon, panel, panel_rows,
                            genes, tx_map.tx_rx, tx_map.tx_gene_state, tx_map.deg_rx,
                            tx_pairs, tx_start, logfact, vec(log.(Float64.(ds.bulk))),
-                           δ, Σ, R, Float64(floor),
+                           δ, Σ, S_eig.vectors, S_eig.values, R, Float64(floor),
                            Float64.(collect(prior_mu)), Float64.(collect(prior_sd)),
                            Normal(Float64.(params(sigma_prior))...),
                            Float64(abstol), Float64(reltol), jac, Int(maxiters),
@@ -360,6 +364,8 @@ function syn3a_with_reference(s::Syn3AMixedSetup, delta, S; rate_ratio = nothing
     Σ = Matrix{Float64}(S)
     length(δ) == length(s.delta) && size(Σ) == size(s.S) ||
         throw(DimensionMismatch("delta/S size mismatch with setup"))
+    S_eig = iszero(Σ) ? (vectors = Matrix{Float64}(I, 0, 0), values = Float64[]) :
+                        eigen(Symmetric(Σ))
     R = rate_ratio === nothing ? s.rate_ratio : Matrix{Float64}(rate_ratio)
     size(R) == size(s.rate_ratio) ||
         throw(DimensionMismatch("rate_ratio size mismatch: got $(size(R)), expected $(size(s.rate_ratio))"))
@@ -367,7 +373,8 @@ function syn3a_with_reference(s::Syn3AMixedSetup, delta, S; rate_ratio = nothing
         throw(ArgumentError("rate_ratio entries must be finite and positive"))
     return Syn3AMixedSetup(s.model, s.mf, s.block_names, s.block, s.adj_setup, s.M, s.horizon,
                            s.panel, s.panel_rows, s.genes, s.tx_rx, s.tx_gene_state, s.deg_rx,
-                           s.tx_pairs, s.tx_start, s.logfact, s.logz, δ, Σ, R, s.floor,
+                           s.tx_pairs, s.tx_start, s.logfact, s.logz, δ, Σ,
+                           S_eig.vectors, S_eig.values, R, s.floor,
                            s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol, s.jac,
                            s.maxiters, s.box_sd, s.streams)
 end
@@ -383,7 +390,8 @@ function syn3a_with_streams(s::Syn3AMixedSetup, streams)
         throw(ArgumentError("streams must be distinct entries of $MIXED_STREAMS"))
     return Syn3AMixedSetup(s.model, s.mf, s.block_names, s.block, s.adj_setup, s.M, s.horizon,
                            s.panel, s.panel_rows, s.genes, s.tx_rx, s.tx_gene_state, s.deg_rx,
-                           s.tx_pairs, s.tx_start, s.logfact, s.logz, s.delta, s.S, s.rate_ratio,
+                           s.tx_pairs, s.tx_start, s.logfact, s.logz, s.delta, s.S,
+                           s.S_vecs, s.S_vals, s.rate_ratio,
                            s.floor, s.prior_mu, s.prior_sd, s.sigma_prior, s.abstol, s.reltol,
                            s.jac, s.maxiters, s.box_sd, st)
 end
@@ -468,25 +476,57 @@ end
 
 function _syn3a_bulk_loglik(s::Syn3AMixedSetup, m_vec::AbstractVector, σ::Real)
     r = s.logz .- m_vec .- s.delta
-    Σ = Symmetric(s.S + (σ * σ) * I)
-    C = cholesky(Σ; check = false)
-    issuccess(C) || return oftype(float(σ), -Inf)
-    v = C \ r
-    return -(dot(r, v) + logdet(C) + length(r) * log(2π)) / 2
+    n = length(r)
+    σ2 = σ * σ
+    if isempty(s.S_vals)
+        σ2 > 0 || return oftype(float(σ), -Inf)
+        return -(dot(r, r) / σ2 + n * log(σ2) + n * log(2π)) / 2
+    end
+    q = transpose(s.S_vecs) * r
+    quad = zero(float(σ))
+    ldet = zero(float(σ))
+    @inbounds for i in 1:n
+        di = s.S_vals[i] + σ2
+        di > 0 || return oftype(float(σ), -Inf)
+        quad += (q[i] * q[i]) / di
+        ldet += log(di)
+    end
+    return -(quad + ldet + n * log(2π)) / 2
 end
 
 function _syn3a_bulk_loglik_and_grad(s::Syn3AMixedSetup, m_vec::Vector{Float64}, σ::Float64)
     r = s.logz .- m_vec .- s.delta
-    Σ = Symmetric(s.S + (σ * σ) * I)
-    C = cholesky(Σ; check = false)
-    issuccess(C) || return (-Inf, Float64[], 0.0)
-    v = C \ r
-    ll = -(dot(r, v) + logdet(C) + length(r) * log(2π)) / 2
-    # tr(Σ⁻¹) = ||L⁻¹||_F² where Σ = L Lᵀ.
     n = length(r)
-    Linv = C.L \ Matrix{Float64}(I, n, n)
-    tr_inv = sum(abs2, Linv)
-    g_logσ = (σ * σ) * (dot(v, v) - tr_inv)
+    σ2 = σ * σ
+    if isempty(s.S_vals)
+        σ2 > 0 || return (-Inf, Float64[], 0.0)
+        inv_σ2 = 1.0 / σ2
+        v = r .* inv_σ2
+        ll = -(dot(r, v) + n * log(σ2) + n * log(2π)) / 2
+        g_logσ = σ2 * (dot(v, v) - n * inv_σ2)
+        return (ll, v, g_logσ)
+    end
+    q = transpose(s.S_vecs) * r
+    w = Vector{Float64}(undef, n)
+    quad = 0.0
+    ldet = 0.0
+    tr_inv = 0.0
+    w2 = 0.0
+    @inbounds for i in 1:n
+        di = s.S_vals[i] + σ2
+        di > 0 || return (-Inf, Float64[], 0.0)
+        inv_di = 1.0 / di
+        qi = q[i]
+        wi = qi * inv_di
+        w[i] = wi
+        quad += qi * wi
+        ldet += log(di)
+        tr_inv += inv_di
+        w2 += wi * wi
+    end
+    v = s.S_vecs * w
+    ll = -(quad + ldet + n * log(2π)) / 2
+    g_logσ = σ2 * (w2 - tr_inv)
     return (ll, v, g_logσ)
 end
 
@@ -536,6 +576,11 @@ function _syn3a_tx_eval(s::Syn3AMixedSetup, fwd::Syn3AForward; grad::Bool)
     return (value = total, db = db, dμ = dμ)
 end
 
+_syn3a_setup_mf(mf::Syn3AMeanField, blk, bnames, panel, genes, M, horizon, floor) =
+    syn3a_adjoint_setup(mf, blk)
+
+route_declarations(s::Syn3AMixedSetup) = route_declarations(s.mf)
+
 """
     syn3a_mixed_loglik(s, x) -> Float64
 
@@ -544,11 +589,14 @@ backward VJP). Returns `-Inf` outside the support box or when the forward solve 
 """
 function syn3a_mixed_loglik(s::Syn3AMixedSetup, x::AbstractVector{<:Real})
     _syn3a_in_box(s, x) || return -Inf
-    xf = Float64.(x)
+    return _syn3a_eval_loglik(s, s.mf, Float64.(x))
+end
+
+function _syn3a_eval_loglik(s::Syn3AMixedSetup, mf::Syn3AMeanField, xf::Vector{Float64})
     θ = syn3a_mixed_theta(s, xf)
     σ = exp(xf[end])
     fwd = try
-        syn3a_forward_store(s.mf, θ; tend = s.horizon, abstol = s.abstol, reltol = s.reltol,
+        syn3a_forward_store(mf, θ; tend = s.horizon, abstol = s.abstol, reltol = s.reltol,
                             jac = s.jac, maxiters = s.maxiters)
     catch e
         e isa Union{InterruptException, OutOfMemoryError} && rethrow()
@@ -584,18 +632,23 @@ end
     syn3a_mixed_logdensity_and_gradient(s, x) -> (lp::Float64, grad::Vector{Float64})
 
 Full-cell mixed log-posterior density and exact gradient w.r.t. `x = (log θ_block, log σ_b)`,
-using `syn3a_forward_store` and KIM-234's segment adjoint `syn3a_mean_field_vjp`.
-Returns `(-Inf, zeros(length(x)))` outside the support box or on a failed forward/backward solve.
+using `syn3a_forward_store` and KIM-234's segment adjoint `syn3a_mean_field_vjp` (or the
+exact analytic gradient of a [`Syn3AMeanFieldSurrogate`](@ref) when swapped in).
+Returns `(-Inf, zeros(length(x)))` outside the support box or on a failed solve.
 """
 function syn3a_mixed_logdensity_and_gradient(s::Syn3AMixedSetup, x::AbstractVector{<:Real})
     D = length(s.block) + 1
     length(x) == D || throw(DimensionMismatch("x has length $(length(x)), expected $D"))
     _syn3a_in_box(s, x) || return (-Inf, zeros(Float64, D))
-    xf = Float64.(x)
+    return _syn3a_eval_logdensity_and_grad(s, s.mf, Float64.(x))
+end
+
+function _syn3a_eval_logdensity_and_grad(s::Syn3AMixedSetup, mf::Syn3AMeanField, xf::Vector{Float64})
+    D = length(s.block) + 1
     θ = syn3a_mixed_theta(s, xf)
     σ = exp(xf[end])
     fwd = try
-        syn3a_forward_store(s.mf, θ; tend = s.horizon, abstol = s.abstol, reltol = s.reltol,
+        syn3a_forward_store(mf, θ; tend = s.horizon, abstol = s.abstol, reltol = s.reltol,
                             jac = s.jac, maxiters = s.maxiters)
     catch e
         e isa Union{InterruptException, OutOfMemoryError} && rethrow()
@@ -703,6 +756,29 @@ simulated at `x_ref`.
 
 Cells with an ODE failure are excluded from the average and counted in `n_failed`.
 """
+function _syn3a_ref_mf_outputs(s::Syn3AMixedSetup, mf::Syn3AMeanField, xf::Vector{Float64})
+    θ = syn3a_mixed_theta(s, xf)
+    fwd = syn3a_forward_store(mf, θ; tend = s.horizon, abstol = s.abstol, reltol = s.reltol,
+                              jac = s.jac, maxiters = s.maxiters)
+    m_ref = _syn3a_mean_field_log_bulk(s, fwd.saves)
+    G = length(s.genes)
+    M = s.M
+    b_mf = Matrix{Float64}(undef, G, M)
+    μ_mf = Matrix{Float64}(undef, G, M)
+    @inbounds for g in 1:G
+        jtx = s.tx_rx[g]
+        jdeg = s.deg_rx[g]
+        ig = s.tx_gene_state[g]
+        for i in 1:M
+            mn = fwd.segs[i].mn
+            G_bar_mf = 0.5 * (fwd.segs[i].xm[ig] + fwd.saves[i][ig])
+            b_mf[g, i] = mn.k[jtx] * G_bar_mf
+            μ_mf[g, i] = mn.k[jdeg]
+        end
+    end
+    return (m_ref = m_ref, b_mf = b_mf, μ_mf = μ_mf)
+end
+
 function syn3a_delta_S_R(s::Syn3AMixedSetup, x_ref::AbstractVector{<:Real},
                          runs::AbstractVector{Syn3ARun}; C::Integer)
     ok_runs = [r for r in runs if r.failure === nothing && size(r.record, 2) >= s.M + 1]
@@ -712,9 +788,8 @@ function syn3a_delta_S_R(s::Syn3AMixedSetup, x_ref::AbstractVector{<:Real},
 
     xf = Float64.(x_ref)
     θ = syn3a_mixed_theta(s, xf)
-    fwd = syn3a_forward_store(s.mf, θ; tend = s.horizon, abstol = s.abstol, reltol = s.reltol,
-                              jac = s.jac, maxiters = s.maxiters)
-    m_ref = _syn3a_mean_field_log_bulk(s, fwd.saves)
+    ref_mf = _syn3a_ref_mf_outputs(s, s.mf, xf)
+    m_ref = ref_mf.m_ref
 
     P = length(s.panel_rows)
     M = s.M
@@ -768,14 +843,9 @@ function syn3a_delta_S_R(s::Syn3AMixedSetup, x_ref::AbstractVector{<:Real},
     R = ones(Float64, G, M)
     R_deg = ones(Float64, G, M)
     @inbounds for g in 1:G
-        jtx = s.tx_rx[g]
-        jdeg = s.deg_rx[g]
-        ig = s.tx_gene_state[g]
         for i in 1:M
-            mn = fwd.segs[i].mn
-            G_bar_mf = 0.5 * (fwd.segs[i].xm[ig] + fwd.saves[i][ig])
-            b_mf = mn.k[jtx] * G_bar_mf
-            μ_mf = mn.k[jdeg]
+            b_mf = ref_mf.b_mf[g, i]
+            μ_mf = ref_mf.μ_mf[g, i]
             if b_mf > 0 && b_cell_mean[g, i] > 0
                 R[g, i] = b_cell_mean[g, i] / b_mf
             end

@@ -1,6 +1,26 @@
 # Handoff
 
-## Latest: M16, out-of-sample forward prediction & intervention on the full JCVI-syn3A cell (2026-12-22)
+## Latest: M17, differentiable surrogate module swap on the full JCVI-syn3A cell (2026-12-22)
+
+**State:** branch `tomkimpson/kim-190-m17-surrogate-module-swap`, worktree `.worktrees/m17` (`git push` + PR remain for review). **M17 (`KIM-190`) complete.** Result note: `dev/scripts/m17_surrogate_swap/result.md`; Figure 6: `dev/scripts/m17_surrogate_swap/figures/f6_surrogate_swap.{pdf,png}`; production archive with `SHA256SUMS`: `/fred/oz022/tkimpson/infercell-m17-2026-12-22/`.
+
+- **In `src/` & `test/` (zero new deps, zero new exports):**
+  - `src/labels.jl`: added `:surrogate` to `REDUCTION_CATEGORIES`.
+  - `src/organisms/syn3a/mean_field/whole_cell.jl` & `src/organisms/syn3a/inference/mixed.jl`: introduced `AbstractSyn3AMeanField` and generalized `Syn3AMixedSetup{MF <: AbstractSyn3AMeanField, A}` with plug-in dispatch and `route_declarations(s::Syn3AMixedSetup) = route_declarations(s.mf)`. Added cached exact spectral factorization of bulk covariance `S` (`eigen(Symmetric(S))`), cutting bulk log-likelihood/gradient from `O(n³)` (`~75 ms`) to `O(n²)` (`~0.3 ms`, `1e-13` exact).
+  - `src/organisms/syn3a/inference/surrogate.jl`: `Syn3AMeanFieldSurrogate{R} <: AbstractSyn3AMeanField` with per-stream OLS skip + row-standardized residual SVD, viability filter (`syn3a_surrogate_viable_mask`), OOD diagnostics (`syn3a_surrogate_diagnostics`), contract validator, explicit `ReductionLabel(:surrogate, ...)` propagation, and two pure-Julia differentiable heads (`KernelRegressor` anisotropic C² Matérn-5/2 GP with GLS polynomial mean + LOO-CV ARD; `MLPRegressor` 2-layer `tanh` L-BFGS MLP with exact Jacobian).
+  - Tests: `test/syn3a/inference/test_syn3a_surrogate.jl` (52/52) + `test_labels.jl` (27/27) + `test_syn3a_mixed.jl` (64/64) all pass on Slurm (jobs `25024766`, `25025236`).
+- **Stage 1–2 surrogate inference & speedup (`2.96` active CPU-h across all 6 arms, jobs `25021828`, `25025235`, `25030536`):**
+  - `41.8%` (`251/601`) of global prior-box trajectories cross M12's metabolic collapse cliff (`misspec_cliff`: `25.1 SD` bias); viability filtering + row-standardized bulk SVD + per-stream ARD yields a truth-blind launchpad (`viable_global` `6.61 SD`, `mlp_viable` `5.78 SD`) for 2-round active trust-region refinement (`N = 152` local viable draws, 0% truth peeking).
+  - **`active_gp` (primary F6 arm):** local val RMSE `0.00074 / 0.00008 / 0.00000` (`bulk/tx/deg`), `max R̂ = 1.0102`, `min bulk ESS = 1,397`, `0` divergences, **`max |Δμ/SD_M15| = 0.066`**, `SD` ratio `[0.893, 1.061]`, `max W1/SD = 0.107`. **`active_mlp`:** `max |Δμ/SD_M15| = 0.246`, `SD` ratio `[0.924, 1.079]`, `max R̂ = 1.0079`, `min ESS = 1,602`, `0` divergences.
+  - **Measured speedup `S×`:** per-gradient **`1,700×`** Skylake (`22.15 ms` vs `37.66 s`) / **`1,691×`** Milan (`16.42 ms` vs `27.78 s`; `active_mlp` `1,382×`); online 4-chain NUTS **`553×`** (`0.148` vs `81.64` CPU-h; `active_mlp` **`1,261×`**); end-to-end amortized **`33×`** (`2.463` vs `81.64` CPU-h; `active_mlp` **`34×`**).
+- **Stage 3 native-engine forward parity & misspecification audit (`316.06` active CPU-h, jobs `25029684`–`25029691`, `0` ODE failures):**
+  - **53–105 min trajectories (F4C, `200 × 50` cells, `474` species):** noisy bulk skill `0.9602` vs mech `0.9645`, `CellSA` `0.9926` vs `0.9881`, `CellV` `0.9985` vs `0.9965`, 455 mRNAs `0.9733` vs `0.9750` (vs `ds`) and `0.5755` vs `0.5753` (vs pop).
+  - **180 min `CHOLt.Const1@0.55` intervention (F4D, `200 × 50 × 2` paired cells):** paired `ΔT = +27.48 min [25.25, 29.57]` (`VRF_θ = 0.9651`, `Skill_batch = 0.9709`) vs mech `+27.47 [25.05, 29.87]` (`VRF_θ = 0.9542`, `Skill_batch = 0.9705`; oracle `+26.33`).
+  - **Structural misspecification (`misspec_narrow`, OOD `|u_j| ≤ 1.2 σ_0`):** `σ_b` inflates `+14.41 SD` (`0.20 → 0.29`), masking noisy bulk PPC (`1.70%` >99%, overdispersed at `6.67%` >90%), while **latent bulk PPC jumps 17× (`2.04% → 34.39%`)**, **455-mRNA PPC jumps 2.7× (`1.64% → 4.48%`)**, `syn3a_surrogate_diagnostics` flags `in_train_box = false, box_overshoot = 0.429, epistemic_var = 0.894`, and `route_declarations` points explicitly to `:surrogate`.
+- **Total measured M17 compute (`sacct`, 11 jobs):** `319.02` active / `473.28` allocated CPU-h.
+- **Remaining:** `git push` and PR for `tomkimpson/kim-190-m17-surrogate-module-swap`.
+
+## Earlier: M16, out-of-sample forward prediction & intervention on the full JCVI-syn3A cell (2026-12-22)
 
 **State:** branch `tomkimpson/kim-192-m16-forward-prediction`, worktree `.worktrees/m16` (`git push` + Linear `KIM-192` / PR remain for final wrap-up after review). **M16 (`KIM-192`) complete.** Result note: `dev/scripts/m16_forward_prediction/result.md`; confirmatory freeze: `dev/scripts/m16_forward_prediction/freeze.md`; exploratory scan: `dev/scripts/m16_forward_prediction/scan_result.md`; figures: `dev/scripts/m16_forward_prediction/figures/f4{c_forward_prediction,c_all_pools,d_uncertainty_budget}.{pdf,png}`; production archive: `/fred/oz022/tkimpson/infercell-m16-2026-12-21/`.
 
