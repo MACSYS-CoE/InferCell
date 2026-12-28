@@ -19,8 +19,8 @@ using Random
 using Serialization: deserialize
 using MCMCChains: replacenames, Chains, setinfo
 using ForwardDiff
-using LinearAlgebra: rank, svd, svdvals, eigvals, eigen, norm, issuccess, I, cholesky, Symmetric,
-                     logdet, dot, Diagonal, mul!
+using LinearAlgebra: rank, svd, svdvals, eigvals, eigen, norm, issuccess, I, cholesky, Cholesky,
+                     Symmetric, logdet, dot, Diagonal, diag, mul!
 using Statistics: quantile, mean, std, median, cov, var
 # KIM-233: the full syn3A model's whole-cell mean field.
 using SparseArrays: sparse, SparseMatrixCSC, nzrange, rowvals, nonzeros
@@ -128,6 +128,8 @@ include("organisms/syn3a/api.jl")
 include("organisms/syn3a/inference/mixed.jl")
 # M10 (KIM-97): five-rung degradation ladder and marginal snapshot transcript factor.
 include("organisms/syn3a/inference/degradation.jl")
+# M17 (KIM-190): differentiable learned surrogate swapping Syn3AMeanField under the same contract.
+include("organisms/syn3a/inference/surrogate.jl")
 # M16 (KIM-192): full-cell forward-prediction scoring, variance decomposition, and draw loaders.
 include("organisms/syn3a/prediction_scoring.jl")
 include("boundary.jl")

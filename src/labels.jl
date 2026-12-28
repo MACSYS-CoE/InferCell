@@ -33,7 +33,7 @@ const REDUCTION_CATEGORIES = (:clamp, :smoothed_counter, :unclamped_counter,
                               :continuous_rebuild, :coarse_drain, :rounding_policy,
                               :calibrated_constant, :exogenous_growth,
                               :asserted_prior, :discarded_prior, :lumping,
-                              :formalism, :model_note,
+                              :formalism, :surrogate, :model_note,
                               :capped_rate_law_geometry, :driver_policy,
                               :rebuild_pool_override)
 
