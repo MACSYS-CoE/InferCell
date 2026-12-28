@@ -1,8 +1,27 @@
 # Handoff
 
-## Latest: M17, differentiable surrogate module swap on the full JCVI-syn3A cell (2026-12-22)
+## Latest: M10, Observation-Degradation Ladder on the full JCVI-syn3A cell (2026-12-28)
 
-**State:** branch `tomkimpson/kim-190-m17-surrogate-module-swap`, worktree `.worktrees/m17` (`git push` + PR remain for review). **M17 (`KIM-190`) complete.** Result note: `dev/scripts/m17_surrogate_swap/result.md`; Figure 6: `dev/scripts/m17_surrogate_swap/figures/f6_surrogate_swap.{pdf,png}`; production archive with `SHA256SUMS`: `/fred/oz022/tkimpson/infercell-m17-2026-12-22/`.
+**State:** branch `tomkimpson/kim-97-m10-degradation-ladder`, worktree `.worktrees/m10` (synced with `main` `5a61e64`, PR open for merge, Linear `KIM-97` updated). **M10 (`KIM-97`) complete.** Result note: `dev/scripts/m10_degradation_ladder/result.md`; Figure 5: `dev/scripts/m10_degradation_ladder/figures/f5_degradation_ladder.{pdf,png}`; production archive with verified `SHA256SUMS` (`80/80` `OK`): `/fred/oz022/tkimpson/infercell-m10-archive-2026-12-22/`.
+
+- **Proposed `KIM-97` decomposition:**
+  - **M10-M1 (`src/`):** `src/organisms/syn3a/inference/degradation.jl` & `mixed.jl` (unexported per `docs/make.jl` `:exports` rule) — exact multi-minute Binomial–Poisson marginal snapshot factor over the 1,000-procid `y0` distribution (`_syn3a_bp_logp`, `_syn3a_tx_eval_marginal`), Binomial capture thinning (`syn3a_thin_transcripts`), sparse `tx_obs_minutes`/`bulk_obs_minutes`, subsetted `panel`, `:bulk`-only stream, 5-rung ladder builders (`syn3a_ladder_rung_config`, `syn3a_degradation_setup`), `syn3a_laplace_draws`, and `syn3a_compare_posteriors` (`wasserstein_1d`, `gaussian_kl`).
+  - **M10-M2 (`test/`):** `test/syn3a/inference/test_m10_ladder.jl` (plus `test/runtests.jl` & `test/run_tests.slurm`). Full Gate 1 Slurm suite (`25032011`): **`40,937 / 40,937` PASS**.
+  - **M10-M3 (`dev/scripts/m10_degradation_ladder/`):** `pipeline.jl` (incl. truth-blind 3-candidate Pass 1 basin sweep on `r >= 2`), `resume_chain.jl` (Rung 2 continuation from 72 h timeouts), `score.jl`, `launch.sh`, `plot_m10.py`, `result.md`, and `figures/f5_degradation_ladder.{pdf,png}`.
+- **Convergence, seed disjointness & compute (`sacct`, jobs `25062062..25062124`, `25175601`, `25175690..92`, `25589944..51`):**
+  - All `20` production NUTS chains (`5` rungs × `4` chains × `300` draws) converged (`Max R̂ = 1.0049–1.0086`, `Min Bulk ESS = 641–1,513`, **`0` post-warmup divergences**); `nfloor = 0` and `n_clamped = 0` across all `5` Laplace fits.
+  - `allunique` verified across **`122,202` cell seeds** (M15 `ds.seeds`, M16 oracle/prior, and M10 `pass1`/`pred_traj`/`pred_int`).
+  - Total M10 `sacct` compute across `87` logged jobs (`63` `COMPLETED`, incl. R2 `resume_chain.jl` and R4 chain-4 recovery): **`2,804.20` active / `4,673.44` allocated CPU-h** (max `71.39` active / `274.63` alloc CPU-h/job, `<< 1,000` CPU-h).
+- **Key scientific findings across Rungs 1–5 (`Laplace` vs `NUTS`):**
+  - **Rung 1 (Live, baseline):** Reproduces M15 (`99.9%` median contraction, `D_KL(Lap‖NUTS) = 0.072`, `53–105 min` `Pools Skill_ds = 0.960`, `455 mRNAs = 0.984`, `ΔT = +27.19 min`, `VRF_θ = 97.0%`).
+  - **Rung 2 (Snapshot, `p_cap = 1.0`):** Destructive marginalization creates a tight composite-likelihood pseudo-true shift (`mRNA_deg z = -10.94`, `rnaPolKcat z = -11.54`, `riboKcat z = +7.62`, `CHOLt z = +4.60`; `D_KL = 0.049`, `D² = 210.7`), pulling `CellSA Skill_ds` to `-0.099` (`T_base = 92.55 min`) while paired `ΔT = +27.53 min` (`VRF_θ = 98.2%`) cancels the baseline bias.
+  - **Rung 3 (Dropout, `p_cap = 0.15`):** Capture shot noise relaxes the over-concentrated marginal likelihood, shrinking pseudo-true shifts (`D² = 30.57`) and restoring `CellSA Skill_ds = 0.881` and best intervention accuracy (`ΔT = +26.45 min` vs oracle `+26.32 ± 0.15 min`, `VRF_θ = 96.8%`, `Skill_pop = 0.970`).
+  - **Rung 4 (Sparse `10 min` grid):** Contraction drops to `82.3%` (`CHOLt` `55.2%`), non-Gaussianity pushes **`PSIS k̂ = 0.730`** (`ESS = 327/2,000`, `D_KL(Lap‖NUTS) = 0.586`, `D_KL(NUTS‖Lap) = 1.334`), and intervention **`VRF_θ` halves to `51.5%`** (`60.8%` Laplace) with `ΔT = +24.13 [+18.85, +27.96] min`.
+  - **Rung 5 (Bulk-only `11`-pool LC-MS):** Dropping scRNA-seq and lipid/trace pools collapses `CHOLt` (`-7.3%` NUTS contraction) and `FAt` (`15.7%`), breaks Laplace (`D_KL(Lap‖NUTS) = 0.747`, `D_KL(NUTS‖Lap) = 1.918`, `D² = 685.4` Laplace vs `159.1` NUTS), degrades `53–105 min` skill (`Pools = 0.413`, `455 mRNAs = 0.218`, `CellSA = 0.174`), and fails intervention prediction (`ΔT = +16.54 [+10.34, +22.48] min`, **`VRF_θ = 23.1%` / `13.9%`**, `VRF_tot = -27.9%`).
+
+## Earlier: M17, differentiable surrogate module swap on the full JCVI-syn3A cell (2026-12-22)
+
+**State:** branch `tomkimpson/kim-190-m17-surrogate-module-swap`, worktree `.worktrees/m17` (PR #252 merged to `main`). **M17 (`KIM-190`) complete.** Result note: `dev/scripts/m17_surrogate_swap/result.md`; Figure 6: `dev/scripts/m17_surrogate_swap/figures/f6_surrogate_swap.{pdf,png}`; production archive with `SHA256SUMS`: `/fred/oz022/tkimpson/infercell-m17-2026-12-22/`.
 
 - **In `src/` & `test/` (zero new deps, zero new exports):**
   - `src/labels.jl`: added `:surrogate` to `REDUCTION_CATEGORIES`.
@@ -18,7 +37,6 @@
   - **180 min `CHOLt.Const1@0.55` intervention (F4D, `200 × 50 × 2` paired cells):** paired `ΔT = +27.48 min [25.25, 29.57]` (`VRF_θ = 0.9651`, `Skill_batch = 0.9709`) vs mech `+27.47 [25.05, 29.87]` (`VRF_θ = 0.9542`, `Skill_batch = 0.9705`; oracle `+26.33`).
   - **Structural misspecification (`misspec_narrow`, OOD `|u_j| ≤ 1.2 σ_0`):** `σ_b` inflates `+14.41 SD` (`0.20 → 0.29`), masking noisy bulk PPC (`1.70%` >99%, overdispersed at `6.67%` >90%), while **latent bulk PPC jumps 17× (`2.04% → 34.39%`)**, **455-mRNA PPC jumps 2.7× (`1.64% → 4.48%`)**, `syn3a_surrogate_diagnostics` flags `in_train_box = false, box_overshoot = 0.429, epistemic_var = 0.894`, and `route_declarations` points explicitly to `:surrogate`.
 - **Total measured M17 compute (`sacct`, 11 jobs):** `319.02` active / `473.28` allocated CPU-h.
-- **Remaining:** `git push` and PR for `tomkimpson/kim-190-m17-surrogate-module-swap`.
 
 ## Earlier: M16, out-of-sample forward prediction & intervention on the full JCVI-syn3A cell (2026-12-22)
 

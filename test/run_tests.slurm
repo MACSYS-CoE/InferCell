@@ -4,7 +4,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=03:00:00
+#SBATCH --time=03:30:00
 #SBATCH --output=test/test_%j.log
 
 source test/julia_env.sh   # Julia 1.11.9 and its depot (KIM-236)
