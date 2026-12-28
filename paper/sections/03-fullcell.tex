@@ -1,0 +1,326 @@
+\section{Compositional Inference on Full JCVI-syn3A}
+\label{sec:fullcell}
+
+We now apply \IC{} to the full well-stirred \syn{} whole-cell model (2,661 species, 838 named
+kinetic constants, 455 mRNAs, 146 ODE metabolites) \cite{thornburg2022fundamental}. The
+workflow runs in five steps: validate the native forward engine, let the prior predictive pick
+the inferred block, verify the inference route across three tiers of model size, infer the
+block inside the full cell, and score out-of-sample predictions against held-out truth.
+
+\subsection{Forward validation against the published model}
+\label{sec:validation}
+
+Before any inference runs, the composed model must reproduce the published cell. \IC{} builds
+its native full-cell stochastic engine (\code{Syn3AModel}) from the same exported reaction and
+rate-rule tables as its whole-cell mean field. We validated this engine against SpeedyCell, a
+validated Julia port of the published \syn{} model \cite{kimpson2026whole}, in two checks
+(Gate 4):
+\begin{enumerate}
+  \item \emph{Component checks.} Rebuilt stochastic rates, propensities, ODE right-hand sides
+  and writeback match SpeedyCell to $10^{-12}$ relative error across all 54 component tests
+  and 52 whole-cycle tests, both at published defaults and at a non-default parameter vector.
+  \item \emph{Paired whole-cell trajectories.} Across 5,400 paired cells—400 at published
+  defaults (200 initial states $\times$ 2 seeds) and 5,000 across 50 prior draws (100 cells
+  each)—\IC{}'s native engine matches SpeedyCell bit for bit on all 5,400 trajectory digests
+  (\cref{fig:f2a}). These cells span 2,178 completed cycles, 2,822 metabolic collapses and
+  475 ODE failures. Perturbing either the seed or one rate constant (\code{PGI.kcatF}
+  $\times 2$) changes the digest as required.
+\end{enumerate}
+
+At published defaults, 170 of 200 cells (seed 1) and 167 of 200 cells (seed 2) complete a cell
+cycle within 120\,min, with a median doubling time of 98--99\,min (5--95\% range 91--111\,min)
+and 30 collapses per 200 cells. One 105-min cell cycle runs in a median of 46.16\,s on one
+EPYC 7543 core, well below our 120\,s feasibility line.
+
+This check proves that \IC{} reproduces SpeedyCell without drift. It is not a check between
+two independent implementations, because both engines share the vendored SSA kernel, the model
+tables and the ODE solver (\cref{app:reductions}).
+
+\begin{figure}[t]
+\centering
+\IfFileExists{figures/f2a_forward_validation.pdf}{%
+  \includegraphics[width=\linewidth]{figures/f2a_forward_validation.pdf}%
+}{%
+  \placeholderfig{\linewidth}{4.8cm}{Figure 2A: Native engine vs.\ SpeedyCell forward validation (5,400/5,400 bitwise digests; generate with \texttt{paper/scripts/build\_figures.py})}%
+}
+\caption{\textbf{\IC{}'s native full-cell engine reproduces the published reference bit for bit.}
+Doubling-time distributions and core metabolite/transcript trajectories at published defaults
+(200 cells $\times$ 2 seeds) beside SpeedyCell. Every compared trajectory digest matches
+SpeedyCell bit for bit across all 400 default cells and 5,000 prior-draw cells (Gate 4;
+shared SSA kernel and model tables noted in \cref{sec:validation}).}
+\label{fig:f2a}
+\end{figure}
+
+\subsection{Prior predictive and variance decomposition}
+\label{sec:priorpred}
+
+A point simulator hides how much parameter uncertainty changes cell behaviour. To measure this
+spread before seeing any dynamic data, we assigned independent lognormal priors centred on the
+published values to all 838 named kinetic constants (\cref{app:m12}). We simulated 1,000 prior
+draws $\times$ 100 cells (300,000 cells total; 2,904 CPU-h) at three prior widths: half
+(geometric SD $\mathrm{gSD} = 1.140$), default ($\mathrm{gSD} = 1.3$, selected by a frozen
+viability ladder), and double ($\mathrm{gSD} = 1.690$).
+
+\paragraph{Parameter uncertainty widens phenotypes and triggers a viability cliff.}
+At the published defaults, 84.0\% of cells complete a cell cycle and the median doubling time
+is 99\,min (published mean 97\,min \cite{thornburg2022fundamental}). Under the declared
+priors, the completing cell share drops steeply to 72.5\% (half width), 48.4\% (default
+width), and 16.7\% (double width) (\cref{fig:f2bc}A). Viability is largely fixed by the
+parameter draw rather than by single-cell noise: at $\mathrm{gSD} = 1.3$, 277 of 1,000 draws
+complete fewer than 10\% of cells and 211 complete at least 90\% (per-draw completion fraction
+5--95\% range 0.00--0.99, IQR 0.06--0.87). Over the 836 viable draws at default width,
+doubling time spans 91--150\,min (5--95\%; median 112\,min), compared with 91--123.6\,min at
+half width and 90--180\,min at double width. Single-constant predictors separate viable from
+non-viable draws only weakly (held-out AUC 0.60--0.64; \cref{app:m12}).
+
+\paragraph{Six constants carry most of the doubling-time variance.}
+We decomposed the doubling-time parameter variance at default width
+($V = 277.7\,\mathrm{min}^2$, after subtracting single-cell Monte Carlo variance) by module
+and by individual constant using a pre-registered Sobol/binning rule (\cref{app:m12}). Gene
+expression clearly leads the module budget with 52.6\% of $V$ (90\% joint interval
+41.8--63.4\%), followed by transport at 20.1\% (10.4--29.9\%) and replication at 5.2\%
+(0.5--9.9\%), with 23.7\% in nonlinear and interaction terms. Six constants across three
+modules clear the permutation threshold ($c = 0.0466$) and together carry \textbf{75.5\%} of
+$V$ (\cref{fig:f2bc}B):
+\begin{enumerate}
+  \item ribosome elongation rate (\code{riboKcat}, gene expression, $S = 0.206 \pm 0.033$),
+  \item mRNA decay rate (\code{mRNA\_deg}, gene expression, $S = 0.156 \pm 0.028$),
+  \item cholesterol transport rate (\code{CHOLt.Const1}, transport, $S = 0.146 \pm 0.026$),
+  \item RNA polymerase rate (\code{rnaPolKcat}, gene expression, $S = 0.134 \pm 0.026$),
+  \item fatty-acid transport rate (\code{FAt.Const1}, transport, $S = 0.059 \pm 0.022$),
+  \item aldolase forward rate (\code{FBA.kcatF}, central metabolism, $S = 0.055 \pm 0.021$).
+\end{enumerate}
+This six-parameter block—named by the prior predictive rather than by hand—becomes the
+inferred block $\theta_I$ for full-cell inference (\cref{sec:inference}). Its composition
+shifts with prior width: gene expression dominates at half width, while lipid transport leads
+at double width (\cref{app:m12}).
+
+\begin{figure*}[t]
+\centering
+\IfFileExists{figures/f2bc_prior_variance.pdf}{%
+  \includegraphics[width=\linewidth]{figures/f2bc_prior_variance.pdf}%
+}{%
+  \includegraphics[width=0.92\linewidth]{viability.pdf}%
+}
+\caption{\textbf{Prior predictive doubling time, viability cliff, and variance decomposition on
+full \syn{} (300,000 cells).} Under declared priors on all 838 constants at half (gSD 1.140),
+default (gSD 1.3), and double (gSD 1.690) widths: completing cells fall from 84.0\% at
+published defaults to 72.5\%, 48.4\%, and 16.7\%, with per-draw completion piling up near 0
+and 1 (IQR 0.06--0.87 at default width). Doubling time spans 91--150\,min (median 112\,min)
+over viable draws at default width. Variance decomposition identifies six constants in three
+modules that carry 75.5\% of doubling-time parameter variance ($V = 277.7\,\mathrm{min}^2$;
+full module and width tables in \cref{app:m12}).}
+\label{fig:f2bc}
+\end{figure*}
+
+\subsection{Step-by-step verification of the inference route}
+\label{sec:verification}
+
+An exact sampler is far too expensive for the full cell. Before using the mixed route on full
+\syn{}, we measured its accuracy and failure modes across three steps up in model size
+(\cref{fig:f3}; full details in \cref{app:verification}):
+
+\begin{enumerate}
+  \item \textbf{M0 (two genes, 6 free parameters).} On a two-gene slice small enough for exact
+  particle Gibbs, both the exact sampler and the mixed route pass simultaneous 95\%
+  simulation-based calibration (SBC) across 50 prior-drawn datasets \cite{talts2018validating,sailynoja2022graphical}.
+  The mixed route costs a median of \pn{mix.cpuh}\,CPU-h per posterior versus
+  \pn{ften.cpuh}--\pn{cost.exacthi}\,CPU-h for an exact production chain (about
+  \pn{mix.speedup}$\times$ cheaper). On one dataset (\code{m0\_v6}), three parameters sit
+  \pn{mix.gaplo}--\pn{mix.gaphi} posterior SD from the exact reference for an unisolated cause
+  (\cref{app:verification}).
+  \item \textbf{Reduced \syn{} (17 genes, 21 free parameters).} At 17 genes, an exact chain
+  projects to $\sim$\pn{cost.fullscale}\,CPU-h, while the mixed route produces a joint
+  posterior in \pn{kim92.cpuh}\,CPU-h that reaches all 21 parameters (contraction
+  $\ge \pn{kim92.contrmin}$). Against this joint posterior, a two-stage factor cut stays
+  within \pn{kim116.cutshift} SD at \pn{kim116.cutt1}$\times$ the cost, whereas a cheaper data
+  plug-in (\pn{kim116.plugt1}$\times$ cost) shifts promoters by up to \pn{kim116.plugshift} SD
+  and doubles lactate prediction error. Testing the mixed route across ten replicate truths
+  revealed a systematic $-0.985$ SD downward promoter shift. Tracing that shift showed that
+  evaluating transcription rates at mean-field pools misses a Jensen ratio between mean
+  stochastic rates and rates at mean pools—directly motivating the rate-ratio correction
+  $R(\theta_{\mathrm{ref}})$ used on the full cell (\cref{app:methods}).
+  \item \textbf{M13 check (gene copy number, DnaA binding, tRNA charging; 8 parameters).} An
+  inventory of the full cell found 363 second-order reactions (183 that do not close in
+  expectation: 101 DnaA-to-site bindings, 62 tRNA charging steps, and 20 cost payments) plus
+  gene copy number on 493 genes. We built M13 by adding one origin with a DnaA threshold walk,
+  gene dosage, and one tRNA charging reaction to M0. Initial SBC failed on 3 of 8 coordinates
+  because a sharp initiation switch in the DnaA binding rate $k_b$ creates two curved modes
+  that standard NUTS cannot cross. A volume-preserving PCHIP dosage-shear reparameterization
+  paired with a two-sided reference MAP resolved this geometry: under product-of-means
+  closure, all \textbf{8 of 8} coordinates pass simultaneous 95\% SBC bands across all 50
+  datasets (largest $|\mathrm{ECDF} - z| = 0.175$) and in both initiating (31) and
+  non-initiating (19) splits (Gate 3 PASS; \cref{app:verification}).
+\end{enumerate}
+
+\begin{figure*}[t]
+\centering
+\IfFileExists{figures/f3_verification.pdf}{%
+  \includegraphics[width=\linewidth]{figures/f3_verification.pdf}%
+}{%
+  \includegraphics[width=\linewidth]{fig_mixed.pdf}%
+}
+\caption{\textbf{Three-tier verification of the mixed inference route.}
+(a)~M0 (two genes): exact particle Gibbs versus mixed NUTS posteriors and 50-dataset SBC
+rank-ECDFs; both pass 95\% simultaneous bands while the mixed route is $\sim$80$\times$
+cheaper.
+(b)~Reduced \syn{} (17 genes, 21 parameters): joint mixed NUTS versus factor cut (within
+0.27 SD) and data plug-in (up to 0.65 SD shift), plus ten replicate truths that exposed the
+promoter Jensen offset.
+(c)~M13 check (gene copy number, DnaA 0/1 origin binding, tRNA charging): with the
+dosage-shear reparameterization and two-sided $\theta_{\mathrm{ref}}$, product-of-means mixed
+NUTS passes 8 of 8 simultaneous SBC bands across all 50 datasets (Gate 3; details in
+\cref{app:verification}).}
+\label{fig:f3}
+\end{figure*}
+
+\subsection{Targeted inference on the full cell}
+\label{sec:inference}
+
+We next inferred the six-parameter doubling-time block from \cref{sec:priorpred} plus bulk
+assay noise $\sigb$ (7 parameters total) inside the full 2,661-species \syn{} cell. All other
+832 kinetic constants stayed fixed at their published defaults.
+
+\paragraph{Dataset and inference route.}
+The native engine generated one synthetic dataset of 50 cells over the first half of the cell
+cycle (52\,min; 53--105\,min held out for \cref{sec:prediction}) from a prior-drawn truth
+$\theta^\ast$ (RMS displacement 1.60 prior SD, including \code{mRNA\_deg} at $+2.35$ SD and
+\code{CHOLt} at $+2.47$ SD). The data comprise exact per-cell counts of all 455 mRNAs each
+minute and noisy bulk measurements ($\sigb = 0.2$) of 17 metabolite pools—the 15 core pools
+plus cholesterol (\code{M\_chsterol\_c}) and fatty acid (\code{M\_fa\_c}), which break a
+lipid-transport ridge.
+
+Inference runs route R1: the product-of-means whole-cell mean field differentiated by a sparse
+segment adjoint, an exact closed-form 60\,s Binomial--Poisson transcript likelihood over
+collapsed sufficient statistics ($\sim$5\,ms across 1.16 million gene-cell transitions), and a
+Gaussian bulk likelihood centred with $(\delta, S, R)$ from a 400-cell native-engine reference
+ensemble via truth-blind fixed-point centering (\cref{app:methods}). Two full-cell mechanisms
+proved essential:
+\begin{itemize}
+  \item \emph{Live intra-minute dNTP saturation.} Freezing replication rates for 60\,s in the
+  mean field drains \code{M\_dttp\_c} to $\sim$0.1 molecules, creating a chaotic period-4-min
+  sawtooth that inflates parameter sensitivities to $1.66 \times 10^7$. Adding smooth
+  intra-minute dNTP saturation (declared as \code{:live\_dntp\_saturation}) cuts maximum
+  sensitivity by $65{,}000\times$ (to $2.55 \times 10^2$) and speeds ODE solves by 35\%.
+  \item \emph{Jensen rate-ratio correction $R(\theta_{\mathrm{ref}})$.} Stochastic fork
+  initiation and nucleotide fluctuations push mean stochastic transcription rates below
+  mean-field rates (median $R = 0.920$, dropping to $0.825$ by 50\,min). Omitting $R$ drops
+  the log-posterior by 508 nats and inflates RMS $|z|$ across parameters from 1.74 to 8.48
+  (\code{riboKcat} $-14.0\sigma$, \code{rnaPolKcat} $-13.5\sigma$, \code{CHOLt} $+9.9\sigma$).
+\end{itemize}
+
+\paragraph{Convergence, recovery and posterior predictive check.}
+Four NUTS chains (50 warmup + 300 draws each = 1,200 pooled draws under a dense Laplace
+metric) converged cleanly with zero post-warmup divergences: $\max \Rhat = 1.0079$ (gate
+$\le 1.02$), minimum bulk ESS $= 1{,}855$ (gate $\ge 100$), minimum tail ESS $= 721$, and 6.25
+leapfrog steps per draw (\cref{fig:f4ab}, top). Independent 2,000-draw Pareto-smoothed importance
+sampling (PSIS) from the Laplace proposal ($\hat{k} = 0.105$, ESS $= 1{,}894 / 2{,}000$)
+agrees with NUTS within $\le 0.053$ posterior SD on every parameter (\cref{app:tables}).
+
+All six block point estimates land within $\sim$3\% of truth, with 97.4--100.0\% prior
+variance contraction (\cref{fig:f4ab}, top). Marginally, 6 of 7 parameters lie inside their 95\%
+credible intervals (5 of 7 inside 90\%; \code{rnaPolKcat} misses at $z = -3.79$, which is a
+1.9\% relative rate offset at 0.50\% posterior SD). Jointly, however, truth sits at squared
+Mahalanobis distance $D^2 = 159.7$ on 7 degrees of freedom: $137.4$ lies along the tightest
+eigendirection (SD 0.17\%, the \code{rnaPolKcat}/\code{mRNA\_deg} birth--death ratio ridge)
+and $18.9$ along the second transcription direction (SD 0.45\%), while the remaining five
+eigendirections sum to just $3.3$. This over-tightening is expected from a composite
+likelihood that treats 455 genes $\times$ 50 cells as conditionally independent given fixed
+400-cell $R(\theta_{\mathrm{ref}})$, ignoring shared cell-level fluctuations in fork timing
+and RNAP/NTP pools.
+
+Pushing 200 posterior draws through the native stochastic engine (10,000 full-cell
+simulations, 0 ODE failures) passes Gate 5 cleanly (\cref{fig:f4ab}, bottom): only \textbf{1.92\%}
+(17 of 884) of observed bulk rows lie outside the central 99\% predictive band (gate $\le 5\%$;
+4.41\% outside 95\%, 10.41\% outside 90\%), and only \textbf{1.23\%} of 455-gene mRNA means lie
+outside the 99\% band.
+
+\paragraph{Compute cost across tiers.}
+\Cref{tab:t1-cost} compares measured compute across all tiers. Targeted full-cell NUTS takes
+\textbf{81.6 active CPU-h} (199.6 allocated CPU-h; $\sim$20.6\,h wall time), and Laplace +
+PSIS takes \textbf{12.8 active CPU-h} ($\sim$1.9\,h wall time)—far below both a full-cell
+data plug-in stage (540--1,800 CPU-h) and any monolithic joint fit.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=0.92\linewidth]{f4a_posterior.pdf}\\[0.5em]
+\includegraphics[width=0.92\linewidth]{f4b_ppc_bulk.pdf}
+\caption{\textbf{Targeted posterior inference and native-engine posterior predictive check on
+full \syn{} (Gate 5 PASS).}
+Top:~Prior (grey) versus NUTS posterior (blue) and PSIS Laplace importance sampling (orange
+dashed, agreeing within $\le 0.053$ SD) for the six-parameter block plus bulk noise $\sigb$,
+with truth marked. All six block point estimates land within $\sim$3\% of truth (97.4--100\%
+contraction; 6/7 marginals inside 95\% CI).
+Bottom:~Native-engine posterior predictive check (10,000 cells, 0 ODE failures) across all 17
+observed bulk metabolite pools over 0--52\,min: 1.92\% (17/884) of observed rows fall outside
+the central 99\% band (gate $\le 5\%$).}
+\label{fig:f4ab}
+\end{figure*}
+
+\input{tables/t1_cost}
+
+\subsection{Scored out-of-sample prediction and large intervention}
+\label{sec:prediction}
+
+To test whether the full-cell posterior predicts unseen biology, we froze a scoring protocol
+before reading any held-out data or oracle truth and propagated prior (100 draws $\times$ 50
+cells) and posterior (200 draws $\times$ 50 cells) ensembles through the native engine on two
+unseen tasks (52,550 total cells, 0 ODE failures, 536.4 active CPU-h; \cref{app:tables}).
+Replaying the dataset's 50 seeds reproduced 0--52\,min trajectories bit for bit before
+continuing into the unseen second half of the cycle.
+
+\paragraph{Held-out second half of the cell cycle (53--105\,min).}
+Across all 474 recorded species over 53--105\,min, the posterior sharply outperforms the prior
+(\cref{fig:f4cd}, top). Against the realized 50-cell cohort continuation, median per-species
+fair CRPS skill \cite{gneiting2007strictly} reaches \textbf{0.943} (IQR 0.804--0.973) on the
+17 latent bulk pools (93\%/98\% empirical coverage at 90\%/95\% levels; 7.8$\times$ narrower
+90\% bands), \textbf{0.964} (IQR 0.951--0.998) on noisy bulk observations (46\%/92\%/96\%
+coverage at 50\%/90\%/95\%; mean PIT 0.526), \textbf{0.988} on cell surface area
+(\code{CellSA}), \textbf{0.996} on cell volume (\code{CellV}), and \textbf{0.975} on all 455
+single-cell mRNAs (93\%/96\% coverage; 0.575 against the 2,500-cell population mean).
+
+\paragraph{Large intervention and uncertainty budget collapse.}
+We screened 21 candidate perturbations and selected a 45\% cholesterol-transport knockdown
+(\code{Knockdown(:var"CHOLt.Const1", 0.55)}, 180\,min horizon), which shifts doubling time by
+$+26.4\%$ with zero censoring and zero survivorship bias. Against a 2,500-cell oracle at
+$\theta^\ast$:
+\begin{itemize}
+  \item Baseline doubling time $T_{\mathrm{base}}$ contracts from prior 102.94\,min
+  ($V_\theta = 177.3\,\mathrm{min}^2$) to posterior 100.51\,min ($V_\theta = 2.04$) versus
+  oracle $99.74 \pm 0.05$\,min—an \textbf{87.1$\times$} drop in parameter variance
+  ($\mathrm{VRF}_\theta = 98.9\%$, $\mathrm{Skill}_{\mathrm{pop}} = 0.829$).
+  \item Intervened doubling time $T_{\mathrm{int}}$ contracts from prior 114.25\,min
+  ($V_\theta = 259.8$) to posterior 127.94\,min ($V_\theta = 0.47$, 90\% PI $[126.11, 129.88]$)
+  versus oracle $126.05 \pm 0.13$\,min—a \textbf{558.6$\times$} drop
+  ($\mathrm{VRF}_\theta = 99.8\%$, $\mathrm{Skill}_{\mathrm{pop}} = 0.843$). The $+1.89$\,min
+  offset sits at the edge of the 90\% band (covered at 95\%) and traces directly to the
+  slightly slow inferred \code{rnaPolKcat} and \code{riboKcat}.
+  \item Paired shift $\Delta T = T_{\mathrm{int}} - T_{\mathrm{base}}$ cancels that baseline
+  offset and contracts from prior $+12.09$\,min ($V_\theta = 17.69$) to posterior
+  \textbf{$+27.47$\,min} (90\% PI $[+25.05, +29.87]$, $V_\theta = 0.81$) versus oracle
+  \textbf{$+26.32 \pm 0.15$\,min}—a \textbf{21.8$\times$} drop in parameter variance
+  ($\mathrm{VRF}_\theta = 95.4\%$, $\mathrm{Skill}_{\mathrm{pop}} = 0.939$,
+  $\mathrm{Skill}_{\mathrm{batch}} = 0.973$, 92\% batch coverage).
+\end{itemize}
+After inference, parameter variance is smaller than single-cell stochasticity on all three
+outcomes (\cref{fig:f4cd}, bottom). Posterior intrinsic variance $\sigma^2_{\mathrm{int}}$
+($10.18 / 39.24 / 46.85\,\mathrm{min}^2$ for $T_{\mathrm{base}} / T_{\mathrm{int}} / \Delta T$)
+matches oracle single-cell noise ($10.23 / 40.09 / 46.60\,\mathrm{min}^2$) within 2\%,
+leaving intrinsic noise as 83--99\% of total predictive variance.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=0.92\linewidth]{f4c_forward_prediction.pdf}\\[0.5em]
+\includegraphics[width=0.92\linewidth]{f4d_uncertainty_budget.pdf}
+\caption{\textbf{Out-of-sample forward prediction and doubling-time uncertainty budget collapse
+on full \syn{}.}
+Top:~Held-out 53--105\,min trajectories for prior (grey), posterior (blue), and realized
+truth (black). Median CRPS skill reaches 0.943 on latent bulk pools, 0.964 on noisy bulk,
+0.988 on \code{CellSA}, 0.996 on \code{CellV}, and 0.975 on 455 mRNAs.
+Bottom:~Doubling-time and \code{CHOLt.Const1@0.55} knockdown uncertainty budget (180\,min,
+zero censoring). Parameter variance $V_\theta$ drops by 87$\times$ ($T_{\mathrm{base}}$),
+559$\times$ ($T_{\mathrm{int}}$), and 22$\times$ ($\Delta T$; $\mathrm{VRF}_\theta = 95.4\%$),
+leaving intrinsic single-cell stochasticity (83--99\% of remaining variance) matching the
+oracle within 2\%.}
+\label{fig:f4cd}
+\end{figure*}

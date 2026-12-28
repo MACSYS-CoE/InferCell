@@ -1,0 +1,100 @@
+\section{Discussion}
+\label{sec:discussion}
+
+We set out to ask whether a full whole-cell model can become probabilistic without joint
+inference over every parameter. On the full well-stirred \syn{} model, the answer is yes.
+Assigning declared priors to all 838 constants shows wide prior phenotypes (91--150\,min
+doubling time, 48.4\% cell completion at default width) and lets variance decomposition name a
+six-parameter block across three modules that carries 75.5\% of doubling-time parameter
+variance (\cref{sec:priorpred}). Targeted mixed-route NUTS infers that block inside the full
+2,661-species cell in 81.6 active CPU-hours (12.8 CPU-h by Laplace + PSIS, or 2.46 CPU-h
+amortized with an active GP surrogate), passing native-engine posterior predictive checks and
+predicting unseen second-half trajectories (0.94--0.99 CRPS skill) and a large
+cholesterol-transport knockdown ($\Delta T = +27.47$ vs.\ $+26.32$\,min oracle, 22--559$\times$
+variance collapse down to intrinsic cell noise; \cref{sec:inference,sec:prediction}).
+
+\paragraph{What the workflow reveals for whole-cell modelling.}
+Three findings generalize beyond this single test.
+First, \emph{prior predictive budgets turn parameter selection from guesswork into workflow}.
+Before any dynamic inference runs, pushing literature-scale priors through the full cell
+exposes both a sharp viability cliff and the small subset of parameters that control a target
+phenotype.
+Second, \emph{cross-boundary inference depends on correcting the Jensen gap between mean-field
+and stochastic rates}. On both the ten-replicate reduced-model check and the full cell,
+evaluating transcription at mean-field pools biases gene-expression parameters unless the
+rate-ratio $R(\theta_{\mathrm{ref}})$ is included (cutting full-cell RMS $|z|$ from 8.48 to
+1.74).
+Third, \emph{compositional structure answers questions a point simulator cannot ask}. The
+degradation ladder (\cref{sec:ladder}) shows experimentalists that 15\% scRNA-seq capture
+efficiency still recovers whole-cell kinetics, whereas 10-min temporal sparsity halves
+intervention precision and bulk-only metabolomics destroys identifiability. The surrogate swap
+(\cref{sec:surrogate}) shows that learned modules can cut inference cost by two to three orders
+of magnitude without losing posterior accuracy—and that latent predictive checks plus declared
+reductions catch out-of-distribution surrogate error even when a free observation-noise
+parameter hides it in noisy data.
+
+\paragraph{Relation to other paradigms.}
+Parameter balancing \cite{lubitz2010parameter,thornburg2022fundamental} reconciles static
+literature tables for metabolism, whereas \IC{} conditions dynamic trajectories across the
+ODE--stochastic boundary. Neural simulation-based inference (SBI) \cite{cranmer2020frontier,geffner2023compositional}
+amortizes inference across datasets using black-box simulators and requires no mean-field
+closure. Our mixed route instead writes down every approximation as a declared reduction,
+preserves exact closed-form 60\,s transcript likelihoods, and can verify each reduction on
+smaller models (M0 and M13). The two approaches are complementary: \cref{sec:surrogate} shows
+how a local differentiable surrogate plugs into a mechanistic likelihood to gain neural-like
+online speed (0.15 CPU-h per posterior) while keeping auditable error checks. Moment closures
+and the linear noise approximation \cite{vankampen2007stochastic,schnoerr2017approximation}
+could replace our fixed reference covariance $S(\theta_{\mathrm{ref}})$ with
+$\theta$-dependent moments or handle non-first-order gene regulation; linked emulators
+\cite{kyzyurova2018coupling,ming2021linked} target smooth input--output maps rather than
+discrete single-cell jump records. Bayesian multimodel inference
+\cite{lindensantangeli2025increasing} combines competing models of one system, whereas \IC{}
+composes modules inside one mechanistic cell.
+
+\paragraph{Limitations.}
+Every claim in this paper has clear boundaries:
+\begin{itemize}
+  \item \emph{Synthetic data only.} All datasets come from \IC{}'s native engine. Fitting real
+  experimental data requires assay observation models for unknown cell counts in bulk
+  metabolomics, batch effects, and gene-specific capture efficiency.
+  \item \emph{One synthetic truth per full-cell design.} Full-cell SBC is out of reach.
+  Calibration is verified on M0 and M13, not on the full cell. On M0, an unexplained
+  0.42--0.56 SD gap between mixed and exact posteriors remains on one dataset
+  (\cref{app:verification}).
+  \item \emph{Composite-likelihood overconfidence on tight ridges.} Treating 455 genes
+  $\times$ 50 cells as conditionally independent given fixed 400-cell $R(\theta_{\mathrm{ref}})$
+  over-tightens the 0.17\%-SD \code{rnaPolKcat}/\code{mRNA\_deg} ridge ($D^2 = 159.7$ on 7 dof,
+  with 137.4 on that one direction vs.\ 3.3 across the other five), even though point estimates
+  land within 3\% of truth. Accounting for shared cell-level fluctuations or tempering the
+  transcript factor is open work.
+  \item \emph{Held constants fixed during full-cell inference.} In \cref{sec:inference}, the
+  832 constants outside the six-parameter block stayed at published defaults. For the chosen
+  knockdown, the six-parameter block carried 78--81\% of full 838D prior variance, so held
+  uncertainty was minor, but perturbations targeting enzymes outside $\theta_I$ would require
+  propagating held priors or expanding the block.
+  \item \emph{Prior width sensitivity.} The six-parameter block depends on the prior width
+  (gene expression leads at half width; lipid transport leads at double width), and 357 of 838
+  constants carry asserted priors with no source uncertainty.
+  \item \emph{First-order gene expression and non-closing reactions.} Our exact 60\,s
+  birth--death transcript factor assumes constitutive first-order transcription given pools.
+  Models with transcriptional feedback or dimerization would require a finite-state
+  projection, linear noise approximation, or surrogate transcript factor. Likewise, M13 tests
+  two of the full cell's non-closing second-order families (DnaA origin binding and tRNA
+  charging), and its exact-reference arm was dropped after hitting compute limits, leaving SBC
+  plus fixed-$k_b$ diagnosis as Gate 3 (\cref{app:verification}).
+  \item \emph{Shared engine lineage and single organism.} Gate 4's bitwise match against
+  SpeedyCell shares the SSA kernel and exported model tables, so it validates composition
+  rather than independent re-implementation. Demonstrating cross-organism generality requires
+  a second whole-cell model.
+\end{itemize}
+
+\paragraph{Outlook.}
+Three next steps follow directly from this work. First, pairing \IC{} with explicit real-data
+observation models will let full \syn{} posteriors condition on published metabolomics,
+proteomics and single-cell RNA-seq datasets \cite{breuer2019essential,thornburg2022fundamental}.
+Second, combining the active surrogate swap (\cref{sec:surrogate}) with the degradation ladder
+(\cref{sec:ladder}) makes closed-loop Bayesian experimental design affordable on a full
+whole-cell model: one can score candidate timepoints, metabolite panels and perturbations in
+minutes rather than days. Third, extending typed module contracts and local surrogates to
+larger organisms such as \textit{E.\ coli} \cite{macklin2020simultaneous} and 4D spatial cell
+models \cite{thornburg2026bringing} will test how far targeted compositional inference scales.

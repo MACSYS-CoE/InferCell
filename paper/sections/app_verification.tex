@@ -1,0 +1,115 @@
+\section{Verification Tier Details (M0, Reduced syn3A, and M13)}
+\label{app:verification}
+
+This appendix summarizes the three verification tiers behind \cref{sec:verification}.
+
+\subsection{Tier 1: M0 (two genes, exact particle Gibbs vs.\ mixed NUTS)}
+
+M0 reduces \syn{} to two stochastic genes (\code{GAPD} and \code{ptsG}) coupled to 22
+metabolic ODE reactions over 600\,s (50 cells, 6 free parameters: two promoters, mRNA decay
+rate, \code{ENO.kcatF}, \code{FBA.kcatF}, and $\sigb$). The exact sampler runs three-block
+particle Gibbs with conditional SMC ($N = \pn{mzero.N}$ particles, exact endpoint-conditioned
+birth--death transcript bridges \cite{hobolth2009simulation}, ancestor sampling
+\cite{lindsten2014particle}).
+
+\begin{itemize}
+  \item \textbf{SBC (50 prior-drawn datasets).} All 6 parameters lie inside simultaneous 95\%
+  uniformity bands \cite{sailynoja2022graphical} on both routes (largest $|\mathrm{ECDF} - z|$:
+  \pn{vseven.maxdev} exact, \pn{mix.sbcmax} mixed, band \pn{vseven.band}). Mean bias of mixed
+  vs.\ exact across the 50 datasets is at most $\pn{mix.biasmax} \pm \pn{mix.biasse}$ SD, and
+  median SD ratios span \pn{mix.sdlo}--\pn{mix.sdhi}.
+  \item \textbf{Cost.} Mixed NUTS takes a median of \pn{mix.cpuh}\,CPU-h (range
+  \pn{mix.cpuhlo}--\pn{mix.cpuhhi}) vs.\ \pn{ften.cpuh}--\pn{cost.exacthi}\,CPU-h for an exact
+  production chain ($\sim$\pn{mix.speedup}$\times$ cheaper).
+  \item \textbf{Residual single-dataset gap.} On one 50-cell dataset (\code{m0\_v6}, exact run
+  \pn{vsix.chains} chains $\times$ \pn{vsix.sweeps} sweeps, $\Rhat \le \pn{vsix.rhat}$, bulk
+  ESS $\ge \pn{vsix.ess}$), \code{ptsG}, decay rate, and \code{ENO} differ by
+  \pn{mix.gaplo}--\pn{mix.gaphi} exact SD (\pn{gap.zlo}--\pn{gap.zhi} combined MCSE).
+  Omitting the bulk offset $\delta$ inflates the decay-rate shift to
+  \pn{jg.biaslo}--\pn{jg.biashi} SD; re-estimating $(\delta, S)$ at the posterior mean closes
+  \pn{gap.refkrn}--\pn{gap.refsev} SD on decay rate and \code{ptsG}. Two untested leads remain:
+  double-counting transcript information through the same cells' bulk mean, and a bulk-only
+  decay-rate offset ($\sim$\pn{gap.metonly} SD).
+\end{itemize}
+
+\subsection{Tier 2: Reduced \syn{} (17 genes, 21 free parameters)}
+
+The reduced \syn{} model keeps 17 stochastic genes (52 jump reactions) and 22 metabolic ODE
+reactions over a 6,300\,s cycle (fit window 52\,min, 200 cells, 21 free parameters).
+
+\begin{itemize}
+  \item \textbf{Joint mixed NUTS.} Four chains $\times$ 400 draws converge cleanly
+  ($\max \Rhat = \pn{kim92.rhat}$, min bulk ESS $= \pn{kim92.essmin}$) in
+  \pn{kim92.cpuh}\,CPU-h (5.5\,d wall time). All 21 parameters contract by at least
+  \pn{kim92.contrmin}, 20 of 21 truths lie inside 90\% intervals, and \pn{kim92.ppcout} of
+  \pn{kim92.ppcrows} bulk rows fall outside the 99\% PPC band (gate $\le \pn{kim92.ppclimit}$).
+  \item \textbf{Modular two-stage benchmark.} Against the joint posterior, a two-stage factor
+  cut stays within \pn{kim116.cutshift} joint SD (contraction change $\le \pn{kim116.cutcontr}$)
+  at \pn{kim116.cutt1}$\times$ cost (\pn{kim116.cutcpuh}\,CPU-h). A data plug-in cuts cost to
+  \pn{kim116.plugt1}$\times$ (\pn{kim116.plugcpuh}\,CPU-h) but shifts 16 of 17 promoters up
+  (max \pn{kim116.plugshift} SD) and doubles lactate CRPS (\pn{kim116.plugqcrps} vs.\
+  \pn{kim116.jointqcrps}).
+  \item \textbf{Scored predictions and budget.} Pushed to 53--105\,min and a 30\% \code{ptsG}
+  knockdown, the joint posterior covers extracellular lactate $Q$ ($\pm\pn{kim95.qint}\%$
+  interval, skill \pn{kim95.qskill}) and transcripts (\pn{kim95.txin}/\pn{kim95.nsavesfam}
+  inside 90\%), misses \pn{kim95.poolshift} of 17 pools by \pn{kim95.shiftlo}--\pn{kim95.shifthi}
+  SD, and contracts $\mathrm{Var}_\theta(Q)$ by $\sim$\pn{kim96.priorratio}$\times$ from the
+  prior ($\sim$\pn{kim96.ratio}$\times$ below a transferred M0 budget that left 15 promoters
+  at their priors).
+  \item \textbf{Ten replicate truths (Gate 2) and discovery of $R(\theta_{\mathrm{ref}})$.}
+  On the single pilot dataset, 14 of 17 promoters sat low (mean $z$ of \pn{kim92.promz}).
+  Running ten independent replicate truths confirmed a systematic $-0.985$ SD mean promoter
+  error (four replicates 6--11 SE below zero), tracing to the Jensen gap between mean
+  stochastic transcription rates and rates at mean-field pools—directly motivating the
+  KIM-225 rate-ratio correction $R(\theta_{\mathrm{ref}})$ applied on the full cell.
+\end{itemize}
+
+\subsection{Tier 3: M13 check (gene copy number, DnaA binding, tRNA charging)}
+
+The full-cell non-closure inventory identified 363 second-order reactions: 177 within-cascade
+site--site reactions and 2 first-round initiations close exactly, while 183 do not (101 DnaA
+$\times$ site bindings, 62 tRNA charging steps, 20 cost payments), alongside gene copy number
+on 493 genes. M13 adds one replication origin (DnaA 0/1 binding walk with initiation
+threshold, rate $k_b$), gene dosage on both M0 genes, and one tRNA charging reaction (rate
+$k_{\mathrm{chg}}$) to M0 (8 free parameters).
+
+\begin{itemize}
+  \item \textbf{Bimodal geometry and dosage-shear fix.} Initial SBC failed on 3 of 8
+  coordinates (\code{S\_0607}, \code{S\_0779}, $k_b$) in both product-of-means (PM) and
+  conservation-aware (CA) arms because a switch in $\log k_b \in [-2.5, -2.1]$ separates an
+  initiating mode (low promoters) from a non-initiating mode (high promoters). Fixing $k_b$
+  at truth recovered all other 7 coordinates cleanly. Transforming NUTS coordinates by the
+  volume-preserving PCHIP shear $\tilde{u}_S = u_S + h_g(u_{k_b})$ ($\log |\det J| = 0$) and
+  selecting $\theta_{\mathrm{ref}}$ from two-sided MAP starts ($\log k_b \in \{-3.2, -1.6\}$)
+  enabled mode crossing (median 6.0 crossings/chain on initiating datasets, up to 181).
+  \item \textbf{Gate 3 verdict (PASS).} Exact particle Gibbs chains on M13 projected past the
+  12,000 CPU-h budget cap despite validated joint rate--path moves (388 CPU-h Geweke testbed)
+  and a zero-rate forward-mode support fix; the exact-reference arm and CA closure were
+  therefore dropped by logged amendment. Under PM with the dosage-shear sampler, all \textbf{8
+  of 8} coordinates pass simultaneous 95\% SBC bands across all 50 datasets
+  (\cref{tab:m13-sbc}), as well as in both initiating (31 datasets, max $|\mathrm{ECDF}-z| =
+  0.234$) and non-initiating (19 datasets, max $0.275$) splits. One dataset (\code{sbc\_43})
+  stayed in the non-initiating mode (ranks 0/5/100); bands pass with it included.
+\end{itemize}
+
+\begin{table}[h]
+\caption{\textbf{M13 50-dataset SBC results under product-of-means closure with dosage-shear NUTS (Gate 3 PASS).}}
+\label{tab:m13-sbc}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Coordinate (log) & Max $|\mathrm{ECDF} - z|$ & 95\% simultaneous band \\
+\midrule
+\code{S\_JCVISYN3A\_0607} & 0.096 & Within \\
+\code{S\_JCVISYN3A\_0779} & 0.143 & Within \\
+\code{krnadeg} & 0.111 & Within \\
+\code{kcatF\_R\_ENO} & 0.079 & Within \\
+\code{kcatF\_R\_FBA} & 0.136 & Within \\
+\code{k\_b} & 0.137 & Within \\
+\code{k\_chg} & 0.099 & Within \\
+\code{sigma\_b} & 0.175 & Within \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,116 @@
+\section{Full-Cell Numerical Tables and Compute Ledgers (M15, M16, M10, M17)}
+\label{app:tables}
+
+This appendix provides the detailed per-parameter, per-family, per-rung and per-arm tables
+supporting \cref{sec:inference,sec:prediction,sec:ladder,sec:surrogate}.
+
+\begin{table*}[t]
+\caption{\textbf{M15 full-cell posterior of record and PSIS Laplace importance sampling check.}
+Four NUTS chains (1,200 pooled draws, 0 divergences) on 50 cells $\times$ 52\,min. PSIS-IS
+(2,000 draws, $\hat{k} = 0.105$, ESS $= 1{,}893.5$) agrees with NUTS within $\le 0.053$ SD on
+every parameter.}
+\label{tab:m15-recovery}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Parameter & Truth & NUTS mean $\pm$ SD & 90\% CI & $z$ & Contr. & $\Rhat$ / Bulk ESS & PSIS shift (SD) \\
+\midrule
+\code{riboKcat} & $-0.3782$ & $-0.4053 \pm 0.0149$ & $[-0.4291, -0.3812]$ & $-1.82$ & 99.7\% & 1.0040 / 1,930 & $-0.006$ \\
+\code{mRNA\_deg} & $+0.6177$ & $+0.6148 \pm 0.0037$ & $[+0.6082, +0.6209]$ & $-0.79$ & 100.0\% & 1.0003 / 2,111 & $-0.053$ \\
+\code{rnaPolKcat} & $+0.3024$ & $+0.2836 \pm 0.0050$ & $[+0.2758, +0.2918]$ & $-3.79$ & 100.0\% & 1.0014 / 1,951 & $-0.039$ \\
+\code{CHOLt} & $+0.6493$ & $+0.6572 \pm 0.0425$ & $[+0.5866, +0.7260]$ & $+0.19$ & 97.4\% & 1.0077 / 2,098 & $+0.009$ \\
+\code{FAt} & $+0.1590$ & $+0.1631 \pm 0.0112$ & $[+0.1447, +0.1815]$ & $+0.37$ & 99.8\% & 1.0079 / 2,043 & $+0.007$ \\
+\code{FBA} & $-0.0298$ & $-0.0201 \pm 0.0088$ & $[-0.0350, -0.0054]$ & $+1.11$ & 99.9\% & 1.0064 / 1,855 & $-0.024$ \\
+\code{log\_sigma\_b} & $-1.6094$ & $-1.5985 \pm 0.0253$ & $[-1.6381, -1.5550]$ & $+0.43$ & 99.9\% & 1.0015 / 2,162 & $-0.005$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{\textbf{M16 held-out 53--105\,min forward prediction skill across all 474 species.}
+Scored against both the realized 50-cell cohort continuation (\code{ds.seeds}) and the
+2,500-cell population mean $\mu(\theta^\ast)$.}
+\label{tab:m16-f4c}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Species family & Target & Species & Median Skill (IQR) & Post Cov (50/90/95\%) & Mean PIT & Width90 ratio \\
+\midrule
+17 Bulk pools (latent, linear) & \code{ds.seeds} & 17 & 0.943 [0.804, 0.973] & 32 / 93 / 98\% & 0.565 & 0.128 \\
+17 Bulk pools (latent, linear) & $\mu(\theta^\ast)$ & 17 & 0.878 [0.762, 0.945] & 40 / 97 / 99\% & 0.620 & 0.128 \\
+17 Bulk pools (noisy, linear) & $Y_{\mathrm{dataset}}$ & 17 & 0.964 [0.951, 0.998] & 46 / 92 / 96\% & 0.526 & 0.239 \\
+\code{CellSA} (latent) & \code{ds.seeds} / $\mu$ & 1 & 0.988 / 0.928 & 100 / 100 / 100\% & 0.558 & 0.073 \\
+\code{CellV} (latent) & \code{ds.seeds} / $\mu$ & 1 & 0.996 / 0.971 & 100 / 100 / 100\% & 0.868 & 0.000 \\
+455 mRNAs (50-cell mean) & \code{ds.seeds} & 423 & 0.975 [0.892, 1.070] & 61 / 93 / 96\% & 0.590 & 0.446 \\
+455 mRNAs (50-cell mean) & $\mu(\theta^\ast)$ & 455 & 0.575 [0.399, 0.698] & 99 / 100 / 100\% & 0.591 & 0.446 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{\textbf{M16 doubling-time and \code{CHOLt.Const1@0.55} intervention uncertainty budget
+(180\,min horizon, 0 ODE failures, 0\% posterior censoring).} Parameter variance $V_\theta$
+and single-cell intrinsic variance $\sigma^2_{\mathrm{int}}$ are in $\mathrm{min}^2$.}
+\label{tab:m16-f4d}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Outcome & Oracle $\mu \pm \mathrm{SE}$ & Prior $V_\theta$ / $\sigma^2_{\mathrm{int}}$ & Post $V_\theta$ / $\sigma^2_{\mathrm{int}}$ & Oracle $\sigma^2_{\mathrm{int}}$ & $\mathrm{VRF}_\theta$ ($R_V$) & $\mathrm{Skill}_{\mathrm{pop}}$ / $\mathrm{Skill}_{\mathrm{batch}}$ \\
+\midrule
+$T_{\mathrm{base}}$ & $99.74 \pm 0.05$ & 177.30 / 30.38 & 2.04 / 10.18 & 10.23 & 98.9\% (87.1$\times$) & 0.829 / 0.882 \\
+$T_{\mathrm{int}}$ & $126.05 \pm 0.13$ & 259.82 / 62.02 & 0.47 / 39.24 & 40.09 & 99.8\% (558.6$\times$) & 0.843 / 0.887 \\
+$\Delta T$ & $+26.32 \pm 0.15$ & 17.69 / 84.77 & 0.81 / 46.85 & 46.60 & 95.4\% (21.8$\times$) & 0.939 / 0.973 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{\textbf{M10 five-rung degradation ladder: Laplace vs.\ NUTS inference and prediction
+summary.} All 20 NUTS chains converged ($\max \Rhat \le 1.0086$, 0 divergences). Total M10
+compute: 2,804.2 active / 4,673.4 allocated CPU-h across 63 completed Slurm jobs.}
+\label{tab:m10-ladder}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Rung & PSIS $\hat{k}$ / $D_{\mathrm{KL}}(\text{N}\|\text{L})$ & Med Contr. (N/L) & Pools / mRNA / SA Skill & $\Delta T$ [90\% PI] (min) & $\mathrm{VRF}_\theta(\Delta T)$ (N/L) \\
+\midrule
+R1 Live & 0.553 / 0.076 & 99.9 / 99.8\% & 0.960 / 0.984 / 0.978 & $+27.19\ [+24.98, +29.18]$ & 97.0 / 96.7\% \\
+R2 Snapshot & 0.419 / 0.049 & 99.3 / 99.2\% & 0.559 / 0.889 / $-0.099$ & $+27.53\ [+25.36, +29.28]$ & 98.2 / 96.7\% \\
+R3 Dropout 15\% & 0.391 / 0.120 & 97.6 / 97.8\% & 0.760 / 0.927 / 0.881 & $+26.45\ [+24.24, +28.45]$ & 96.8 / 97.4\% \\
+R4 Sparse 10\,m & \textbf{0.730} / \textbf{1.334} & 82.3 / 83.1\% & 0.944 / 0.921 / 0.857 & $+24.13\ [+18.85, +27.96]$ & 51.5 / 60.8\% \\
+R5 Bulk-only 11 & 0.681 / \textbf{1.918} & 47.3 / 37.5\% & 0.413 / 0.218 / 0.174 & $+16.54\ [+10.34, +22.48]$ & 23.1 / 13.9\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{\textbf{M17 differentiable surrogate swap: six-arm inference benchmark and speedup.}
+Same-hardware Milan gradient speedups: \code{active\_gp} 1,691$\times$ (16.42\,ms vs.\
+27.78\,s), \code{active\_mlp} 1,382$\times$ (20.09\,ms). Stage 1--2 surrogate + NUTS total
+compute across all 6 arms: 2.96 active CPU-h; Stage 3 native-engine verification (32,500
+cells): 316.06 active CPU-h.}
+\label{tab:m17-arms}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+Arm & Head & $N$ & Val RMSE (bulk/tx) & $t_{\mathrm{grad}}$ (ms) & Online NUTS (s) & Amort (h) & $\max |\Delta\mu/\mathrm{SD}|$ & In box \\
+\midrule
+\code{active\_gp} & Mat\'ern-5/2 & 152 & 0.00074 / 0.00008 & 22.15 (1,700$\times$) & 531.8 (553$\times$) & 2.46 (33$\times$) & \textbf{0.066} & \code{true} \\
+\code{active\_mlp} & 2-layer tanh & 152 & 0.00398 / 0.00045 & 23.17 (1,626$\times$) & 233.1 (1,261$\times$) & 2.38 (34$\times$) & \textbf{0.246} & \code{true} \\
+\code{viable\_global} & Mat\'ern-5/2 & 350 & 0.29931 / 0.10571 & 20.76 & 242.8 & 1.57 & 6.610 & \code{true} \\
+\code{mlp\_viable} & 2-layer tanh & 350 & 0.17423 / 0.10395 & 23.00 & 236.4 & 1.57 & 5.778 & \code{true} \\
+\code{misspec\_narrow} & Mat\'ern-5/2 & 60 & 0.72538 / 0.19458 & 20.05 & 411.1 & 0.25 & 14.415 & \textbf{\code{false}} \\
+\code{misspec\_cliff} & Mat\'ern-5/2 & 601 & 1.30036 / 1.43730 & 22.72 & 240.4 & 1.57 & 25.111 & \code{true} \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -1,257 +1,131 @@
-\section{InferCell}
+\section{The InferCell Framework}
 \label{sec:design}
 
-\IC{} is written in Julia \cite{bezanson2017julia} and uses the SciML solvers for
-ODEs and jump processes \cite{rackauckas2017differentialequations}. This section
-gives the design ideas. The documentation gives the full interface
-(see Software and data availability). \Cref{fig:architecture} shows the parts and how they
-connect.
+\IC{} is an open-source Julia package \cite{bezanson2017julia} built on SciML differential
+equation solvers \cite{rackauckas2017differentialequations}. It separates five
+organism-agnostic framework primitives from their \syn{} instances (\cref{fig:architecture}).
+This separation makes clear which guarantees come from the architecture and which depend on a
+specific organism model.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\linewidth]{fig_architecture.pdf}
-\caption{\textbf{The \IC{} architecture.} Parameters carry a prior, a source and a label.
-Modules declare their states, formalism and typed edges. The resolver checks the composition
-and collects the declared reductions. The composed model runs as the exact hybrid or as one
-mean-field ODE problem, and each description has an inference route. \texttt{predict} takes
-a posterior from either route, a forward description and an optional intervention.}
+\caption{\textbf{The \IC{} compositional architecture.} Five organism-agnostic primitives sit
+behind one \texttt{simulate} $\to$ \texttt{infer} $\to$ \texttt{predict} interface: (1)
+parameters as distributions with provenance, (2) typed coupling edges checked by a resolver,
+(3) first-class declared reductions, (4) pluggable model descriptions (exact hybrid,
+mean-field ODE, learned surrogate) and inference routes, and (5) targeted conditioning with
+uncertainty budgeting. Organism-specific modules (\syn{} metabolism, gene expression,
+replication) instantiate these primitives.}
 \label{fig:architecture}
 \end{figure*}
 
-\subsection{Parameters are distributions with a source}
+\subsection{Parameters are distributions with provenance}
 
-Each parameter in \IC{} is an object that holds a value, a prior distribution, a
-role and a record of its source. The record names the file, the table and the
-identifier the value came from. It also holds the values that other files give for the same
-identifier. Each parameter has one of four labels for how well its prior is
-informed:
-\begin{itemize}
-  \item \emph{balanced}: the value and width come from a balanced parameter table;
-  \item \emph{prior default}: the source gives no width, so the prior is wide;
-  \item \emph{asserted}: the source gives no uncertainty, so we set the prior;
-  \item \emph{not imported}: the parameter is not in the source.
-\end{itemize}
-We write $\theta$ for the free parameters of a composed model; the reduced model has
-\pn{kim92.ncoord} (\cref{sec:model}).
-When two files disagree, the loader does not choose between them silently. It stops and
-asks for a decision, and the decision becomes part of the record. A user can ask
-the composed model which priors no measurement supports. The answer is in the
-model, not in a supplement.
+Every parameter in \IC{} is an object that stores a point value, a prior distribution, a role
+and a source record. The source record names the file, table and identifier that supplied the
+value, plus any conflicting values in other files. Each parameter carries an informedness
+label: \emph{balanced} (value and width from parameter balancing), \emph{prior default} (value
+balanced, but width at the wide default), \emph{asserted} (no source uncertainty, or value
+patched in code), or \emph{not imported}. When two sources disagree, the loader stops and
+records the user's choice. On full \syn{}, this audit traces all 838 named kinetic constants
+(805 ODE, 33 CME): 392 are balanced, 89 are prior defaults and 357 are asserted
+(\cref{app:m12}).
 
-\subsection{Modules couple through typed edges}
+\subsection{Typed coupling edges and resolver checks}
 
-A module declares its states, its parameters and its formalism, which is ODE or jump. It
-also declares how it touches the rest of the cell. \IC{} has \pn{fw.edgekinds} kinds
-of coupling edge (\cref{tab:edges}). Each kind says what crosses the edge and on
-which clock. The three clocks are the ODE solve, the one-second handshake between the two
-blocks and the one-minute rebuild of the stochastic rate constants. The set of
-kinds is closed, so a module cannot
-invent a new kind of coupling without a change to the framework.
+Each module declares its states, parameters, formalism (ODE or jump) and coupling edges.
+\IC{} defines \pn{fw.edgekinds} closed edge kinds (\cref{tab:edges}), each tied to one of
+three clocks: the continuous ODE solve, the 1\,s hybrid handshake, or the 60\,s rate-constant
+rebuild. Before any simulation runs, a resolver inspects the coupling graph and checks for
+about \pn{fw.resolvererrors} classes of structural error, such as two modules integrating the
+same state, an unowned species, or a moiety consumed without a source. A composed model runs
+only after passing these checks.
 
 \begin{table}[t]
-\caption{\textbf{The \pn{fw.edgekinds} edge kinds and their clocks.}}
+\caption{\textbf{The \pn{fw.edgekinds} typed edge kinds and their clocks.}}
 \label{tab:edges}
 \centering
 \small
-\begin{tabular}{@{}P{0.25\columnwidth}P{0.47\columnwidth}P{0.18\columnwidth}@{}}
+\begin{tabular}{@{}P{0.26\columnwidth}P{0.46\columnwidth}P{0.18\columnwidth}@{}}
 \toprule
 Edge & What crosses & Clock \\
 \midrule
-Mass & a shared continuous state & ODE solve \\
-Currency & flux through a shared pool (ATP, GTP) & ODE solve \\
-Catalytic & a protein count into a rate law & 1\,s \\
-Deferred cost & jump-side cost, debited one step later & 1\,s \\
-Rate constant & pools into stochastic rate constants & 60\,s \\
-Volume & membrane proteins into cell geometry, and back & 1\,s \\
-Clamped & a dependence replaced by a constant & none \\
+Mass & Shared continuous state & ODE solve \\
+Currency & Flux through shared pool (ATP, GTP) & ODE solve \\
+Catalytic & Protein count into metabolic rate law & 1\,s \\
+Deferred cost & Jump-side nucleotide/tRNA debit & 1\,s \\
+Rate constant & Pools into stochastic rate constants & 60\,s \\
+Volume & Membrane species into cell geometry & 1\,s \\
+Clamped & Dependence fixed to a constant & None \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Before anything runs, a resolver reads all the edges and builds the coupling graph.
-It checks the composition for about \pn{fw.resolvererrors} kinds of error. Examples are a state that
-two modules integrate, an edge that names a species no module owns, and a moiety
-that is consumed but never produced. In complete mode the resolver refuses to build a model
-with an unowned state or a stranded moiety. A composition that runs is therefore one the
-framework has checked.
+\subsection{Declared reductions as first-class objects}
 
-\subsection{Every reduction is declared}
+Every departure from a reference model is stored as a \code{ReductionLabel} object with a
+category (from 17 closed categories, including \code{:formalism}, \code{:clamp},
+\code{:lumping}, \code{:smoothed\_counter}, \code{:live\_dntp\_saturation} and
+\code{:surrogate}) and a plain-text reason. One call to \code{route\_declarations} collects
+every active reduction from the model, its edges, its priors and its inference description.
+When a prediction misses truth, this manifest lists every model-form departure that could
+explain the miss (\cref{app:reductions}).
 
-In \IC{} each departure from the published model is an object, not a comment. Each such object,
-a reduction label, has a category and a reason. There are
-\pn{fw.redcats} categories, such as a clamp, a lumped step, a smoothed counter or an asserted
-prior. The framework collects labels from three places: the edges,
-the parameter records and the modules. One call returns the full list for a
-composed model. The appendix gives the list for the reduced model and M0
-(\cref{sec:modelform}). We measure the effect of only one reduction, the mean-field swap of
-\cref{sec:twodesc}. The swap's departures are declared by the mean-field description
-itself, not in the composed model's list.
+\subsection{Pluggable descriptions and inference routes}
 
-\subsection{One interface, two descriptions}
-\label{sec:twodesc}
-
-Gene expression in \IC{} has one interface and two descriptions.
-
-\paragraph{The exact hybrid.} The stochastic modules run as a jump process, and the
-metabolic modules run as ODEs. A driver steps the two blocks in turn, as the
-published model does. It uses a one-second handshake and a one-minute rebuild of the
-stochastic rate constants (\cref{sec:driver}). We did not
-wrap the two blocks in one solver object. A single jump problem over an ODE problem would let the
-propensities follow the pools continuously, and that is a different model from the published
-one. The exact hybrid is the true simulator of our synthetic data. The driver can also record a stochastic path
-and replay it bit for bit at every handshake, which the exact sampler
-(\cref{sec:sampler}) needs.
-
-\paragraph{The mean-field swap.} The gene-expression network of the model is first
-order. So, given the rate constants, the equations for the means of the transcript and protein
-counts close exactly, as linear ODEs. The rate constants themselves are rebuilt from the
-pools, so the swap is exact only given them (\cref{sec:meanfield}). \IC{} derives these equations from the same propensities
-and update rules that the jump modules use, so the two descriptions cannot drift
-apart. With the swap, the composed model becomes one ODE problem, with callbacks for the
-one-minute rebuild. Forward-mode automatic differentiation
-\cite{revels2016forwardmode} passes through this problem and its callbacks. We test
-the gradients against central differences to a relative error of $\pn{fw.adtol}$.
-The cost of the swap is a declared reduction. We measure it on M0, where it is largest
-for GTP, and the appendix gives the detail (\cref{sec:jensen}).
-
-\paragraph{What is and is not differentiable.} The exact hybrid is not
-differentiable, because the published model is not. The published model clips a drained pool
-at zero and rounds pools to whole molecules, which makes it a step function of its parameters.
-The exact sampler uses no gradients, and the mean-field description gives them where inference
-needs them.
-
-\subsection{Inference across a boundary with no shared parameter}
-\label{sec:seam}
-
-Three problems are often treated as one.
-\begin{itemize}
-  \item \emph{Local inference:} what do a module's own data say about its own
-  parameters?
-  \item \emph{Uncertainty propagation:} given the uncertain output of one module,
-  how uncertain is the next module?
-  \item \emph{Cross-module inference:} do the data of one module inform the
-  parameters of another, when the two share no parameter?
-\end{itemize}
-The third problem is the hard one. Write $u$ for the trajectory at the interface: enzyme
-counts and drains in one direction, pools in the other. Take a pair of modules $A \to B$ with
-data $D_A$ and $D_B$. The forward message is $p(u \mid D_A)$, and the backward message is a
-likelihood over the interface. For a one-way coupling, with $D_A$ and $D_B$ independent
-given $u$, the backward message is
-\begin{equation}
-  \lambda_B(u) = \int p(D_B \mid \theta_B, u)\, p(\theta_B)\, \mathrm{d}\theta_B .
-\end{equation}
-The posterior over $u$ is then proportional to $p(u \mid D_A)\,\lambda_B(u)$. With feedback,
-as in our model, the messages alternate and do not close in one pass. A
-\emph{statistical cut} drops $\lambda_B$ \cite{plummer2015cuts}. The cut changes the
-target of inference, and data from $B$ can no longer inform $A$. A \emph{dynamical
-reduction} instead removes a weak edge from the simulator and keeps full Bayesian
-inference. A full cut drops the information that cross-module inference needs, which here
-is metabolite data that inform a gene-expression parameter. The dynamical reduction keeps
-it, and semi-modular inference \cite{carmona2020semimodular} keeps part of it.
-
-Cuts and semi-modular inference pass messages through shared parameters
-\cite{plummer2015cuts,carmona2020semimodular}. Markov melding joins submodels through shared
-quantities, which may be parameters or functions of them \cite{goudie2019joining}. In the reduced
-model of \cref{sec:model} no parameter is shared. While we condition on the stochastic path,
-cuts and semi-modular inference therefore have nothing to pass. The
-exact sampler does what is left: it conditions on the path, and it updates the path
-with all the data. In this sense the exact sampler is modular inference with nothing
-dropped. When the paths are integrated out, a gene-expression parameter appears in
-both the transcript factor and the bulk factor. The mixed route uses this
-structure. The modular arm of \cref{sec:reduced} tests, against the joint posterior,
-two-stage fits that cut part of this structure.
-
-\subsection{Inference attaches to each data stream}
-\label{sec:api}
-
-A data stream declares its observation model. This paper has two streams. The first is
-exact transcript counts per cell. The second is bulk metabolite measurements of the mean over
-many cells, with lognormal assay noise of scale $\sigb$, which is itself a free parameter
-(\cref{sec:obs}). \IC{} has two inference routes for these streams.
+A composed model provides one simulation and inference contract across multiple descriptions:
 
 \begin{itemize}
-  \item \textbf{The exact route.} The exact sampler is a three-block Gibbs sampler that
-  conditions on the stochastic path. It updates the paths by conditional sequential Monte
-  Carlo \cite{andrieu2010particle}. It updates the constants by slice sampling and by exact
-  one-dimensional conditionals (\cref{sec:sampler}).
-  \item \textbf{The mixed route.} The paths are integrated out. The transcripts keep a
-  birth--death likelihood given the mean-field pools. The bulk metabolites get a Gaussian
-  likelihood centred on the mean-field model, with an offset and a covariance taken once
-  from an ensemble of the exact hybrid at a reference value and then held fixed
-  (\cref{eq:mixed}). Unlike a synthetic likelihood \cite{wood2010statistical,price2018bayesian},
-  it does not re-estimate them at each parameter value. The route samples with the
-  No-U-Turn Sampler (NUTS) \cite{hoffman2014nouturn}, using the gradients of the mean-field
-  swap. It is an
-  approximation. \Cref{sec:posteriors} checks
-  it against the exact sampler on M0, and \cref{sec:reduced} uses it alone on the reduced
-  model.
+  \item \textbf{Exact hybrid simulator.} Metabolism runs as an ODE and gene expression and
+  replication run as a stochastic jump process, coupled by the 1\,s handshake and 60\,s
+  rate-constant rebuild. This is the ground-truth forward simulator. It is not differentiable
+  because molecule counts are discrete and drained pools clip at zero.
+  \item \textbf{Whole-cell mean-field ODE.} Stochastic reactions are replaced by deterministic
+  ODEs for expected counts, built from the same reaction and rate-rule tables as the hybrid
+  engine. First-order reactions close exactly given the pools; second-order reactions close by
+  product of means (\code{PM}), declared explicitly. Automatic differentiation and a sparse
+  segment adjoint compute exact gradients through the ODE and its 60\,s rebuilds.
+  \item \textbf{Differentiable surrogate.} Any object subtyping the same abstract mean-field
+  interface (\code{AbstractSyn3AMeanField}) can replace the mechanistic ODE inside the mixed
+  likelihood, adding a \code{:surrogate} reduction label automatically (\cref{sec:surrogate}).
 \end{itemize}
 
-One function, \texttt{infer}, runs inference, and \texttt{inference\_route} chooses
-the route from the composition and the data. An all-ODE composition with
-time-series data takes the No-U-Turn Sampler. An all-jump composition takes
-approximate Bayesian computation. A hybrid composition with cell and bulk data has
-the two routes above. The user must name one of them, because one is exact and the other is an
-approximation. \texttt{inference\_route} refuses any other combination, with an error that says
-why. The cell-data routes are built for this model's first-order gene expression. We have run
-both on M0, and the mixed route alone on the reduced model.
+These descriptions support two core inference routes across the ODE--stochastic boundary. The
+\textbf{exact route} uses particle Gibbs with conditional sequential Monte Carlo and exact
+endpoint-conditioned transcript bridges \cite{andrieu2010particle,hobolth2009simulation}; it
+requires no gradients and serves as the gold standard on small slices. The \textbf{mixed route}
+integrates out the stochastic transcript paths using an exact closed-form 60\,s birth--death
+likelihood given mean-field rates, paired with a Gaussian bulk-metabolite likelihood whose
+mean-field offset $\delta$, covariance $S$ and Jensen rate-ratio correction $R$ are estimated
+from a reference ensemble of the exact hybrid at $\theta_{\mathrm{ref}}$ and then held fixed
+(\cref{app:methods}). The mixed route samples with the No-U-Turn Sampler (NUTS)
+\cite{hoffman2014nouturn} or a Laplace approximation.
 
-\subsection{From posterior to prediction}
-\label{sec:predictapi}
+\subsection{Targeted conditioning and uncertainty budgeting}
+\label{sec:targeted}
 
-The function \texttt{predict} takes a posterior, a forward description and an optional
-intervention. It returns a predictive distribution for a chosen quantity. In
-\cref{sec:reducedpredict} the posterior is the reduced model's joint posterior, and the forward
-description is the exact hybrid. The main quantity is $Q$, the extracellular lactate: the lactate a
-cell exports over the cycle of \pn{model.cycle}\,s, in particles, taken as a population mean
-over cells. \Cref{app:m0predict} uses the same
-function on M0.
-
-The composition that \texttt{predict} runs may have parameters the fit did not include. We call
-those the held parameters $\theta_H$, and the fitted ones the inferred parameters $\theta_I$.
-The held parameters get only their priors and a viability rule $V$. The predictive distribution is
-then a cut in the sense of Plummer
-\cite{plummer2015cuts}. Its first module is a model $M_{\mathrm{fit}}$ that differs from the second,
+\IC{} splits a model's parameters into an inferred block $\theta_I$ and held parameters
+$\theta_H$. Given data $D$, \code{infer} estimates $p(\theta_I \mid D)$ while holding
+$\theta_H$ fixed or at its prior. Then \code{predict} pushes draws of $(\theta_I, \theta_H)$
+through the exact hybrid simulator under baseline or intervened conditions (such as an enzyme
+knockdown). For any scalar phenotype $Q$, the law of total variance splits predictive
+uncertainty into parameter variance $V_\theta = \mathrm{Var}_\theta(\mathbb{E}[Q \mid \theta])$
+and intrinsic single-cell stochasticity $\sigma^2_{\mathrm{int}} = \mathbb{E}_\theta[\mathrm{Var}(Q \mid \theta)]$:
 \begin{equation}
-  \begin{aligned}
-  p_{\mathrm{cut}}(\theta_I, \theta_H \mid D, V)
-  &= p(\theta_I \mid D, M_{\mathrm{fit}}) \\
-  &\quad \times p(\theta_H \mid \theta_I, V),
-  \end{aligned}
+  \label{eq:vardecomp}
+  \mathrm{Var}(Q) = V_\theta + \sigma^2_{\mathrm{int}} .
 \end{equation}
-and the cut is not a joint posterior under the second model, the forward model $M_{\mathrm{pred}}$.
-Here $p(\theta_H \mid \theta_I, V) \propto p(\theta_H)\, P(V \mid \theta_I, \theta_H)$, where
-$P(V \mid \theta_I, \theta_H)$ is the probability that a parameter pair passes the viability
-rule, which is itself a test on a few simulated cells (\cref{sec:prediction}). It is undefined
-for a $\theta_I$ with no viable $\theta_H$. The second module has no data, only $V$, so this is
-a cut of a degenerate kind. The predictive is then
-$p(Q \mid D) = \int p(Q \mid \theta_I, \theta_H)\, p_{\mathrm{cut}}(\theta_I, \theta_H \mid D, V)\,
-\mathrm{d}\theta_I\, \mathrm{d}\theta_H$, with $p(Q \mid \theta_I, \theta_H)$ from the exact hybrid.
-The data do not update $\theta_H$, and $\theta_H$ does not feed back into $\theta_I$. On the reduced model the fit
-includes every free parameter. So $\theta_H$ is empty, and \texttt{predict} returns the posterior
-predictive. The cut acts in \cref{app:m0predict}, where M0's posterior is carried to the reduced
-model. There, a variance split says how much of the prediction's parameter uncertainty belongs
-to each block (\cref{sec:prediction}).
-
-A user runs inference and prediction in two calls. On a small M0 dataset:
+Comparing $V_\theta$ from the prior to the posterior measures how much parameter uncertainty
+the data remove, down to the irreducible floor $\sigma^2_{\mathrm{int}}$. One API handles
+simulation, inference and prediction on the same model object:
 {\footnotesize
 \begin{verbatim}
-ms = m0_models()
-ds = m0_dataset(16085; ncells = 3, horizon = 180)
-ch = infer(ms, ds; route = :mixed,
-  n_adapt = 50, n_draws = 50)
-pd = posterior_draws(ch)
-k = predict(ms, pd; horizon = 180, n_cells = 4,
-  intervention = Knockdown(; dose = 0.3))
-k.effect_summary
+m  = syn3a_model()
+ds = simulate(m, theta_true; design, seed)
+ch = infer(m, ds; route = :mixed, block)
+kd = Knockdown(:var"CHOLt.Const1", 0.55)
+pr = predict(m, ch; horizon = 10_800,
+       intervention = kd)
 \end{verbatim}
 }
-\noindent \texttt{infer} returns a chain, and \texttt{posterior\_draws} reads it, or the M0 and
-reduced-model chains archived for this paper. \texttt{predict} runs each draw's cells with and without the knockdown
-on the same seeds, and reports the effect on the lactate exported by the horizon. On cell and bulk data,
-\texttt{infer} fits M0's parameters only. The reduced-model fit of \cref{sec:reduced} uses the same mixed route
-over all \pn{kim92.ncoord} parameters, through its own script: it builds the log density with
-\texttt{mixed\_setup} for the reduced model's parameters, and samples it from jittered starts
-under a warm metric (\cref{sec:reduceddesign}). The scored predictions of \cref{sec:reducedpredict} call
-\texttt{predict} on that posterior. The user chooses which parameters are held: freeing a fixed
-constant in its module's constructor adds it to $\theta_H$ (\cref{sec:trajectories}).

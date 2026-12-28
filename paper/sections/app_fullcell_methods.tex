@@ -1,0 +1,153 @@
+\section{Full-Cell Mathematical and Algorithmic Methods}
+\label{app:methods}
+
+This appendix records the mathematical and numerical details relegated from \cref{sec:design,sec:fullcell,sec:capabilities}.
+
+\subsection{Native full-cell hybrid engine}
+\label{app:engine}
+
+\IC{}'s native full-cell engine (\code{Syn3AModel}, 2,661 species, 838 named kinetic
+constants, 455 mRNAs, 146 ODE metabolites) executes the same 1\,s hybrid handshake and 60\,s
+rate-constant rebuild as the published well-stirred \syn{} model \cite{thornburg2022fundamental}:
+\begin{enumerate}
+  \item update cell surface area (\code{CellSA}) and volume (\code{CellV}, capped at
+  $6.70 \times 10^{-17}$\,L) from membrane lipid and protein counts;
+  \item pass enzyme copy numbers into metabolic ODE rate laws;
+  \item integrate the 146-species metabolic ODE for 1\,s using \code{FBDF} with sparse
+  \code{KLU} factorization (\code{rtol} $= 10^{-8}$, \code{atol} $= 10^{-12}$\,mM);
+  \item debit nucleotide, amino-acid and lipid cost counters from metabolic pools;
+  \item every 60\,s, rebuild stochastic rate constants from current pools and cell geometry;
+  \item advance the stochastic CME reactions by 1\,s with Gillespie's direct method using a
+  vendored two-level SSA kernel and Philox counter-based streams.
+\end{enumerate}
+Each cell seed maps deterministically to an initial state (\code{procid} $\in \{1,\dots,1000\}$)
+and a 32-bit RNG seed, so trajectories replay bit for bit. Cells that fail an ODE step are
+marked \code{:ode\_failure}; cells that collapse before reaching doubled surface area
+($t_{\mathrm{SA2}}$) are marked \code{:collapsed}.
+
+\subsection{Whole-cell mean field, live dNTP saturation, and segment adjoint}
+\label{app:meanfield}
+
+The inference description (\code{Syn3AMeanField}) replaces discrete CME reactions with
+continuous ODEs for expected species counts, generated directly from the same reaction and
+rate-rule tables as the native engine. Second-order reactions close by product of means
+($\mathbb{E}[x_a x_b] \approx \mathbb{E}[x_a]\mathbb{E}[x_b]$). Continuous cost-counter
+payments use smooth saturation $\kappa c\, p/(p+1)$ ($\kappa = 1\,\mathrm{s}^{-1}$) so pools
+remain non-negative.
+
+\paragraph{Live intra-minute dNTP saturation.}
+Freezing replication-elongation rates for 60\,s drains the small \code{M\_dttp\_c} pool
+($\sim$1,500--4,000 molecules, $\sim$6\,s depletion time) to $\sim$0.1 molecules, creating a
+chaotic period-4-min Nyquist sawtooth with sensitivities up to $1.66 \times 10^7$. To remove
+this instability during inference, \code{syn3a\_mixed\_setup} enables opt-in intra-minute
+dNTP throttling (\code{dntp\_throttle\_K} $= 50.0$, declared as \code{:live\_dntp\_saturation}):
+each replication elongation rate within minute $m$ is scaled by $s(x)/s(x(t_0))$, where
+\begin{equation}
+  s(x) = \prod_{q \in \{\mathrm{dATP, dCTP, dGTP, dTTP}\}} \frac{x_q}{x_q + K} .
+\end{equation}
+This cuts maximum parameter sensitivity $65{,}000\times$ (to $2.55 \times 10^2$) and speeds
+52-min ODE solves by $\sim$35\% ($\sim$5.9\,s forward on Milan).
+
+\paragraph{Coloured sparse Jacobian and segment adjoint.}
+Forward solves use \code{Rodas5P} with a graph-coloured sparse Jacobian and \code{KLU}
+factorization. Reverse-mode gradients use a segment adjoint (\code{FBDF} + \code{KLU}) across
+the 60\,s segments, pulling sensitivities back through both the ODE right-hand side and the
+60\,s rate/hook rebuild DAGs (including the $s(x(t_0))^{-1}$ throttle factor). Adjoint
+gradients match forward dual numbers to $3.1 \times 10^{-11}$ and central finite differences
+to $2.1 \times 10^{-9}$--$2.9 \times 10^{-9}$ at 2\,min and $6.8 \times 10^{-7}$--$1.6 \times 10^{-6}$
+at 52\,min.
+
+\subsection{Full-cell route R1 composite likelihood}
+\label{app:likelihood}
+
+For parameter vector $\theta$ (log multipliers on the inferred block) and log bulk noise
+$\log \sigb$, route R1 evaluates
+\begin{equation}
+  \label{eq:fullcell-r1}
+  \log \tilde{p}(\theta, \sigb \mid D) = \log p(\theta, \sigb) + \ell_{\mathrm{tx}}(\theta) + \ell_{\mathrm{bulk}}(\theta, \sigb) .
+\end{equation}
+
+\paragraph{Exact 60\,s birth--death transcript factor ($\ell_{\mathrm{tx}}$).}
+Because the native engine holds CME rate constants constant across each 60\,s minute, each
+gene's transcript count follows an exact linear birth--death process over $\Delta t = 60$\,s
+with birth rate $b_{g,m}(\theta) = R_{g,m}(\theta_{\mathrm{ref}})\,\bar{b}_{g,m}(\theta)$ and
+decay rate $\mu_g(\theta)$. Given start count $a$ and end count $y$, the exact transition
+distribution is the convolution of $\mathrm{Binomial}(a, q)$ and $\mathrm{Poisson}(\lambda)$,
+where $q = e^{-\mu \Delta t}$ and $\lambda = (b/\mu)(1 - q)$:
+\begin{equation}
+\begin{aligned}
+  P(Y_m = y \mid Y_{m-1} = a) &= \sum_{j=0}^{\min(a,y)} \binom{a}{j} q^j (1-q)^{a-j} \\
+  &\quad \times \frac{\lambda^{y-j} e^{-\lambda}}{(y-j)!} .
+\end{aligned}
+\end{equation}
+Collapsing identical $(a, y)$ transitions into sufficient-statistic counts evaluates
+$\ell_{\mathrm{tx}}$ and exact $(\partial \ell_{\mathrm{tx}} / \partial b, \partial \ell_{\mathrm{tx}} / \partial \mu)$
+across all 455 genes $\times$ 50 cells $\times$ 51 minutes in $\sim$5\,ms with zero truncation.
+
+\paragraph{KIM-225 Jensen rate-ratio correction ($R$) and bulk factor ($\ell_{\mathrm{bulk}}$).}
+From an $N_{\mathrm{ref}} = 400$-cell native-engine reference ensemble at $\theta_{\mathrm{ref}}$,
+we compute:
+\begin{enumerate}
+  \item per-gene, per-minute rate ratios
+  $R_{g,m} = \mathbb{E}_{\mathrm{sim}}[b_{g,m}(\theta_{\mathrm{ref}})] / \bar{b}_{g,m}(\theta_{\mathrm{ref}})$
+  (and $R_{\mathrm{deg}} \equiv 1$), correcting for stochastic fork timing and nucleotide
+  fluctuations (median $R = 0.920$);
+  \item mean-field log-bulk bias $\delta = \mathbb{E}_{\mathrm{sim}}[\log \bar{x}_C(\theta_{\mathrm{ref}})] - m(\theta_{\mathrm{ref}})$
+  and cross-time covariance $S$ across the 17 bulk pools $\times$ 52 minutes (884 rows).
+\end{enumerate}
+The bulk factor is $\log z \sim \mathcal{N}(m(\theta) + \delta,\; \sigb^2 I + S)$. Caching
+the eigendecomposition $S = Q \Lambda Q^\top$ reduces evaluating
+$\ell_{\mathrm{bulk}}$ and its gradient from $O(n^3)$ ($\sim$75\,ms Cholesky) to $O(n^2)$
+($\sim$0.3\,ms, $10^{-13}$ exact). Reference centering runs a truth-blind 4-step fixed-point
+loop starting from $\delta = 0, R = 1$ to prevent trapping in wrong basins.
+
+\paragraph{M10 snapshot marginal factor and capture thinning.}
+For destructive snapshot rungs (Rungs 2--4 of \cref{sec:ladder}), the exact single-cell
+distribution at minute $m$ given initial count $y_0$ is again a Binomial--Poisson convolution
+with $q_m = e^{-\mu t_m}$ and time-integrated birth intensity $\lambda_{g,m}(\theta)$, averaged
+uniformly over the 1,000-cell empirical $y_0$ distribution. Binomial capture dropout at
+efficiency $p_{\mathrm{cap}} = 0.15$ preserves the exact Binomial--Poisson form by replacing
+$(q_m, \lambda_{g,m})$ with $(p_{\mathrm{cap}} q_m, p_{\mathrm{cap}} \lambda_{g,m})$.
+
+\subsection{M17 differentiable surrogate formulation}
+\label{app:surrogate-methods}
+
+\code{Syn3AMeanFieldSurrogate} maps log block parameters $u \in \mathbb{R}^6$ to three
+output streams: log bulk pools ($17 \times 52 = 884$), log transcription rates ($455 \times 52$),
+and decay rate. Each stream uses an OLS linear skip connection plus row-standardized residual
+SVD (\code{standardize\_bulk = true}), followed by either:
+\begin{itemize}
+  \item \textbf{Anisotropic $C^2$ Mat\'ern-5/2 GP (\code{KernelRegressor}):} GLS degree-2
+  polynomial mean, leave-one-out cross-validated ARD lengthscales, singularity-free analytic
+  derivative at $r = 0$, and posterior predictive epistemic variance; or
+  \item \textbf{Two-layer \code{tanh} MLP (\code{MLPRegressor}):} $(64, 64)$ hidden units
+  trained by L-BFGS with exact analytic Jacobian.
+\end{itemize}
+Collapsed training trajectories ($\min(\log \text{bulk}) \le 0.5$) are removed by
+\code{syn3a\_surrogate\_viable\_mask}. Two rounds of truth-blind active refinement sample
+80 and 70 local viable points around the current surrogate MAP ($N = 152$ local training
+points total).
+
+\subsection{Scoring and diagnostic metrics}
+\label{app:scoring}
+
+All out-of-sample trajectories and doubling times use the fair continuous ranked probability
+score (CRPS) \cite{gneiting2007strictly},
+\begin{equation}
+\begin{aligned}
+  \mathrm{CRPS}_{\mathrm{fair}}(F, y) &= \frac{1}{M}\sum_{i=1}^{M} |x_i - y| \\
+  &\quad - \frac{1}{2M(M-1)}\sum_{i \neq j} |x_i - x_j| ,
+\end{aligned}
+\end{equation}
+and CRPS skill relative to prior and oracle:
+\begin{equation}
+  \mathrm{Skill} = \frac{\mathrm{CRPS}_{\mathrm{prior}} - \mathrm{CRPS}_{\mathrm{post}}}{\mathrm{CRPS}_{\mathrm{prior}} - \mathrm{CRPS}_{\mathrm{oracle}}} .
+\end{equation}
+Doubling-time variance splits into parameter variance $V_\theta$ and intrinsic noise
+$\sigma^2_{\mathrm{int}}$ via unbiased ANOVA subtraction of within-draw cell variance
+$\hat{v}_d / n_d$; the variance reduction factor is
+$\mathrm{VRF}_\theta = 1 - V_{\theta,\mathrm{post}} / V_{\theta,\mathrm{prior}}$.
+Laplace-versus-NUTS agreement uses 1D Wasserstein distance $W_1$, Gaussian KL divergence
+$D_{\mathrm{KL}}$, and Pareto-smoothed importance sampling tail index $\hat{k}$ (flagging
+non-Gaussianity when $\hat{k} > 0.7$). Convergence uses rank-normalized $\Rhat$ and bulk/tail
+ESS \cite{vehtari2021rank}.

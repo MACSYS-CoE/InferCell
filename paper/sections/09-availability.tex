@@ -1,17 +1,19 @@
-\section*{Supplementary material}
-
-\textbf{Supplementary File S1: every declared reduction.} The output of \texttt{reduction\_declarations} for the
-reduced model and for M0, by composition, category and subject, in
-\path{paper/tables/S1_File_reductions.tsv}.
-
 \section*{Software and data availability}
 \label{sec:availability}
 
-\IC{} is open source at \url{https://github.com/MACSYS-CoE/InferCell}, with
-documentation at \url{https://macsys-coe.github.io/InferCell/}. The version used in this paper, and the evidence archive behind
-its predictions, are deposited on Zenodo with the v0.3.0 release. The archive holds the prediction runs' outputs and the posterior fits they read, with SHA-256 checksums. The repository holds the rank tables and chain summaries behind the calibration figures, in \path{dev/scripts/} and \path{paper/figures/data/}, which also holds the bands of \cref{fig:trajectories}, copied from its run. Each number in this paper is listed with its source file in
-\path{paper/numbers.tex}, and each run's result note in \path{dev/scripts/} gives its
-commit and Slurm jobs. All data are synthetic.
+\IC{} is open source under the MIT licence at \url{https://github.com/MACSYS-CoE/InferCell},
+with documentation at \url{https://macsys-coe.github.io/InferCell/}. All full-cell
+experiments ran on Julia 1.11.9 with exact SHA-256 verified archives on the OzSTAR cluster
+covering M12 prior predictive and variance decomposition
+(\path{infercell-kim58-2026-11-29}, \path{infercell-kim186-2026-11-30}),
+M14 Gate 4 validation (\path{infercell-kim239-archive-2026-12-11}),
+M13 verification (\path{infercell-kim245-2026-12-18}),
+M15 targeted full-cell inference (\path{infercell-m15-archive-2026-12-20}),
+M16 scored predictions (\path{infercell-m16-2026-12-21}),
+M17 surrogate swap (\path{infercell-m17-2026-12-22}), and
+M10 degradation ladder (\path{infercell-m10-archive-2026-12-22}).
+Result notes, Slurm job ledgers and reproduction scripts are committed under
+\path{dev/scripts/} in the repository. All data are synthetic.
 
 \section*{Author contributions}
 T.K.: conceptualisation, methodology, software, validation, formal analysis, investigation, data
@@ -19,4 +21,4 @@ curation, visualisation, and writing (original draft, review and editing), follo
 taxonomy.
 
 \section*{Acknowledgements}
-All computation ran on the OzSTAR cluster.
+All computation ran on the OzSTAR national facility at Swinburne University of Technology.
