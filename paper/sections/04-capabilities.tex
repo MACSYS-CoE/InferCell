@@ -1,0 +1,161 @@
+\section{Capabilities Enabled by Compositional Inference}
+\label{sec:capabilities}
+
+A point simulator can run forward trajectories, but it cannot tell an experimentalist which
+measurement limitation breaks parameter identifiability, nor can it swap one submodel for a
+learned surrogate with auditable error bounds. Compositional inference enables both.
+
+\subsection{Experimental design: assay degradation ladder}
+\label{sec:ladder}
+
+The fit in \cref{sec:inference} used an ideal assay: exact single-cell mRNA trajectories
+tracked every minute alongside 17 bulk metabolite pools. Real experiments destroy cells during
+sequencing, drop most transcripts, sample sparsely in time, or measure only a subset of bulk
+metabolites. To measure which assay limitation first destroys cross-boundary identifiability
+and predictive skill, we ran a five-rung degradation ladder on the same 50-cell $\times$
+52\,min full-cell dataset (\cref{fig:f5}):
+
+\begin{enumerate}
+  \item \textbf{Rung 1 (Live tracking).} Exact per-cell transitions every minute plus 17 bulk
+  pools (baseline from \cref{sec:inference}).
+  \item \textbf{Rung 2 (Destructive snapshots, $p_{\mathrm{cap}} = 1.0$).} Removes cell-to-cell
+  temporal linkage by marginalizing each minute's transcript counts over the 1,000-cell initial
+  state distribution (\cref{app:methods}).
+  \item \textbf{Rung 3 (Capture dropout, $p_{\mathrm{cap}} = 0.15$).} Applies Binomial capture
+  thinning to Rung 2, dropping total counts from 320,886 to 48,026.
+  \item \textbf{Rung 4 (Sparse 10-min grid).} Restricts both snapshots and bulk pools to five
+  timepoints ($10, 20, 30, 40, 50$\,min), cutting bulk rows from 884 to 85.
+  \item \textbf{Rung 5 (Bulk-only 11-pool LC-MS).} Drops scRNA-seq entirely and removes the
+  six lipid and trace pools, leaving 11 core metabolites at 10-min intervals.
+\end{enumerate}
+
+At every rung we ran both Laplace approximation and full 4-chain NUTS (20 of 20 chains
+converged: $\max \Rhat = 1.0049$--$1.0086$, min bulk ESS $= 641$--$1{,}513$, 0 divergences)
+and scored both posteriors on held-out 53--105\,min trajectories and the 180\,min
+\code{CHOLt.Const1@0.55} knockdown (1 ODE failure across 200,000 single-arm runs;
+\cref{app:tables}). Three findings stand out:
+
+\paragraph{Destructive marginalization creates a tight composite-likelihood shift, which
+realistic 15\% capture dropout relieves.}
+On Rung 2, removing within-cell conditioning while keeping exact counts ($p_{\mathrm{cap}} = 1$)
+amplifies small mean-field residuals across 455 genes $\times$ 52\,min into sharp pseudo-true
+shifts ($D^2 = 210.7$; \code{rnaPolKcat} $z = -11.54$, \code{mRNA\_deg} $z = -10.94$,
+\code{riboKcat} $z = +7.62$). This shift pulls held-out \code{CellSA} skill down to $-0.099$
+($T_{\mathrm{base}} = 92.55$\,min), although paired $\Delta T = +27.53$\,min
+($\mathrm{VRF}_\theta = 98.2\%$) cancels the baseline bias. Adding realistic 15\% capture
+dropout on Rung 3 adds measurement shot noise that relaxes this over-concentrated marginal
+likelihood: $D^2$ falls from 210.7 to 30.57, contraction stays high (97.6\% median),
+\code{CellSA} skill recovers to 0.881, and intervention accuracy peaks
+($\Delta T = +26.45$\,min vs.\ oracle $+26.32 \pm 0.15$\,min, $\mathrm{VRF}_\theta = 96.8\%$,
+$\mathrm{Skill}_{\mathrm{pop}} = 0.970$).
+
+\paragraph{Ten-minute temporal sparsity halves intervention precision and breaks Laplace.}
+Sampling every 10\,min on Rung 4 drops median contraction to 82.3\% (\code{CHOLt} 55.2\%) and
+halves intervention variance reduction ($\mathrm{VRF}_\theta = 51.5\%$ NUTS,
+$\Delta T = +24.13$ $[+18.85, +27.96]$\,min). It also marks the point where the Gaussian
+approximation fails: posterior skewness pushes Pareto-smoothed importance sampling
+$\hat{k} = 0.730$ above the 0.7 reliability threshold (ESS $= 327 / 2{,}000$) and opens
+$D_{\mathrm{KL}}(\text{NUTS} \parallel \text{Laplace}) = 1.334$\,nats (vs.\ $0.05$--$0.12$ on
+Rungs 1--3). Full MCMC becomes necessary here.
+
+\paragraph{Dropping single-cell mRNAs and lipid pools destroys identifiability.}
+On Rung 5 (bulk-only 11-pool LC-MS), \code{CHOLt} contraction collapses to $-7.3\%$ (NUTS) and
+\code{FAt} to $15.7\%$. Laplace fails sharply on the curved bulk-only manifold
+($D_{\mathrm{KL}}(\text{NUTS} \parallel \text{Laplace}) = 1.918$\,nats; $D^2 = 685.4$ Laplace
+vs.\ $159.1$ NUTS). Held-out skill drops to 0.413 on bulk pools, 0.218 on 455 mRNAs, and 0.174
+on \code{CellSA}, and the knockdown prediction misses truth badly ($\Delta T = +16.54$
+$[+10.34, +22.48]$\,min, $\mathrm{VRF}_\theta = 23.1\%$ NUTS / $13.9\%$ Laplace,
+$\mathrm{VRF}_{\mathrm{tot}} = -27.9\%$). For experimental design on \syn{}, preserving
+temporal density and lipid/transcript coverage matters far more than pushing scRNA-seq
+capture efficiency above 15\%.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=\linewidth]{f5_degradation_ladder.pdf}
+\caption{\textbf{Five-rung assay-degradation ladder comparing Laplace and NUTS on full \syn{}.} Parameter contraction, Laplace-versus-NUTS divergence, held-out 53--105\,min
+prediction skill, and 180\,min \code{CHOLt.Const1@0.55} knockdown predictions across Rungs
+1--5. Realistic 15\% capture dropout (R3) preserves full predictive skill
+($\mathrm{VRF}_\theta = 96.8\%$). Ten-minute temporal sparsity (R4) halves intervention
+precision ($\mathrm{VRF}_\theta = 51.5\%$) and breaks Laplace ($\hat{k} = 0.730$). Bulk-only
+11-pool metabolomics (R5) collapses cross-boundary identifiability and fails the knockdown
+prediction ($\mathrm{VRF}_\theta = 23.1\%$).}
+\label{fig:f5}
+\end{figure*}
+
+\subsection{Plug-and-play differentiable surrogate module swap}
+\label{sec:surrogate}
+
+Solving the stiff 2,661-species mean-field ODE and its segment adjoint accounts for almost all
+of M15's 81.6\,CPU-h sampling cost. To test compositional extensibility, we replaced the
+mechanistic ODE module (\code{Syn3AMeanField}) with a differentiable learned surrogate
+(\code{Syn3AMeanFieldSurrogate}) behind the same abstract interface
+(\code{AbstractSyn3AMeanField}). The exact 60\,s transcript likelihood, bulk Gaussian factor,
+$(\delta, S, R)$ centering, NUTS sampler, and native-engine forward scoring stay unchanged,
+while \code{route\_declarations} automatically prepends \code{ReductionLabel(:surrogate, ...)}
+to the reduction manifest. Caching the spectral factorization of bulk covariance $S$ cuts
+bulk likelihood and gradient evaluation from $\sim$75\,ms to $\sim$0.3\,ms ($10^{-13}$ exact),
+removing the linear-algebra bottleneck once the ODE is swapped out. We implemented two
+pure-Julia differentiable heads: an anisotropic $C^2$ Mat\'ern-5/2 Gaussian process
+(\code{KernelRegressor}) and a two-layer \code{tanh} neural network (\code{MLPRegressor}),
+each with per-stream linear skip connections and row-standardized SVD (\cref{app:methods}).
+
+\paragraph{Why naive global surrogates fail—and how active refinement succeeds.}
+Sampling 601 space-filling training points across the 6D prior box ($\pm 3\sigma_0$) exposes
+two obstacles built into whole-cell kinetics: 41.8\% (251/601) of trajectories cross the
+metabolic collapse cliff found in \cref{sec:priorpred}, and viable pools span a 29$\times$
+dynamic range (\code{M\_g3p\_c} log-SD 2.46 vs.\ \code{M\_chsterol\_c} 0.085). Fitting a
+global surrogate across the cliff (\code{misspec\_cliff}) produces a 25.1 SD posterior bias.
+Filtering collapsed trajectories, row-standardizing the bulk SVD, and fitting per-stream
+lengthscales brings global surrogates into the true posterior basin (\code{viable\_global}
+6.61 SD; \code{mlp\_viable} 5.78 SD). Starting strictly from \code{viable\_global}'s own MAP
+with zero access to truth, two rounds of active trust-region refinement ($N = 152$ local
+viable ODE solves) collapse validation RMSE to $0.00074$ (bulk) and $0.00008$ (transcription).
+
+\paragraph{Posterior accuracy, forward parity and speedup.}
+On the same dataset and NUTS setup as \cref{sec:inference}, the active GP surrogate
+(\code{active\_gp}) reproduces M15's mechanistic NUTS posterior to within
+\textbf{$\max |\Delta \mu / \mathrm{SD}_{\mathrm{M15}}| = 0.066$} across all seven parameters
+(SD ratio $0.893$--$1.061$, $\max W_1 / \mathrm{SD} = 0.107$, $\max \Rhat = 1.0102$, min ESS
+$= 1{,}397$, 0 divergences; \cref{fig:f6}). The neural MLP head (\code{active\_mlp}) on the
+same 152 points reaches $\max |\Delta \mu / \mathrm{SD}| = 0.246$ (SD ratio $0.924$--$1.079$).
+Measured speedups are:
+\begin{itemize}
+  \item \textbf{1,700$\times$} per gradient on Skylake (22.15\,ms vs.\ 37.66\,s) and
+  \textbf{1,691$\times$} on Milan (16.42\,ms vs.\ 27.78\,s; MLP 1,382$\times$),
+  \item \textbf{553$\times$} for online 4-chain NUTS (0.148 vs.\ 81.64\,CPU-h; MLP
+  \textbf{1,261$\times$}, 0.065\,CPU-h),
+  \item \textbf{33$\times$} end-to-end amortized including all 821 ODE solves, fitting and
+  sampling (2.463 vs.\ 81.64\,CPU-h; MLP \textbf{34$\times$}, 2.380\,CPU-h).
+\end{itemize}
+Propagating \code{active\_gp} draws through the native stochastic engine on M16's exact seeds
+(0 ODE failures) matches mechanistic predictions across every target: 53--105\,min noisy bulk
+skill 0.9602 vs.\ 0.9645, \code{CellSA} 0.9926 vs.\ 0.9881, \code{CellV} 0.9985 vs.\ 0.9965,
+455 mRNAs 0.9733 vs.\ 0.9750, and 180\,min \code{CHOLt.Const1@0.55} paired shift
+$\Delta T = +27.48$ $[25.25, 29.57]$\,min ($\mathrm{VRF}_\theta = 96.5\%$) vs.\ mechanistic
+$+27.47$ $[25.05, 29.87]$\,min ($\mathrm{VRF}_\theta = 95.4\%$; \cref{app:tables}).
+
+\paragraph{Auditable structural misspecification.}
+When a surrogate is trained on too narrow a domain (\code{misspec\_narrow}, $|u_j| \le 1.2\sigma_0$,
+$N = 60$), extrapolation biases \code{CHOLt} by $-10.93$ SD and \code{FAt} by $-13.55$ SD,
+and inflates bulk observation noise $\sigb$ by $+14.41$ SD ($0.20 \to 0.29$). Because the
+inflated $\sigb$ absorbs surrogate error, standard noisy bulk PPC looks clean (1.70\% outside
+99\%, overdispersed at 6.67\% outside 90\%). Three compositional safeguards catch the fault
+immediately: native-engine \emph{latent} bulk PPC jumps \textbf{17$\times$} (2.04\% $\to$
+34.39\% outside 99\%) and 455-mRNA PPC jumps \textbf{2.7$\times$} (1.64\% $\to$ 4.48\%);
+\code{syn3a\_surrogate\_diagnostics} flags out-of-box extrapolation (\code{in\_train\_box =
+false}, \code{box\_overshoot = 0.429}, \code{epistemic\_var = 0.894} vs.\ $10^{-5}$ for
+\code{active\_gp}); and \code{route\_declarations} traces the miss explicitly to the
+\code{:surrogate} swap rather than to the mechanistic cell.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=\linewidth]{f6_surrogate_swap.pdf}
+\caption{\textbf{Differentiable surrogate module swap and misspecification audit on full \syn{}.} Replacing \code{Syn3AMeanField} with an active Mat\'ern-5/2 GP surrogate
+(\code{active\_gp}, $N = 152$) recovers M15's mechanistic NUTS posterior within 0.066 SD and
+matches held-out trajectory and intervention skill ($\Delta T = +27.48$ vs.\ $+27.47$\,min)
+at 1,700$\times$ faster gradients, 553$\times$ lower online NUTS cost, and 33$\times$ lower
+amortized cost. Under out-of-distribution misspecification (\code{misspec\_narrow}), inflated
+$\sigb$ masks noisy bulk PPC, while latent bulk PPC jumps 17$\times$, OOD diagnostics fire,
+and \code{route\_declarations} localizes the error to \code{:surrogate}.}
+\label{fig:f6}
+\end{figure*}

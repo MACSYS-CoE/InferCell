@@ -1,23 +1,35 @@
 \begin{abstract}
-Whole-cell models fix each parameter at one value, so their predictions carry no error bar for
-parameter uncertainty. Inference is hard because metabolism runs as ordinary differential
-equations (ODEs) and gene expression as a stochastic jump process with latent paths. Here we
-present \IC{}, a compositional inference framework, and test it on one synthetic dataset from a
-reduced whole-cell model of \syn{}, whose gene expression is first order. Its likelihood spans
-the coupled ODE--stochastic boundary. An exact sampler is paired with a mixed route that
-averages over the latent paths. On M0, a two-gene slice of the model, both routes pass a
-low-powered simulation-based calibration, but on one dataset they differ by
-\pn{mix.gaplo}--\pn{mix.gaphi} standard deviations for an unknown reason. The mixed route costs
-about \pn{mix.speedup} times less than an exact production chain. On the reduced model, it gives
-one joint posterior over all \pn{kim92.ncoord} free parameters for about \pn{kim92.cpuh}
-CPU-hours. The data narrow every parameter and the posterior reproduces its own data, but the
-promoter strengths sit about \pn{kim92.promshift}\% low. Neither of two two-stage alternatives,
-as designed, is both cheaper and faithful: one lands close to the joint posterior at
-\pn{kim116.cutt1} times its cost, and a cheaper one shifts the promoters and predicts lactate
-worse. Scored against the true simulator on a later horizon and under a ptsG knockdown, the
-predictions cover extracellular lactate at the end of the cycle and the transcripts, do not
-resolve the knockdown's small effect, and miss \pn{kim95.poolshift} of the \pn{mzero.npanel}
-metabolite pools by about \pn{kim95.shiftlo}--\pn{kim95.shifthi} standard deviations. On this
-test, a posterior on a reduced whole-cell model can be carried to scored predictions that show
-where it is wrong, and each score names the declared reductions it does not cover.
+Whole-cell models fix hundreds of kinetic constants to single numbers. Their predictions
+therefore carry no error bar for parameter uncertainty. Joint Bayesian inference over every
+parameter is out of reach because whole-cell simulators couple ordinary differential equations
+(ODEs) to stochastic jump processes with hidden event paths. Here we present \IC{}, a
+compositional inference framework in Julia, and use it to make the full well-stirred \syn{}
+whole-cell model (2,661 species, 838 kinetic constants, 455 mRNAs) probabilistic by targeted
+inference. First, \IC{} builds a native full-cell stochastic engine from the same model
+definition as its inference description, matching the published reference bit for bit across
+5,400 paired cells. Second, we assign declared priors to all 838 constants and run 300,000
+prior-predictive cells across three prior widths. At the default width (geometric SD 1.3),
+doubling time spans 91--150\,min and only 48.4\% of cells complete a cycle, down from 84.0\% at
+the published defaults. Variance decomposition selects a six-parameter block across three
+modules that carries 75.5\% of doubling-time parameter variance. Third, we verify our
+mixed-route inference engine step by step up in model size: against an exact particle Gibbs
+sampler on a two-gene slice (M0), against a joint posterior and ten replicate truths on a
+reduced 17-gene cell, and by simulation-based calibration on a small model that adds gene copy
+number, DnaA origin binding and tRNA charging. Fourth, inside the full cell, the mixed route
+infers the six-parameter block and bulk noise from synthetic single-cell mRNA and bulk
+metabolite data (50 cells, 52\,min) in 81.6 active CPU-hours. All six point estimates land
+within 3\% of truth, native-engine posterior predictive checks pass, and a composite-likelihood
+ridge over-tightening is identified directly. Pushed forward to the unseen second half of the
+cell cycle (53--105\,min) and a 45\% cholesterol-transport knockdown, the posterior predicts
+474 species with 0.94--0.99 median CRPS skill and predicts the paired doubling-time shift as
+$+27.47$\,min (90\% interval $[+25.05, +29.87]$) against oracle truth $+26.32 \pm 0.15$\,min,
+cutting parameter variance by 22--559$\times$ until intrinsic cell noise remains. Finally, two
+studies show what compositional inference enables: a five-rung assay-degradation ladder shows
+that 15\% transcript capture dropout stays informative while 10-min temporal sparsity halves
+precision and breaks Laplace approximations, and bulk-only metabolomics destroys identifiability;
+and swapping the mechanistic mean-field ODE for an active differentiable surrogate recovers the
+full-cell posterior within 0.066 SD at 553$\times$ lower online sampling cost (33$\times$
+amortized), while catching out-of-distribution misspecification through latent predictive checks
+and declared reduction labels. All data are synthetic and the full-cell fit uses one truth per
+design.
 \end{abstract}

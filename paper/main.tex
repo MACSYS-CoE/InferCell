@@ -1,4 +1,4 @@
-% InferCell paper 1. Build: latexmk -pdf main.tex
+% InferCell flagship paper: full JCVI-syn3A. Build: latexmk -pdf main.tex
 \documentclass[twocolumn]{article}
 
 \usepackage[hyperfootnotes=false]{hyperref}
@@ -19,7 +19,14 @@
 \usepackage{array}
 \usepackage{microtype}
 \usepackage{graphicx}
-\graphicspath{{figures/}}
+\graphicspath{%
+  {figures/}%
+  {../dev/scripts/m15_fullcell_inference/figures/}%
+  {../dev/scripts/m16_forward_prediction/figures/}%
+  {../dev/scripts/m10_degradation_ladder/figures/}%
+  {../dev/scripts/m17_surrogate_swap/figures/}%
+  {../dev/scripts/fullcell_viability/results/}%
+}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{doi}
 \usepackage{xcolor}
@@ -37,9 +44,9 @@
 \input{numbers}
 \input{tables/modelform_counts}
 
-\title{InferCell: a compositional inference framework for whole-cell modelling, demonstrated on reduced JCVI-syn3A}
+\title{InferCell: targeted compositional inference for the full JCVI-syn3A whole-cell model}
 
-\renewcommand{\shorttitle}{InferCell: compositional inference for whole-cell modelling}
+\renewcommand{\shorttitle}{InferCell: targeted compositional inference for JCVI-syn3A}
 
 \usepackage{authblk}
 \renewcommand\Authfont{\bfseries}
@@ -53,9 +60,9 @@
 \affil[2]{ARC Centre of Excellence for the Mathematical Analysis of Cellular Systems (MACSYS), The University of Melbourne, Parkville, VIC 3010, Australia}
 
 \hypersetup{
-pdftitle={InferCell: a compositional inference framework for whole-cell modelling, demonstrated on reduced JCVI-syn3A},
+pdftitle={InferCell: targeted compositional inference for the full JCVI-syn3A whole-cell model},
 pdfauthor={Tom Kimpson},
-pdfkeywords={whole-cell model, JCVI-syn3A, Bayesian inference, hybrid simulation, uncertainty quantification, Julia},
+pdfkeywords={whole-cell model, JCVI-syn3A, Bayesian inference, hybrid simulation, uncertainty quantification, surrogate modelling, Julia},
 }
 
 \begin{document}
@@ -66,7 +73,7 @@ pdfkeywords={whole-cell model, JCVI-syn3A, Bayesian inference, hybrid simulation
 
 \input{sections/00-abstract}
 
-\keywords{whole-cell model \and JCVI-syn3A \and Bayesian inference \and hybrid simulation \and uncertainty quantification \and Julia}
+\keywords{whole-cell model \and JCVI-syn3A \and Bayesian inference \and hybrid simulation \and uncertainty quantification \and surrogate modelling \and Julia}
 \vspace{1em}
 \end{@twocolumnfalse}
 ]
@@ -76,11 +83,9 @@ pdfkeywords={whole-cell model, JCVI-syn3A, Bayesian inference, hybrid simulation
 
 \input{sections/01-intro}
 \input{sections/02-infercell}
-\input{sections/03-testsystem}
-\input{sections/04-m0}
-\input{sections/05-inference}
-\input{sections/06-prediction}
-\input{sections/08-discussion}
+\input{sections/03-fullcell}
+\input{sections/04-capabilities}
+\input{sections/05-discussion}
 \input{sections/09-availability}
 
 \bibliographystyle{unsrtnat}
@@ -89,11 +94,11 @@ pdfkeywords={whole-cell model, JCVI-syn3A, Bayesian inference, hybrid simulation
 \clearpage
 \begin{appendices}
 \crefalias{section}{appendix}
-\input{sections/app_methods}
-\input{sections/app_m0}
-\input{sections/app_m0predict}
-\input{sections/app_reductions}
-\input{sections/app_modular}
+\input{sections/app_fullcell_methods}
+\input{sections/app_m12}
+\input{sections/app_verification}
+\input{sections/app_fullcell_tables}
+\input{sections/app_fullcell_reductions}
 \end{appendices}
 
 \end{document}

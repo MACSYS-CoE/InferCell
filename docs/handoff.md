@@ -1,6 +1,29 @@
 # Handoff
 
-## Latest: M10, Observation-Degradation Ladder on the full JCVI-syn3A cell (2026-12-28)
+## Latest: M18, Flagship full-cell manuscript drafted and compiled in `paper/` (2026-12-28)
+
+**State:** branch `tomkimpson/kim-193-m18-paper` (uncommitted working tree ready for review/commit). **Flagship manuscript (`paper/main.pdf`, 26 pages) compiles cleanly via `latexmk -pdf main.tex`** with 0 errors, 0 undefined references/citations, 0 table overflows, and 0 buzzword/placeholder flags (~5,775 main-text words, median sentence length 21 words, plain active prose).
+
+- **Main manuscript (`paper/main.tex`):**
+  - `paper/sections/00-abstract.tex` — full-cell abstract covering forward validation, M12 prior predictive/6-param block, 3-tier verification, M15 inference, M16 scored prediction/intervention, M10 ladder, M17 surrogate swap, and honest limits.
+  - `paper/sections/01-intro.tex` — gap, five structural barriers, updated `tab:frameworks`, thesis & roadmap.
+  - `paper/sections/02-infercell.tex` — five organism-agnostic framework primitives separated from syn3A instances (Fig. 1, `tab:edges`).
+  - `paper/sections/03-fullcell.tex` — §3.1 forward validation (Fig. 2), §3.2 prior predictive & variance decomposition (Fig. 3), §3.3 three-tier verification (Fig. 4), §3.4 full-cell targeted inference (Fig. 5, `paper/tables/t1_cost.tex`), §3.5 scored out-of-sample prediction & `CHOLt.Const1@0.55` knockdown (Fig. 6).
+  - `paper/sections/04-capabilities.tex` — §4.1 five-rung assay-degradation ladder (Fig. 7), §4.2 differentiable surrogate module swap & misspecification audit (Fig. 8).
+  - `paper/sections/05-discussion.tex` — synthesis, comparison with related paradigms, structured limits, outlook.
+  - `paper/sections/09-availability.tex` — updated software/archive provenance.
+- **Appendices & tables:**
+  - `paper/sections/app_fullcell_methods.tex` (App. A: native engine, mean field, live dNTP saturation, segment adjoint, exact 60 s birth–death transcript factor, KIM-225 $R(\theta_{\mathrm{ref}})$, M10 marginal factor, M17 GP/MLP surrogate, scoring metrics).
+  - `paper/sections/app_m12.tex` (App. B: 838-constant provenance, width ladder & viability, module shares, width sensitivity).
+  - `paper/sections/app_verification.tex` (App. C: M0, reduced syn3A + 10 replicates, M13 dosage-shear SBC).
+  - `paper/sections/app_fullcell_tables.tex` (App. D: M15, M16, M10, M17 numerical summary tables).
+  - `paper/sections/app_fullcell_reductions.tex` + updated `paper/tables/t2_fullcell_reductions.tex` (App. E: T2 refreshed with M15 `:live_dntp_saturation`, M17 `:surrogate`, and dropped CA arm note).
+  - `paper/tables/t1_cost.tex` (Table T1 across all model tiers and routes).
+- **Composite figures built (`paper/scripts/build_figures.py`):**
+  - `paper/figures/f2a_forward_validation.{pdf,png}`, `paper/figures/f2bc_prior_variance.{pdf,png}`, `paper/figures/f3_verification.{pdf,png}` generated from verified archives/TSVs and visually verified alongside existing F1, F4A–D, F5, and F6 PDFs.
+- **Next:** Tom's review of `paper/main.pdf`, any final prose/figure polish (e.g., updating Fig. 1 schematic to show the surrogate swap), commit & PR on `tomkimpson/kim-193-m18-paper`, and update Linear `KIM-193`.
+
+## Earlier: M10, Observation-Degradation Ladder on the full JCVI-syn3A cell (2026-12-28)
 
 **State:** branch `tomkimpson/kim-97-m10-degradation-ladder`, worktree `.worktrees/m10` (synced with `main` `5a61e64`, PR open for merge, Linear `KIM-97` updated). **M10 (`KIM-97`) complete.** Result note: `dev/scripts/m10_degradation_ladder/result.md`; Figure 5: `dev/scripts/m10_degradation_ladder/figures/f5_degradation_ladder.{pdf,png}`; production archive with verified `SHA256SUMS` (`80/80` `OK`): `/fred/oz022/tkimpson/infercell-m10-archive-2026-12-22/`.
 

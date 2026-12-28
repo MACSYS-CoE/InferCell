@@ -1,0 +1,115 @@
+\section{Prior Table, Viability, and Variance Decomposition Details (M12)}
+\label{app:m12}
+
+\subsection{Provenance of the 838 named kinetic constants}
+
+\Cref{tab:prior-prov} summarizes the provenance audit of all 838 named kinetic constants in
+full \syn{} (805 ODE, 33 CME; \path{src/organisms/syn3a/data/prior_table.tsv}). Five hundred
+ten constants trace to SBtab parameter-balancing files and 328 trace to program lines in the
+reference build. Among the 357 asserted constants, 204 depart from the balanced mode via
+code patches or \code{Quantity} overrides, 59 are Michaelis constants of folded external
+species, 48 lack a balanced row, 33 are CME constants, 11 are scaled \code{PYK}/\code{PGK}
+rates computed in \code{editRxnsDict}, and 2 are hand-coded literals.
+
+\begin{table}[h]
+\caption{\textbf{Informedness of the 838 full-cell kinetic constants.}}
+\label{tab:prior-prov}
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Informedness & Total & $k_{\mathrm{cat}}$ & $K_m$ & Other ODE & CME \\
+\midrule
+Balanced & 392 & 89 & 303 & 0 & 0 \\
+Prior default & 89 & 60 & 29 & 0 & 0 \\
+Asserted & 357 & 95 & 206 & 23 & 33 \\
+\midrule
+Total & 838 & 244 & 538 & 23 & 33 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Prior width selection and viability across widths}
+
+Because raw SBtab widths span up to $5 \times 10^{32}$ and initial tests at $\mathrm{gSD} = 2$
+collapsed 92\% of cells, the default prior width ($\mathrm{gSD} = 1.3$) was chosen by a
+pre-registered ladder (20 draws $\times$ 5 cells per step, requiring $\ge 80\%$ viable draws
+and $\ge 50\%$ healthy cells in the pilot). Half and double log-scale widths are
+$\mathrm{gSD} = 1.140$ and $1.690$. \Cref{tab:m12-viability} reports the 300,000-cell
+production run (2,904 CPU-h). Post-hoc on the 100,000-cell run, $\mathrm{gSD} = 1.3$ yields
+48.6\% healthy cells (just below 50\%), while $\mathrm{gSD} = 1.140$ passes both rules;
+the frozen width $\mathrm{gSD} = 1.3$ was kept as pre-registered. Logistic regression
+predicts draw viability from individual constants only weakly (held-out AUC 0.60--0.64).
+
+\begin{table*}[t]
+\caption{\textbf{Full-cell prior predictive viability and doubling time across prior widths
+(1,000 draws $\times$ 100 cells per width).} Published defaults use 100 cells (Wilson 95\% CI).}
+\label{tab:m12-viability}
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Metric & Published defaults & Half ($\mathrm{gSD}\ 1.140$) & Default ($\mathrm{gSD}\ 1.3$) & Double ($\mathrm{gSD}\ 1.690$) \\
+\midrule
+Cells completing cycle (\%) & 84.0 (75.6--89.9) & 72.5 (71.0--74.0) & \textbf{48.4} (46.1--50.7) & 16.7 (14.8--18.5) \\
+Healthy cells (\%) & 84.0 & 72.5 & 48.6 & 18.4 \\
+Viable draws (of 1,000) & --- & 989 & \textbf{836} & 417 \\
+Draws with $\ge 50\%$ completing & --- & 840 & 502 & 163 \\
+Draws with 0 completing cells & --- & 11 & 166 & 613 \\
+Per-draw completion (5--50--95\%) & --- & 0.17--0.80--0.98 & 0.00--0.50--0.99 & 0.00--0.00--0.93 \\
+Doubling time $T$ (5--50--95\%, min) & 99 (median) & 91--103--123.6 & \textbf{91--112--150} & 90--135--180 \\
+ODE failures (cells) & 0 & 2,738 & 8,144 & 18,694 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Module shares and width sensitivity of the inferred block}
+
+\Cref{tab:m12-modules} lists module linear variance shares ($\Sigma L$) with 90\% joint
+intervals at default width ($V = 277.69\,\mathrm{min}^2$, mean Monte Carlo variance
+$53.91\,\mathrm{min}^2$). Fifty-six draws with $\le 3$ healthy cells supply 91\% of
+$\bar{v}_d$; setting their $v_d$ to zero scales all indices by 0.85 without changing the
+six-parameter block. \Cref{tab:m12-widths} shows how the six block constants shift in rank
+across widths: gene expression leads at half width, while cholesterol and fatty-acid
+transport dominate at double width.
+
+\begin{table}[h]
+\caption{\textbf{Module shares of doubling-time parameter variance at default width ($\mathrm{gSD} = 1.3$).}}
+\label{tab:m12-modules}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Module & Constants & $\Sigma L$ & 90\% joint CI \\
+\midrule
+Gene expression (CME) & 25 & \textbf{0.526} & (0.418, 0.634) \\
+Transport / other (ODE) & 107 & 0.201 & (0.104, 0.299) \\
+Replication (CME) & 8 & 0.052 & (0.005, 0.099) \\
+Lipid metabolism (ODE) & 89 & 0.026 & ($-0.058$, 0.110) \\
+Central / AA (ODE) & 345 & $-0.018$ & ($-0.184$, 0.147) \\
+Nucleotide (ODE) & 264 & $-0.025$ & ($-0.152$, 0.103) \\
+\midrule
+Nonlinear / interaction residual & --- & 0.237 & (0.053, 0.422) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{\textbf{First-order indices $S$ (rank) of the six block constants across prior widths.}}
+\label{tab:m12-widths}
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Constant & Default (1.3) & Half (1.14) & Double (1.69) \\
+\midrule
+\code{riboKcat} & 0.206 (1) & 0.230 (1) & 0.085 (4) \\
+\code{mRNA\_deg} & 0.156 (2) & 0.180 (3) & 0.024 (71) \\
+\code{CHOLt.Const1} & 0.146 (3) & 0.033 (8) & 0.365 (1) \\
+\code{rnaPolKcat} & 0.134 (4) & 0.183 (2) & $-0.006$ (499) \\
+\code{FAt.Const1} & 0.059 (5) & 0.054 (4) & 0.117 (2) \\
+\code{FBA.kcatF} & 0.055 (6) & 0.010 (61) & 0.014 (160) \\
+\bottomrule
+\end{tabular}
+\end{table}

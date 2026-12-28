@@ -1,0 +1,14 @@
+\section{Declared Reductions of the Full Cell (Table T2)}
+\label{app:reductions}
+
+In \IC{}, every departure from the published \syn{} model (\path{Minimal_Cell} at commit
+\code{db048ac}) is stored as a first-class \code{ReductionLabel} object and collected
+programmatically by \code{route\_declarations}. \Cref{tab:t2-reductions-a,tab:t2-reductions-b}
+list every declared reduction in the full-cell mean field, the inference route (including
+M15's \code{:live\_dntp\_saturation} and M17's \code{:surrogate} swap), and the native forward
+engine. \Cref{tab:t2-glycolysis} lists the 21 glycolytic constants where the published model
+departs from the balanced mode of its own SBtab source (5 set in the \code{Quantity} layer,
+16 overwritten by \code{PPP\_patch.py}); the full cell runs the published values, whereas the
+reduced model of \cref{app:verification} runs the balanced modes.
+
+\input{tables/t2_fullcell_reductions}

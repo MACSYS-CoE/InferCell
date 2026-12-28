@@ -1,178 +1,134 @@
 \section{Introduction}
 \label{sec:intro}
 
-A whole-cell model simulates a cell from its molecular parts. The first such model
+A whole-cell model simulates a living cell from its molecular parts. The first whole-cell model
 described \textit{Mycoplasma genitalium} with \pn{lit.karrsub} coupled submodels
 \cite{karr2012whole}. Later models covered \textit{Escherichia coli}
-\cite{macklin2020simultaneous} and the minimal cell \syn{} \cite{hutchison2016design,breuer2019essential}. After
-models of its metabolism \cite{breuer2019essential} and its genetic information processes
-\cite{thornburg2019kinetic}, \syn{} was modelled whole, first well stirred
-\cite{thornburg2022fundamental} and then in space and time over a full cell cycle
-\cite{thornburg2026bringing}. Each of these whole-cell models joins
-metabolism, gene expression, growth and division in one simulation, and each
-reproduces measured behaviour of a real cell.
+\cite{macklin2020simultaneous} and the minimal bacterium \syn{}
+\cite{hutchison2016design,breuer2019essential}. After separate models of metabolism
+\cite{breuer2019essential} and genetic information processes \cite{thornburg2019kinetic},
+\syn{} was modelled whole, first well stirred \cite{thornburg2022fundamental} and then in
+four dimensions over a full cell cycle \cite{thornburg2026bringing}. Each model couples
+metabolism, gene expression, replication and growth in one simulation.
 
-All of these models are forward simulators. Each one takes hundreds or thousands of kinetic
-parameters from the literature, sets each to one value, and integrates forward in
-time. The output is one trajectory. That trajectory is one sample from the
-distribution of trajectories that the parameter knowledge allows. The model does not
-know the width of that distribution. When a model predicts a doubling time, a reader
-cannot tell whether the prediction holds for every plausible parameter set or depends on a few uncertain values. Cross-checks of parameters against one another catch inconsistent values \cite{macklin2020simultaneous}, but they do not say what the data support.
+All of these models are point simulators. Each one takes hundreds or thousands of kinetic
+constants from the literature, sets each constant to one number, and runs forward in time.
+The output is one ensemble at one parameter vector. The simulator does not know how wide its
+predictions would be across all plausible parameter values. When a whole-cell model predicts a
+doubling time or a knockdown effect, a reader cannot tell whether the answer holds across
+parameter uncertainty or rests on a few poorly known rates.
 
-The missing error bar matters because every parameter in a whole-cell model is
-uncertain. A rate measured in one organism, at one temperature,
-in one medium, is then used in another organism under other conditions. That
-uncertainty propagates through coupled nonlinear dynamics into every prediction. A model
-that stores each parameter as one number cannot ask how uncertain a prediction is, or
-which data would reduce that uncertainty.
+This gap matters because whole-cell parameters are uncertain. A rate constant measured in one
+organism, at one temperature and in one medium, is transferred to another organism under
+different conditions. Nonlinear feedback carries that uncertainty into every phenotype. A
+model that stores parameters as fixed floats cannot ask how uncertain a prediction is, or which
+experiment would narrow it.
 
-\subsection{Why whole-cell models do not do inference}
+\subsection{Five barriers to whole-cell inference}
 
-Bayesian inference answers both questions: how uncertain a prediction is, and which data
-would reduce that uncertainty. It treats each parameter as a
-distribution, updates the distribution with data, and propagates the result into
-predictions. Parameter estimation and inference for whole-cell models have been reviewed \cite{babtie2017how}.
-Whole-cell parameters have been estimated, but as point estimates and not as calibrated
-posteriors. In the DREAM8 challenge, teams estimated \pn{dream.nparam} parameters of a
-modified \textit{M.\ genitalium} model, \pn{dream.nmod} changed and \pn{dream.nmod} unchanged,
-scored against that one known truth \cite{karr2015summary}. Parameter error and prediction
-error had a log--log $R^2$ of \pn{dream.rall} over all submissions and only \pn{dream.rtop}
-among the top solutions. The authors note that several parameter sets give similar
-system-level phenotypes. A single estimate cannot express that degeneracy, and a posterior can
-\cite{gutenkunst2007universally}. No team used automatic differentiation, and the authors ask for automated reduced models and for data on single-cell variation over
-time. Apart from Bayesian balancing of metabolic parameters \cite{lubitz2010parameter,thornburg2022fundamental}, we know of
-no whole-cell model
-that reports posteriors over its parameters. We see five reasons.
+Bayesian inference answers both questions \cite{babtie2017how}. It represents each parameter as
+a distribution, updates that distribution with data, and propagates the posterior into
+predictions. Whole-cell parameters have been fitted before, but only as point estimates. In the
+DREAM8 challenge, teams estimated \pn{dream.nparam} parameters of a modified
+\textit{M.\ genitalium} model against one known truth \cite{karr2015summary}. Parameter error
+and prediction error had a log--log $R^2$ of \pn{dream.rall} across all submissions and only
+\pn{dream.rtop} among top teams. Many parameter sets gave similar phenotypes
+\cite{gutenkunst2007universally}. A point estimate hides that degeneracy, whereas a posterior
+exposes it. Apart from Bayesian parameter balancing of metabolic constants from literature
+tables \cite{lubitz2010parameter,thornburg2022fundamental}, no whole-cell model reports
+posteriors conditioned on dynamic data. Five structural barriers block this step:
 
 \begin{enumerate}
-  \item \emph{No place for uncertainty.} The frameworks store parameters as
-  floating-point values in a dictionary. The source of each value is in a
-  spreadsheet, a flat file or a supplement, and rarely with the value in the model.
-  \item \emph{Mixed formalisms.} Metabolism is a set of ordinary differential
-  equations (ODEs). Gene expression is a stochastic jump process. The two exchange
-  state on a fixed clock. Exact samplers that apply to such hybrids exist, such as particle Markov
-  chain Monte Carlo \cite{andrieu2010particle}, used for stochastic kinetic models
-  \cite{golightly2011bayesian}, but none is standard practice
-  at whole-cell scale.
-  \item \emph{Latent paths.} The stochastic block has a hidden path: the exact
-  times of each transcription and translation event. The likelihood of the data
-  integrates over all such paths, and that integral has no closed form.
-  \item \emph{Cost.} Inference needs many simulations, and the cost of a posterior is
-  their number times the time of one. A route that needs fewer simulations can matter as much as a
-  faster simulator.
-  \item \emph{No shared parameters.} In the published \syn{} model, no rate
-  constant appears in both blocks. The blocks couple only through state. The
-  standard methods for modular inference pass information through shared
-  parameters \cite{plummer2015cuts,jacob2017better,carmona2020semimodular}.
-  Here those methods do not apply directly.
+  \item \emph{No parameter priors or provenance.} Simulators store constants as plain numbers.
+  The source and uncertainty of each value sit outside the code in flat files or supplements.
+  \item \emph{Mixed formalisms.} Metabolism runs as ordinary differential equations (ODEs).
+  Gene expression and replication run as a stochastic jump process. The two blocks exchange
+  state on fixed clocks.
+  \item \emph{Latent jump paths.} The stochastic block has a hidden event path for every
+  transcription, translation and replication reaction. Integrating over all paths has no closed
+  form at whole-cell scale.
+  \item \emph{Simulation cost.} One full-cell trajectory takes tens of seconds to hours.
+  Standard Monte Carlo samplers need thousands of likelihood evaluations.
+  \item \emph{No shared parameters across blocks.} In \syn{}, no kinetic constant appears in
+  both metabolism and gene expression. The blocks couple only through state. Standard modular
+  inference methods pass information through shared parameters
+  \cite{plummer2015cuts,jacob2017better,carmona2020semimodular} and do not apply directly.
 \end{enumerate}
 
-\Cref{tab:frameworks} compares current whole-cell frameworks on four design features.
-Thornburg and coworkers balanced the metabolic parameters of \syn{} against each
-other with a Bayesian method, parameter balancing \cite{lubitz2010parameter,thornburg2022fundamental}. That step used
-literature values for metabolism only. It did not infer parameters from dynamic
-data through the coupled model.
-
-Outside whole-cell modelling, Bayesian inference for stochastic kinetic models is well developed
-\cite{wilkinson2018stochastic}. Pseudo-marginal and particle Markov chain Monte Carlo methods
-replace an intractable likelihood with an unbiased estimate of it
-\cite{andrieu2009pseudomarginal,andrieu2010particle,doucet2015efficient}, and have been applied to
-stochastic biochemical networks \cite{golightly2011bayesian}. When a model is built from modules,
-cutting feedback stops one module's data from changing another module's posterior
-\cite{liu2009modularization,plummer2015cuts,jacob2017better}. Recent work extends cuts to
-variational, likelihood-free and generalised Bayesian inference
-\cite{yu2023variational,chakraborty2023modularized,frazier2025cutting}, and to general
-multi-module graphs \cite{liu2025general}, and Markov
-melding joins chains of submodels that share quantities \cite{manderson2023combining}.
-\Cref{sec:discussion} compares other approximate routes to a posterior.
-
-What is missing is a whole-cell model inferred from single-cell and bulk data across a real
-ODE--stochastic boundary, with its posterior predictions scored against a known truth.
-Without one, we cannot say whether such a posterior is affordable, or whether the data reach
-the parameters on both sides of the boundary. Nor can we say how far its predictions carry
-past the data that made it.
+\Cref{tab:frameworks} compares current whole-cell frameworks on these design features. Outside
+whole-cell modelling, Bayesian methods for stochastic kinetics are well developed
+\cite{wilkinson2018stochastic}, including particle Markov chain Monte Carlo
+\cite{andrieu2009pseudomarginal,andrieu2010particle,golightly2011bayesian}, modular cuts and
+Markov melding
+\cite{liu2009modularization,plummer2015cuts,goudie2019joining,carmona2020semimodular,yu2023variational,chakraborty2023modularized,manderson2023combining,liu2025general,frazier2025cutting},
+moment closures \cite{vankampen2007stochastic,schnoerr2017approximation}, synthetic
+likelihoods \cite{wood2010statistical,price2018bayesian}, linked emulators
+\cite{kyzyurova2018coupling,ming2021linked}, and neural simulation-based inference (SBI)
+\cite{cranmer2020frontier,geffner2023compositional}. None has been composed into an auditable
+probabilistic whole-cell model that infers parameters across the ODE--stochastic boundary and
+scores out-of-sample predictions against full-cell truth.
 
 \begin{table*}[t]
-\caption{\textbf{Capabilities of whole-cell modelling frameworks.} Each column asks whether the
-framework does this as part of its design. Notes follow the table.}
+\caption{\textbf{Design capabilities of whole-cell modelling frameworks.} Each column asks
+whether the framework provides the feature by design. Notes follow the table.}
 \label{tab:frameworks}
 \centering
 \small
 \begin{tabular}{@{}lllll@{}}
 \toprule
-& Priors & Provenance & Inference & Declared \\
-& & in model & on dynamics & reductions \\
+Framework & Priors & Provenance & Inference & Declared \\
+& in model & in model & on dynamics & reductions \\
 \midrule
-\textit{M.\ genitalium} \cite{karr2012whole} & No & Partial (a) & Heuristic fit, no posterior & Partial (i) \\
-\textit{E.\ coli} \cite{macklin2020simultaneous} & No & Partial (b) & Fit, no posterior & Partial (c) \\
+\textit{M.\ genitalium} \cite{karr2012whole} & No & Partial (a) & Heuristic fit, no posterior & Partial (h) \\
+\textit{E.\ coli} \cite{macklin2020simultaneous} & No & Partial (b) & Point fit, no posterior & Partial (c) \\
 Vivarium \cite{agmon2022vivarium} & No & No & No & No \\
-\syn{} \cite{thornburg2022fundamental,thornburg2026bringing} & Partial (d) & Partial (e) & One block (f) & Partial (g) \\
-\IC{} (this work) & Yes & Yes & Both blocks (h) & Yes \\
+\syn{} \cite{thornburg2022fundamental,thornburg2026bringing} & Partial (d) & Partial (e) & Balancing only (f) & Partial (g) \\
+\IC{} (this work) & Yes & Yes & Full cell, targeted (i) & Yes \\
 \bottomrule
 \end{tabular}
 \begin{flushleft}\footnotesize
-These columns are \IC{}'s own design aims, so the comparison favours it. Vivarium is a
-composition engine rather than a model, so its row grades the engine's defaults. The fits in the other rows used real data, where ours are synthetic. (a) A separate knowledge base with references, read by the simulation \cite{karr2012wholecellkb}.
-(b) Annotated flat files, with some sources blank. (c) Adjustments as hard-coded tables in the
-fitting code. (d) Metabolic priors in the balancing input, with their means used in simulation.
-(e) Sources in pre-balancing flat files, and not in the balanced table. (f) Bayesian parameter
-balancing of metabolism on literature values, then further adjustment. (g) Patches noted in code
-and files. (h) A joint posterior on the reduced \syn{} model by the mixed route (\cref{sec:api}), from one
-synthetic dataset, with calibration checked only on M0, a two-gene slice of it (\cref{sec:model}). (i) Some submodels state, in the
-supplement's prose, how they simplify the published models they adapt. Each cell's evidence is in
-\texttt{paper/tables/frameworks\_sources.md}, from the papers' main text, each framework's public
-code (for \syn{}, \cite{thornburg2021minimal}), the \textit{M.\ genitalium} supplement, and the 2022 \syn{}
-supplement's methods and tables.
-We did not read the \textit{E.\ coli}, Vivarium or 2026 \syn{} supplements, or the 2022 \syn{}
-supplement's figures, and for the 2026 \syn{} model we read the preprint.
+These columns reflect \IC{}'s design aims, so the comparison favours it. Vivarium is a
+composition engine rather than a model. Other rows fit real data; ours use synthetic data.
+(a) External knowledge base \cite{karr2012wholecellkb}.
+(b) Annotated flat files with some blank sources.
+(c) Adjustments stored in fitting tables.
+(d) Metabolic balancing inputs, with point means used in simulation.
+(e) Sources sit in pre-balancing files.
+(f) Bayesian balancing of metabolic constants from literature, not dynamic inference.
+(g) Code patches noted in source files \cite{thornburg2021minimal}.
+(h) Prose notes in the supplement.
+(i) Targeted full-cell inference across the ODE--stochastic boundary by the mixed route,
+verified on M0, the reduced model and M13 (\cref{sec:fullcell}).
 \end{flushleft}
 \end{table*}
 
-\subsection{This work}
+\subsection{Thesis and overview}
 
-We present \IC{}, a compositional inference framework for whole-cell models. We use it
-to infer a reduced whole-cell model of \syn{}, with a likelihood that spans its ODE--stochastic
-boundary, and to carry the posterior to scored probabilistic predictions.
-\Cref{sec:design} describes the framework. Every parameter is a prior with a recorded
-source, modules couple through \pn{fw.edgekinds} kinds of typed edge, and every departure
-from the published model is a declared reduction. The composed model runs either as the
-exact hybrid, with gene expression as a stochastic jump process, or with gene expression
-swapped for mean-field ODEs. The two descriptions give two inference
-routes: an exact sampler that conditions on the stochastic path, and a mixed route that
-integrates it out.
+Joint inference over all 838 kinetic constants of a whole-cell model is neither affordable nor
+needed. Most parameters barely affect a given phenotype. Whole-cell modelling instead needs
+\emph{targeted compositional inference}: place a declared prior on every parameter, let the
+prior predictive name the small block that controls the phenotype, infer that block across the
+ODE--stochastic boundary, and propagate both inferred and held uncertainty to scored
+predictions.
 
-\Cref{sec:model} sets up the test system. The reduced \syn{} model keeps
-\pn{model.rxn} metabolic reactions, \pn{model.genes} genes and the two-way coupling between
-them. Its synthetic single-cell and bulk data come from a known truth. M0, a two-gene
-slice of it, is small enough for the exact sampler. There, \cref{sec:posteriors} shows that
-both routes pass simulation-based calibration, a test that at this size detects only large
-miscalibration, and that the mixed route costs about \pn{mix.speedup} times less than an exact
-production chain. On one dataset the two routes still differ by
-\pn{mix.gaplo}--\pn{mix.gaphi} standard deviations, for a cause we have not found. \Cref{sec:reduced} then uses the mixed route
-alone to infer one joint posterior over the \pn{kim92.ncoord} free parameters of the
-reduced model, for about \pn{kim92.cpuh} CPU-hours. The data reach all \pn{kim92.ncoord},
-on both sides of the boundary, and the posterior reproduces its own data. The promoter
-strengths sit about \pn{kim92.promshift}\% low, for a cause we have not found.
-Neither of two
-two-stage alternatives, as designed, is both cheaper and faithful. A factor cut lands close to
-the joint posterior at \pn{kim116.cutt1} times its cost, and a cheaper data plug-in shifts the
-promoters away from it and predicts lactate worse.
+We implement this workflow in \IC{} and demonstrate it on the full well-stirred \syn{} model
+(2,661 species, 838 kinetic constants, 455 mRNAs).
+\Cref{sec:design} sets out \IC{}'s five organism-agnostic primitives and keeps them separate
+from their \syn{} instances.
+\Cref{sec:fullcell} executes the full-cell workflow in five steps:
+forward validation of \IC{}'s native full-cell engine (\cref{sec:validation}),
+prior predictive simulation and variance decomposition (\cref{sec:priorpred}),
+three-tier verification of the inference route (\cref{sec:verification}),
+targeted full-cell inference (\cref{sec:inference}),
+and scored out-of-sample prediction of the second half of the cell cycle and a large
+cholesterol-transport knockdown (\cref{sec:prediction}).
+\Cref{sec:capabilities} demonstrates two capabilities that compositional inference unlocks:
+a five-rung assay-degradation ladder for experimental design (\cref{sec:ladder}),
+and plug-and-play replacement of the mechanistic mean-field ODE with a differentiable learned
+surrogate (\cref{sec:surrogate}).
+\Cref{sec:discussion} compares this approach with alternatives and states its limits.
 
-\Cref{sec:reducedpredict} pushes that
-posterior forward to a later horizon and to a ptsG knockdown, neither of which the fit saw.
-It scores the predictions against the true simulator. They hold the truth for extracellular
-lactate at the end of the cycle, at baseline and under the knockdown, and for the transcripts.
-They miss \pn{kim95.poolshift} of the \pn{mzero.npanel} metabolite pools, though not the
-extracellular lactate pool, and they do not resolve the
-knockdown's effect on lactate, which is small next to cell noise. With every parameter inferred, the lactate
-prediction's parameter variance is about \pn{kim96.ratio} times smaller (\pn{kim96.ratiolo}--\pn{kim96.ratiohi}
-at $\pm 2$ standard errors) than in the budget transferred from M0. That budget carries an M0
-posterior, fitted to a different dataset, to the reduced model and leaves the other promoters
-at their priors. The factor holds at the default prior width; over widths $\tfrac12$ to 2 it
-runs from \pn{kim96.widthlo} to \pn{kim96.widthhi}.
-\Cref{sec:discussion} sets out what carries, what does not, and the limits of the test.
-
-The claim has limits. The data are synthetic, they come from the model being fitted, and
-the reduced model has one dataset and one truth. Only the promoter strengths, the
-transcript decay rate, two catalytic constants and the bulk assay noise are free.
-Simulation-based calibration runs on M0 only, and we make no claim about \syn{} itself.
+Every experiment uses synthetic data generated by the model itself, with one synthetic truth
+per full-cell design. Calibration is tested only on the smaller verification tiers (M0 and M13).
+Detailed derivations, tables and verification diagnostics appear in
+\cref{app:methods,app:m12,app:verification,app:tables,app:reductions}.

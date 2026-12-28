@@ -1,0 +1,28 @@
+\begin{table*}[t]
+\caption{\textbf{Measured compute cost per posterior across model tiers and inference routes.}
+Full-cell production runs report active CPU-hours (\texttt{TotalCPU}) and allocated Slurm
+CPU-hours (\texttt{CPUTime}) from \texttt{sacct}. The reduced-model exact figure projects
+M0's mixing rate; the full-cell plug-in figure covers Stage 1 gene-expression inference only
+(455 genes). End-to-end surrogate cost includes all 821 ODE solves plus 4 NUTS chains.}
+\label{tab:t1-cost}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llllrr@{}}
+\toprule
+Model tier & Block & Route & Regime & Active CPU-h & Wall \\
+\midrule
+M0 (2 genes, 10\,min) & 6 params & Exact particle Gibbs (prod.) & Milan / serial & \pn{ften.cpuh}--\pn{cost.exacthi} & $\sim$4.2\,d \\
+M0 (2 genes, 10\,min) & 6 params & Mixed NUTS & Milan / 2 chains & \pn{mix.cpuh} & $\sim$3\,h \\
+Reduced \syn{} (17 genes, 52\,min) & 21 params & Exact particle Gibbs & Projected & $\sim$\pn{cost.fullscale} & --- \\
+Reduced \syn{} (17 genes, 52\,min) & 21 params & Mixed NUTS (joint) & Milan / 4 chains & \pn{kim92.cpuh} & 5.5\,d \\
+Reduced \syn{} (17 genes, 52\,min) & 21 params & Modular cut / plug-in & Milan / 2-stage & \pn{kim116.cutcpuh} / \pn{kim116.plugcpuh} & 5.9 / 2.3\,d \\
+\midrule
+Full \syn{} (455 mRNAs, 52\,min) & 455-gene & Data plug-in (Stage 1) & Milan / projected & 540--1,800 & --- \\
+Full \syn{} (455 mRNAs, 52\,min) & 6 + $\sigb$ & Mixed Laplace + PSIS-IS & Milan / 32 cores & 12.8 (60.8 alloc) & 1.9\,h \\
+Full \syn{} (455 mRNAs, 52\,min) & 6 + $\sigb$ & \textbf{Mixed NUTS (targeted, R1)} & Milan / 4 chains & \textbf{81.6} (199.6 alloc) & \textbf{20.6\,h} \\
+Full \syn{} (455 mRNAs, 52\,min) & 6 + $\sigb$ & Active GP surrogate (online) & Skylake / 4 chains & \textbf{0.15} (553$\times$) & 0.1\,h \\
+Full \syn{} (455 mRNAs, 52\,min) & 6 + $\sigb$ & Active GP surrogate (amort.) & Milan + Skylake & \textbf{2.46} (33$\times$) & 0.5\,h \\
+\bottomrule
+\end{tabular}
+\end{table*}
